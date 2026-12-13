@@ -1,7 +1,7 @@
-:root{--brand-red:#c82c37}
+:root{--brand-red:#e60012}
 .brand,.auth-logo{color:var(--brand-red)}
-.brand .brand-mark,.auth-logo .brand-mark{background:linear-gradient(135deg,#e84846,#b91d32);color:#fff;box-shadow:0 4px 12px #c82c3720}
-.brand small{color:#b35c59;letter-spacing:.18em}
+.brand .brand-mark,.auth-logo .brand-mark{background:linear-gradient(135deg,#ff3b30,#cf0a1a);color:#fff;box-shadow:0 4px 14px #e6001233}
+.brand small{color:#d21b23;letter-spacing:.18em}
 .analysis-shell .chat-heading{padding:16px 22px}
 .analysis-shell .model-selector{padding:0;font-size:11px;flex-wrap:nowrap}
 .analysis-shell .model-selector select{max-width:210px;font-size:12px;padding:8px;border-color:var(--line)}
@@ -27,7 +27,9 @@
 .composer-help{display:flex;justify-content:space-between;font-size:10px;color:var(--muted,#888);padding:8px 5px 0}
 .analysis-shell .chat-composer{padding-bottom:12px}
 .analysis-shell .chat-suggestions button{font-size:11px;min-height:30px}
-[data-theme=dark] .brand,[data-theme=dark] .auth-logo{color:#ff8588}
+[data-theme=dark] .brand,[data-theme=dark] .auth-logo{color:#ff5c5c}
+[data-theme=dark] .brand .brand-mark,[data-theme=dark] .auth-logo .brand-mark{background:linear-gradient(135deg,#ff4d43,#c00d1d);color:#fff;box-shadow:0 4px 14px #ff2d2d26}
+[data-theme=dark] .brand small{color:#ff8b8b}
 @media(max-width:720px){
  .analysis-shell .chat-heading{flex-wrap:wrap;padding:12px 14px;gap:10px}
  .analysis-shell .chat-sidebar{top:112px;max-height:calc(100% - 222px);overflow-y:auto}
