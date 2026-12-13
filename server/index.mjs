@@ -4,10 +4,11 @@ import {enabled as agentStack} from './platform/config.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBreadth, selectRecords } from './data.mjs';
+import { createReverseStudy } from './reverse-study.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const platform=agentStack?await import('./platform/bootstrap.mjs'):null;
-const {default:authRouter,protectWrite,auditUsage}=await import(agentStack?'./platform/auth.mjs':'./auth.mjs');
+const {default:authRouter,protectWrite,requireAuth,auditUsage}=await import(agentStack?'./platform/auth.mjs':'./auth.mjs');
 const researchRouter=platform?.researchRouter||(await import('./research.mjs')).default;
 const {default:adminRouter}=await import(agentStack?'./platform/admin.mjs':'./admin.mjs');
 const app = express();
@@ -25,6 +26,13 @@ app.use('/api/strategies',strategiesRouter);
 app.use('/api/ai-strategies',aiStrategiesRouter);
 app.use('/api/knowledge/draft',(await import('./knowledge-drafts.mjs')).default);
 app.post('/api/research/backtests',...aiBacktest,...strategyBacktest);
+app.use('/api/research/reverse-study', (err, req, res, next) => {
+  if (err.type === 'entity.parse.failed') return res.status(400).json({error:'请求内容不是有效的 JSON'});
+  next(err);
+});
+app.post('/api/research/reverse-study', protectWrite, requireAuth, createReverseStudy({
+  rateLimit: platform ? (await import('./platform/redis.mjs')).rateLimit : undefined,
+}));
 app.use('/api/research',protectWrite,researchRouter);
 if(platform){app.use('/api/knowledge',platform.knowledgeRouter);app.get('/api/ready',platform.readiness);}
 else app.use('/api/knowledge',(await import('./knowledge.mjs')).default);
