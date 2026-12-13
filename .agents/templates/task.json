@@ -1,0 +1,17 @@
+{
+  "id": "TASK-000",
+  "title": "",
+  "role": "",
+  "status": "PLANNED",
+  "objective": "",
+  "dependencies": [],
+  "readScope": [],
+  "writeScope": [],
+  "acceptance": [],
+  "validation": [],
+  "attempts": 0,
+  "blockedReason": null,
+  "lastError": null,
+  "createdAt": "",
+  "updatedAt": ""
+}

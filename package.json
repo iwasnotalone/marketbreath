@@ -27,7 +27,9 @@
     "native:up": "powershell -ExecutionPolicy Bypass -File scripts/native.ps1 up",
     "native:down": "powershell -ExecutionPolicy Bypass -File scripts/native.ps1 down",
     "native:status": "node scripts/native-status.mjs",
-    "test:native": "node scripts/test-native.mjs"
+    "test:native": "node scripts/test-native.mjs",
+    "agents": "node scripts/agent-coordinator.mjs",
+    "test:agents": "node --test scripts/agent-coordinator.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

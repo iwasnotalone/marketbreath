@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "roles": {
+    "coordinator": {
+      "displayName": "协调 Agent",
+      "mission": "拆分需求、调度依赖、集成结果并负责最终验收",
+      "writeScope": [".agents/**", "docs/decisions/**", "docs/api/**"],
+      "commands": ["npm run build", "npm test"],
+      "canCommit": true
+    },
+    "architect": {
+      "displayName": "架构 Agent",
+      "mission": "定义跨模块方案、接口契约和数据结构",
+      "writeScope": ["docs/decisions/**", "docs/api/**", ".agents/memory/**"],
+      "commands": [],
+      "canCommit": false
+    },
+    "frontend": {
+      "displayName": "前端 Agent",
+      "mission": "实现 React 和 TypeScript 页面、组件和交互",
+      "writeScope": ["src/pages/**", "src/components/**", "src/**/*.css", "src/**/*.test.*"],
+      "commands": ["npm run build"],
+      "canCommit": false
+    },
+    "backend": {
+      "displayName": "后端 Agent",
+      "mission": "实现 API、任务队列、认证和持久化逻辑",
+      "writeScope": ["server/**"],
+      "commands": ["node --test server/*.test.mjs"],
+      "canCommit": false
+    },
+    "quant": {
+      "displayName": "量化 Agent",
+      "mission": "实现行情处理、指标计算和回测逻辑并校验金融口径",
+      "writeScope": ["scripts/**"],
+      "commands": ["python -m unittest discover -s scripts -p test_*.py"],
+      "canCommit": false
+    },
+    "qa": {
+      "displayName": "测试 Agent",
+      "mission": "验证用户流程、跨模块契约和回归风险",
+      "writeScope": ["e2e/**", "server/**/*.test.mjs", "scripts/test_*.py"],
+      "commands": ["npm test"],
+      "canCommit": false
+    },
+    "reviewer": {
+      "displayName": "审查 Agent",
+      "mission": "独立发现缺陷、业务风险和测试遗漏",
+      "writeScope": [],
+      "commands": [],
+      "canCommit": false
+    }
+  }
+}
