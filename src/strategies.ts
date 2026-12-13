@@ -1,0 +1,2 @@
+export type Strategy={id:string;title:string;symbol:string;buyPrice:number|null;entryMode?:'fixed'|'ma'|'kdj';maPeriod?:number|null;jBuy?:number;jSell?:number;sellPrice:number|null;stopLoss:number;rationale:string;sourceJobId?:string;createdAt:string};
+export type StrategyDraft={title:string;symbol:string|null;buyPrice:number|null;entryMode?:'fixed'|'ma'|'kdj';maPeriod?:number|null;jBuy?:number;jSell?:number;sellPrice:number|null;stopLoss:number|null;rationale:string;sourceJobId?:string};

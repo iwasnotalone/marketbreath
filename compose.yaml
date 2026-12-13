@@ -1,0 +1,98 @@
+name: stock-agent
+x-app: &app
+  build: .
+  image: stock-agent:local
+  env_file:
+    - path: .env
+      required: false
+  environment: &environment
+    AGENT_STACK: postgres
+    DATABASE_URL: postgresql://stock:${POSTGRES_PASSWORD:-stock_local_dev}@postgres:5432/stock
+    REDIS_URL: redis://redis:6379
+    RABBITMQ_URL: amqp://stock:${RABBITMQ_PASSWORD:-stock_local_dev}@rabbitmq:5672
+    DATA_DIR: /app/data
+    OTP_MODE: ${OTP_MODE:-mock}
+  volumes: ["breadth-data:/app/data"]
+  restart: unless-stopped
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-bookworm}
+    environment:
+      POSTGRES_USER: stock
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stock_local_dev}
+      POSTGRES_DB: stock
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stock -d stock"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: stock
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-stock_local_dev}
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    volumes: ["rabbitmq-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["node", "server/platform/migrate.mjs"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  web:
+    <<: *app
+    ports: ["127.0.0.1:3001:3001"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+  dispatcher:
+    <<: *app
+    command: ["node", "server/platform/dispatcher.mjs"]
+  index-worker:
+    <<: *app
+    command: ["node", "server/platform/worker.mjs", "index"]
+  agent-worker:
+    <<: *app
+    command: ["node", "server/platform/worker.mjs", "analysis"]
+  quant-worker:
+    <<: *app
+    command: ["node", "server/platform/worker.mjs", "backtest"]
+  collector:
+    <<: *app
+    command: ["python", "scripts/schedule.py"]
+    profiles: ["collector"]
+volumes:
+  breadth-data:
+  postgres-data:
+  redis-data:
+  rabbitmq-data:

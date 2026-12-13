@@ -1,0 +1,24 @@
+import {test,expect} from './fixtures';
+test.skip(process.env.AI_LIVE_TEST!=='1','Opt-in real corporate actions and market data');
+test('corporate-action backtest renders actual buy/sell points and linked chart',async({page,context})=>{
+  test.setTimeout(180000);const headers={'X-App-Request':'stock-web'};
+  const spec={name:'公司行为与可视化验证',symbol:'600519',assetType:'stock',exchange:'sh',entry:{match:'all',conditions:[{left:{kind:'field',name:'close'},op:'gt',right:{kind:'sma',period:10},multiplier:1}]},exit:{match:'any',conditions:[]},positionPct:100,stopLossPct:null,takeProfitPct:null,maxHoldingBars:5,timing:'close_signal_next_open',riskTiming:'close_signal_next_open',rationale:'Chart verification',assumptions:[],unresolved:[]};
+  const saved=await context.request.post('/api/ai-strategies/versions',{headers,data:{spec,description:'Chart verification',modelProvider:'deepseek'}});expect(saved.status()).toBe(201);const v=await saved.json();
+  const submitted=await context.request.post('/api/research/backtests',{headers,data:{strategyType:'ai',aiVersionId:v.id,start:'2023-01-12',end:'2026-12-12',capital:1000000,commissionBps:3,minCommission:5,stampTaxBps:5,slippageBps:5,volumeLimitPct:1}});expect(submitted.status(),await submitted.text()).toBe(202);const task=await submitted.json();let result:any;
+  await expect.poll(async()=>{const j=await (await context.request.get(`/api/research/jobs/${task.id}`)).json();if(j.status==='failed')throw Error(j.error);result=j.result;return j.status;},{timeout:120000,intervals:[1000,2000]}).toBe('completed');
+  expect(result.visualization.corporateActions.length).toBeGreaterThan(5);expect(result.visualization.fills.some((f:any)=>f.side==='buy')).toBe(true);expect(result.visualization.fills.some((f:any)=>f.side==='sell')).toBe(true);
+  await page.goto(`/ai-strategies?version=${v.id}&job=${task.id}`);
+  await expect(page.getByRole('img',{name:'策略K线、均线、买卖点与账户权益联动图'})).toBeVisible();
+  const annual=page.getByRole('table',{name:'分年度收益'});for(const year of ['2023','2024','2025','2026'])await expect(annual).toContainText(year);
+  await expect(page.getByText('暂不展示未经核对的逐笔收益',{exact:false})).toHaveCount(0);
+  await page.getByRole('button',{name:'查看买卖点'}).first().click();await expect(page.getByRole('status')).toContainText('信号日');
+  await page.getByRole('region',{name:'策略可视化分析'}).screenshot({path:'artifacts/ai-chart-detail.png'});
+  await page.screenshot({path:'artifacts/ai-chart-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:'artifacts/ai-chart-mobile.png',fullPage:true});
+  console.log(JSON.stringify({jobId:task.id,artifactId:result.artifactId,bars:result.visualization.bars.length,fills:result.visualization.fills.length,actions:result.visualization.corporateActions.length}));
+  const small=await context.request.post('/api/research/backtests',{headers,data:{strategyType:'ai',aiVersionId:v.id,start:'2023-01-12',end:'2026-12-12',capital:100000,commissionBps:3,minCommission:5,stampTaxBps:5,slippageBps:5,volumeLimitPct:1}});
+  expect(small.status()).toBe(202);const smallJob=await small.json();
+  await expect.poll(async()=>{const j=await (await context.request.get(`/api/research/jobs/${smallJob.id}`)).json();if(j.status==='failed')throw Error(j.error);return j.status;},{timeout:90000,intervals:[1000]}).toBe('completed');
+  await page.goto(`/ai-strategies?version=${v.id}&job=${smallJob.id}`);await expect(page.getByText('不足最低买入数量',{exact:false})).toBeVisible();expect(await page.getByRole('button',{name:'查看买卖点'}).count()).toBe(0);
+});

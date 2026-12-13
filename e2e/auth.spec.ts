@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+test('phone OTP registration, profile, logout, themes and mobile layout',async({page})=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const phone='138'+String(Math.floor(Math.random()*100000000)).padStart(8,'0');
+  await page.goto('/account');await expect(page).toHaveURL(/login\?next=/);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await page.getByLabel('手机号码',{exact:true}).fill(phone);
+  await page.getByLabel('验证码',{exact:true}).fill('000000');await page.getByRole('button',{name:'登录 / 注册'}).click();await expect(page.getByRole('alert')).toContainText('验证码不正确');
+  await page.getByLabel('验证码',{exact:true}).fill('111111');
+  await page.screenshot({path:'artifacts/register-desktop.png',fullPage:true});
+  await page.getByRole('button',{name:'登录 / 注册'}).click();await expect(page).toHaveURL(/\/account$/);
+  await page.getByLabel('昵称',{exact:true}).fill('盘后研究员');await page.getByRole('button',{name:'保存资料'}).click();
+  await expect(page.getByRole('status')).toContainText('个人资料已保存');await page.reload();await expect(page.getByLabel('昵称')).toHaveValue('盘后研究员');
+  await page.getByRole('button',{name:'切换深色主题'}).filter({visible:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+  await expect(page.getByLabel('昵称')).toBeVisible();await page.screenshot({path:'artifacts/account-dark-desktop.png',fullPage:true});
+  await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'artifacts/account-mobile.png',fullPage:true});
+  await page.getByRole('button',{name:'退出登录',exact:true}).click();await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByLabel('手机号码')).toBeVisible();await expect(page.getByRole('navigation')).toHaveCount(0);await page.screenshot({path:'artifacts/login-dark-mobile.png',fullPage:true});
+  await page.getByLabel('手机号码').fill(phone);await page.getByLabel('验证码',{exact:true}).fill('111111');await page.getByRole('button',{name:'登录 / 注册'}).click();await expect(page).toHaveURL(/\/analysis$/);await page.reload();await expect(page.getByLabel('聊天消息')).toBeVisible();await expect(page.locator('.welcome-prompts')).toBeHidden();await expect(page.locator('.chat-suggestions')).toHaveCount(0);await expect(page.getByLabel('聊天消息')).toHaveJSProperty('tagName','INPUT');await expect(page.getByText('分析设置',{exact:false})).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

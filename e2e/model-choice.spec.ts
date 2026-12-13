@@ -1,0 +1,26 @@
+import {test,expect} from './fixtures';
+test('ChatGPT Responses selection, live answer, reload and switching to DeepSeek',async({page,request})=>{
+  test.setTimeout(180000);
+  await page.goto('/analysis');
+  await expect(page.getByLabel('模型',{exact:true})).toBeVisible();
+  await page.getByLabel('模型',{exact:true}).selectOption('chatgpt');
+  await page.getByRole('textbox',{name:'聊天消息'}).fill('请只用一句中文说明：交易胜率和盈亏比为什么要一起看？');
+  await page.getByRole('button',{name:'发送',exact:true}).click();
+  await expect(page.locator('.chat-turn').last().getByRole('button',{name:'复制回复',exact:true})).toBeVisible({timeout:120000});
+  await expect(page.locator('.chat-turn').last().locator('.chat-role')).toContainText('ChatGPT');
+  await expect(page.locator('.chat-turn').last().locator('.chat-markdown')).toContainText(/盈亏|盈利|亏损/);
+  const taskLink=await page.locator('.chat-turn').last().getByRole('link',{name:'查看执行记录'}).getAttribute('href');
+  const taskId=taskLink!.split('/').at(-1);
+  const job=await (await page.request.get(`/api/research/jobs/${taskId}`)).json();
+  expect(job.input.modelProvider).toBe('chatgpt');expect(job.result.aiMode).toBe('chatgpt');expect(job.result.model).toBe('gpt-6-astra');
+  await page.reload();await expect(page.getByLabel('模型',{exact:true})).toHaveValue('chatgpt');
+  await page.setViewportSize({width:390,height:844});
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
+  await page.screenshot({path:'artifacts/chatgpt-mobile.png',fullPage:true});
+  await page.getByLabel('模型',{exact:true}).selectOption('deepseek');
+  await page.getByRole('textbox',{name:'聊天消息'}).fill('沿用刚才的话题，给一个简短数字例子。');
+  await page.getByRole('button',{name:'发送',exact:true}).click();
+  await expect(page.locator('.chat-turn')).toHaveCount(2);
+  await expect(page.locator('.chat-turn').last().getByRole('button',{name:'复制回复',exact:true})).toBeVisible({timeout:90000});
+  await expect(page.locator('.chat-turn').last().locator('.chat-role')).toHaveText('DeepSeek');
+});

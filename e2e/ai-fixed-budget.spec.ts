@@ -1,0 +1,21 @@
+import {test,expect} from './fixtures';
+test.skip(process.env.AI_LIVE_TEST!=='1','Opt-in real data fixed-budget check');
+test('fixed budget is editable, enforced on every entry and restored with the report',async({page,context})=>{
+  test.setTimeout(120000);const headers={'X-App-Request':'stock-web'};
+  const spec={name:'固定金额测试',symbol:'510300',assetType:'etf',exchange:'sh',entry:{match:'all',conditions:[{left:{kind:'field',name:'close'},op:'gt',right:{kind:'constant',value:0},multiplier:1}]},exit:{match:'any',conditions:[]},positionPct:100,stopLossPct:null,takeProfitPct:null,maxHoldingBars:2,timing:'close_signal_next_open',riskTiming:'close_signal_next_open',rationale:'test',assumptions:[],unresolved:[]};
+  const saved=await context.request.post('/api/ai-strategies/versions',{headers,data:{spec,description:'fixed budget verification',modelProvider:'deepseek'}});expect(saved.status()).toBe(201);const version=await saved.json();
+  await page.goto(`/ai-strategies?version=${version.id}`);
+  await expect(page.getByLabel('买入金额方式',{exact:true})).toHaveValue('fixed_amount');
+  await page.getByLabel('每次买入预算（元，含费用）').fill('20000');
+  await page.getByLabel('开始日期',{exact:true}).fill('2026-10-12');await page.getByLabel('结束日期',{exact:true}).fill('2026-12-10');
+  const pending=page.waitForResponse(r=>r.url().endsWith('/api/research/backtests')&&r.request().method()==='POST');await page.getByRole('button',{name:'检查脚本并开始回测'}).click();const response=await pending;expect(response.status(),await response.text()).toBe(202);const task=await response.json();let job:any;
+  await expect.poll(async()=>{job=await (await context.request.get(`/api/research/jobs/${task.id}`)).json();if(job.status==='failed')throw Error(job.error);return job.status;},{timeout:90000,intervals:[1000]}).toBe('completed');
+  const buys=job.result.visualization.fills.filter((f:any)=>f.side==='buy');expect(buys.length).toBeGreaterThan(2);
+  for(const f of buys)expect(f.price*f.quantity+f.commission).toBeLessThanOrEqual(20000.000001);
+  expect(job.result.manifest.executionProfile.fixedBuyAmount).toBe(20000);
+  await expect(page.getByText('本次仓位设置：',{exact:false})).toContainText('20,000');
+  await expect(page.getByText('暂不展示未经核对的逐笔收益',{exact:false})).toHaveCount(0);
+  await page.reload();await expect(page.getByLabel('每次买入预算（元，含费用）')).toHaveValue('20000');
+  await page.screenshot({path:'artifacts/ai-fixed-budget.png',fullPage:true});
+  console.log(JSON.stringify({artifactId:job.result.artifactId,buys:buys.length,maxEntryCash:Math.max(...buys.map((f:any)=>f.quantity*f.price+f.commission))}));
+});

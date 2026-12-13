@@ -1,0 +1,21 @@
+import {test,expect} from './fixtures';
+test.skip(process.env.AI_LIVE_TEST!=='1','Opt-in fund cash dividend integration');
+test('510300 runs across delayed dividend payment with reconciled reports',async({page,context})=>{
+  test.setTimeout(180000);
+  const spec={name:'基金跨分红验证',symbol:'510300',assetType:'etf',exchange:'sh',entry:{match:'all',conditions:[{left:{kind:'field',name:'close'},op:'gt',right:{kind:'constant',value:0},multiplier:1}]},exit:{match:'any',conditions:[]},positionPct:100,stopLossPct:null,takeProfitPct:null,maxHoldingBars:1000,timing:'close_signal_next_open',riskTiming:'close_signal_next_open',rationale:'test',assumptions:[],unresolved:[]};
+  const saved=await context.request.post('/api/ai-strategies/versions',{headers:{'X-App-Request':'stock-web'},data:{spec,description:'Fund dividend integration',modelProvider:'deepseek'}});
+  expect(saved.status()).toBe(201);const version=await saved.json();await page.goto(`/ai-strategies?version=${version.id}`);
+  await page.getByLabel('开始日期',{exact:true}).fill('2025-01-02');await page.getByLabel('结束日期',{exact:true}).fill('2026-12-10');
+  await page.getByLabel('每次买入预算（元，含费用）').fill('20000');
+  const pending=page.waitForResponse(r=>r.url().endsWith('/api/research/backtests')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'检查脚本并开始回测'}).click();const response=await pending;expect(response.status()).toBe(202);const task=await response.json();let job:any;
+  await expect.poll(async()=>{job=await(await context.request.get(`/api/research/jobs/${task.id}`)).json();if(job.status==='failed')throw Error(job.error);return job.status;},{timeout:150000,intervals:[1500]}).toBe('completed');
+  expect(job.result.dividendLedger).toHaveLength(2);
+  expect(job.result.dividendLedger[0].payDate).toBe('2025-06-27');
+  expect(job.result.dividendLedger[1].cashPerShare).toBe(.123);
+  expect(job.result.cashSettlement.dividendReceivable).toBe(0);
+  await expect(page.getByText('基金分红记账（2 笔）',{exact:true})).toBeVisible();
+  await expect(page.getByText('暂不展示未经核对的逐笔收益',{exact:false})).toHaveCount(0);
+  const bundle=await context.request.get(`/api/ai-strategies/runs/${task.id}/bundle`);expect(bundle.status()).toBe(200);
+  console.log(JSON.stringify({jobId:task.id,artifactId:job.result.artifactId,dividends:job.result.dividendLedger.map((e:any)=>e.amount)}));
+});

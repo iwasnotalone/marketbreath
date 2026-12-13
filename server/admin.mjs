@@ -1,0 +1,14 @@
+import {Router} from 'express';
+import {DatabaseSync} from 'node:sqlite';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {authDb,requireAuth,requireAdmin} from './auth.mjs';
+const directory=process.env.DATA_DIR||path.join(path.dirname(fileURLToPath(import.meta.url)),'../data');
+const research=new DatabaseSync(path.join(directory,'research.sqlite'));
+const router=Router();router.use(requireAuth,requireAdmin);
+const count=(db,sql,...args)=>db.prepare(sql).get(...args).n;
+router.get('/overview',(_req,res)=>res.json({users:count(authDb,'SELECT count(*) AS n FROM users'),conversations:count(research,'SELECT count(*) AS n FROM conversations WHERE owner_id IS NOT NULL'),jobs:count(research,'SELECT count(*) AS n FROM jobs WHERE owner_id IS NOT NULL'),failedJobs:count(research,"SELECT count(*) AS n FROM jobs WHERE owner_id IS NOT NULL AND status='failed'"),events:count(authDb,'SELECT count(*) AS n FROM usage_events'),legacyJobs:count(research,'SELECT count(*) AS n FROM jobs WHERE owner_id IS NULL')}));
+router.get('/users',(req,res)=>{const page=Math.max(1,Math.min(100000,Number.parseInt(req.query.page)||1));const search=String(req.query.search||'').slice(0,100);const pattern='%'+search+'%';const users=authDb.prepare('SELECT id,phone,nickname,role,created_at FROM users WHERE phone LIKE ? OR nickname LIKE ? ORDER BY created_at DESC,id LIMIT 20 OFFSET ?').all(pattern,pattern,(page-1)*20).map(u=>({...u,jobs:count(research,'SELECT count(*) AS n FROM jobs WHERE owner_id=?',u.id),lastUsed:authDb.prepare('SELECT created_at FROM usage_events WHERE user_id=? ORDER BY id DESC LIMIT 1').get(u.id)?.created_at||null}));res.json({users,page,total:count(authDb,'SELECT count(*) AS n FROM users WHERE phone LIKE ? OR nickname LIKE ?',pattern,pattern)});});
+router.get('/usage',(req,res)=>{const page=Math.max(1,Math.min(100000,Number.parseInt(req.query.page)||1));const events=authDb.prepare('SELECT e.id,e.action,e.status,e.duration_ms,e.created_at,u.phone FROM usage_events e LEFT JOIN users u ON u.id=e.user_id ORDER BY e.id DESC LIMIT 30 OFFSET ?').all((page-1)*30);res.json({events,page,total:count(authDb,'SELECT count(*) AS n FROM usage_events')});});
+router.get('/jobs',(_req,res)=>{const jobs=research.prepare('SELECT id,kind,status,owner_id,created_at,updated_at,json_extract(input,\'$.symbol\') AS symbol FROM jobs WHERE owner_id IS NOT NULL ORDER BY created_at DESC LIMIT 50').all().map(j=>({...j,phone:authDb.prepare('SELECT phone FROM users WHERE id=?').get(j.owner_id)?.phone||'unknown'}));res.json({jobs});});
+export default router;

@@ -1,0 +1,3 @@
+import {test as base,expect} from '@playwright/test';
+export const test=base.extend<{account:{id:string;phone:string}}>({account:[async({context},use)=>{const phone='139'+String(Math.floor(Math.random()*100000000)).padStart(8,'0');const headers={'X-App-Request':'stock-web'};expect((await context.request.post('/api/auth/code',{headers,data:{phone,purpose:'register'}})).status()).toBe(200);const response=await context.request.post('/api/auth/register',{headers,data:{phone,code:'111111'}});expect(response.status()).toBe(201);const {user}=await response.json();await use(user);},{auto:true}]});
+export {expect};

@@ -1,0 +1,13 @@
+node_modules
+.runtime
+dist
+.venv
+data
+**/__pycache__
+*.log
+.git
+.env
+.env.*
+!*.example
+artifacts
+test-results

@@ -1,0 +1,25 @@
+import {test,expect} from './fixtures';
+test('rules can be disabled, enabled and deleted with confirmation',async({page})=>{
+  await page.goto('/knowledge');
+  await page.getByLabel('知识标题').fill('规则操作验证');
+  await page.getByLabel('知识内容',{exact:true}).fill('买入前明确退出条件。');
+  const saved=page.waitForResponse(r=>r.url().endsWith('/api/knowledge')&&r.request().method()==='POST');
+  await page.getByRole('button',{name:'保存并建立索引'}).click();
+  const {baseId}=await (await saved).json();
+  await expect(page.getByRole('button',{name:'设为不生效',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'设为不生效',exact:true}).click();
+  await expect(page.getByRole('button',{name:'设为生效',exact:true})).toBeVisible();
+  await page.reload();await page.getByRole('button',{name:/规则操作验证/}).click();
+  await expect(page.getByRole('button',{name:'设为生效',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'设为生效',exact:true}).click();
+  await expect(page.getByRole('button',{name:'设为不生效',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'删除知识',exact:true}).click();
+  await page.getByRole('button',{name:'取消',exact:true}).click();
+  await expect(page.getByRole('button',{name:/规则操作验证/})).toBeVisible();
+  await page.getByRole('button',{name:'删除知识',exact:true}).click();
+  await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await expect(page.getByRole('button',{name:/规则操作验证/})).toHaveCount(0);
+  await expect(page.getByText('知识已删除；历史执行记录保留。')).toBeVisible();
+  expect((await page.request.get(`/api/knowledge/${baseId}`)).status()).toBe(404);
+  await page.reload();await expect(page.getByRole('button',{name:/规则操作验证/})).toHaveCount(0);
+});

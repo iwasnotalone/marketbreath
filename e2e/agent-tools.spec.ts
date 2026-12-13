@@ -1,0 +1,20 @@
+import {test,expect} from './fixtures';
+for(const provider of ['deepseek','chatgpt'])test(`live ${provider} calls Python and persists research evidence`,async({page})=>{
+  test.setTimeout(300000);
+  await page.goto('/analysis');
+  await page.getByLabel('模型',{exact:true}).selectOption(provider);
+  await page.getByRole('textbox',{name:'聊天消息'}).fill('请调用工具，统计瑞芯微603893在2026-09-10至2026-12-10的阴线后次日上涨概率，比较全样本基准和涨跌家数分组。简短回答，必须列出实际样本数和数据截止日期。');
+  await page.getByRole('button',{name:'发送',exact:true}).click();
+  const turn=page.locator('.chat-turn').last();
+  await expect(turn.getByRole('button',{name:'复制回复',exact:true})).toBeVisible({timeout:260000});
+  await expect(turn.locator('summary')).toContainText('数据与工具');
+  const link=await turn.getByRole('link',{name:'查看执行记录'}).getAttribute('href');
+  const id=link!.split('/').at(-1);
+  const debug=await (await page.request.get(`/api/research/jobs/${id}/debug`)).json();
+  expect(debug.task.status).toBe('completed');
+  expect(debug.calls.filter((c:{kind:string})=>c.kind==='agent').length).toBeGreaterThanOrEqual(2);
+  const study=debug.tools.find((t:{detail:{name:string;status:string}})=>t.detail.name==='study_reversal'&&t.detail.status==='completed');
+  expect(study).toBeTruthy();expect(study.detail.result.groups.signal.n).toBeGreaterThan(0);
+  expect(study.detail.result.actualEnd).toBe('2026-12-10');
+  await page.reload();await expect(page.locator('.chat-turn').last().locator('summary')).toContainText('数据与工具');
+});

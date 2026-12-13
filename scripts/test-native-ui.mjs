@@ -1,0 +1,30 @@
+import dotenv from 'dotenv';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import {randomBytes,createHash} from 'node:crypto';
+import {chromium,expect} from '@playwright/test';
+dotenv.config({path:path.resolve(import.meta.dirname,'../.env.native.local'),override:true,quiet:true});
+const {pool}=await import('../server/platform/db.mjs');
+const root=path.resolve(import.meta.dirname,'..');
+const report=JSON.parse(await fs.readFile(path.join(root,'.runtime/verification.json'),'utf8'));
+const owner=(await pool.query('SELECT owner_id FROM agent_tasks WHERE id=$1',[report.tasks.find(t=>t.kind==='index').id])).rows[0].owner_id;
+const token=randomBytes(32).toString('hex');
+const base=process.env.NATIVE_TEST_URL||'http://127.0.0.1:3001';
+let browser;
+try{
+  await pool.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')",[createHash('sha256').update(token).digest('hex'),owner]);
+  browser=await chromium.launch({headless:true});const context=await browser.newContext();
+  await context.addCookies([{name:'stock_session',value:token,url:base,httpOnly:true,sameSite:'Lax'}]);
+  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/knowledge');await expect(page.getByRole('heading',{name:'我的交易规则'})).toBeVisible();
+  await page.getByLabel('方案名称').fill('开发环境浏览器验收');
+  await page.getByLabel('规则内容',{exact:true}).fill('不追高，买入前明确退出条件。');
+  await page.getByRole('button',{name:'保存并建立索引',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('索引完成，可用于分析',{timeout:30000});
+  await page.reload();await expect(page.getByRole('button').filter({hasText:'开发环境浏览器验收'}).last()).toBeVisible();
+  await page.screenshot({path:path.join(root,'.runtime/knowledge-live.png'),fullPage:true});
+  expect(errors).toEqual([]);
+  report.primaryBase=base;report.browser={status:'passed',checkedAt:new Date().toISOString(),scenario:'Real browser save → real RabbitMQ worker index → reload persists rule'};
+  await fs.writeFile(path.join(root,'.runtime/verification.json'),JSON.stringify(report,null,2));
+  console.log('Real browser creation, asynchronous indexing and reload persistence passed.');
+}finally{await browser?.close();await pool.query('DELETE FROM app_sessions WHERE token_hash=$1',[createHash('sha256').update(token).digest('hex')]);await pool.end();}
