@@ -16,3 +16,11 @@
 - 费用与交易规则收进 `.ai-advanced` 折叠，标的、区间、初始资金、买入预算常驻可见。
 - 结论：e2e 需要显式跳步。`e2e/ai-strategy.spec.ts` 增加 `goStep(page,n)` 辅助，断言与 `AI_LIVE_TEST` 语义不变，`?version=` 类用例（预算/资产/图表）无需改动。
 
+## 0003 Mobile Bottom Tab Bar
+
+- 移动端（≤720px）导航改为固定底部标签栏：4 个主入口（股票分析 / 市场广度 / 策略回测 / AI 策略编写）+「更多」，取代原先顶部横向滚动 tabs。
+- 沿用同一个 `<nav className="app-nav">` 容器与 DOM 顺序，保证 `e2e/admin.spec.ts` 在 390px 下仍能点到「股票分析」且 `.app-nav a` 首个文案不变。
+- 次要入口（我的策略 / 我的知识库 / 用户反馈 / 个人中心 / 管理后台）加 `is-secondary`，移动端隐藏，改由「更多」上滑面板承载；面板仅在展开时渲染，避免同名链接在 DOM 中出现两份导致 Playwright 严格模式冲突。
+- 底部栏与 `.shell` 都按 `env(safe-area-inset-bottom)` 留白；桌面（≥721px）导航样式与结构不变。
+
+
