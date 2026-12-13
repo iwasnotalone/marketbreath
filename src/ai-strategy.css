@@ -1,1 +1,48 @@
 .ai-workspace{max-width:1400px}.ai-columns{display:grid;grid-template-columns:1.3fr 1fr;gap:20px}.ai-workspace .panel{margin-top:20px;min-width:0}.ai-workspace label{display:grid;gap:8px;margin:12px 0;font-size:13px}.ai-workspace textarea,.ai-workspace select,.ai-workspace input{box-sizing:border-box;width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);color:var(--ink);font:inherit}.ai-workspace textarea{resize:vertical}.ai-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:18px 0}.ai-config{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.ai-versions{display:grid;gap:10px;max-height:380px;overflow:auto}.ai-versions button{text-align:left;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--ink);cursor:pointer}.ai-versions button.selected{border-color:#497da9}.ai-versions span,.ai-versions small{display:block;margin-top:6px;color:var(--muted)}.ai-workspace .ai-code{font-family:ui-monospace,monospace;font-size:12px;line-height:1.6;white-space:pre;overflow:auto;max-height:500px;tab-size:4}.ai-workspace pre{padding:16px;border:1px solid var(--line);border-radius:10px}.ai-workspace details{margin:18px 0}.ai-workspace summary{cursor:pointer}.ai-equity{margin:20px 0}.ai-equity svg{width:100%;max-height:260px}.ai-equity figcaption{font-size:12px;color:var(--muted)}.ai-workspace li{line-height:1.8}.ai-workspace .table-scroll{max-height:450px}.ai-workspace .cards{grid-template-columns:repeat(4,minmax(0,1fr))}.ai-workspace .metric{font-size:24px}@media(max-width:850px){.ai-columns{grid-template-columns:1fr}.ai-config,.ai-workspace .cards{grid-template-columns:repeat(2,minmax(0,1fr))}.ai-workspace .intro{flex-wrap:wrap}.ai-workspace .panel{padding:16px}}
+/* 分步向导 TASK-002：步骤条 / 两栏 / 示例 / 高级设置折叠 */
+.ai-flow{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start;margin:18px 0;min-width:0}
+.ai-step-body{display:grid;gap:18px;min-width:0;order:1}
+.ai-rail{display:grid;gap:14px;min-width:0;order:2}
+.ai-rail .panel,.ai-rail-panel{margin:0;min-width:0}
+.panel.ai-rail-panel{padding:18px}
+.ai-steps{display:flex;gap:10px;margin:14px 0 18px;padding:0 0 4px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;min-width:0}
+.ai-steps::-webkit-scrollbar{display:none;width:0;height:0}
+.ai-step{flex:0 0 auto;display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:44px;padding:9px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.ai-step-index{flex:none;display:grid;place-items:center;width:26px;height:26px;box-sizing:border-box;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--muted,#6e6e73);font-size:12px;font-weight:600;line-height:1}
+.ai-step-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ai-step-text strong{font-size:13px;font-weight:600;line-height:1.35;color:var(--ink);white-space:nowrap}
+.ai-step-text small{font-size:11px;line-height:1.35;color:var(--muted,#6e6e73);white-space:nowrap}
+.ai-step:not(:disabled):hover{border-color:#497da9}
+.ai-step:focus-visible{outline:2px solid #497da9;outline-offset:2px}
+.ai-step.is-active{border-color:#497da9;box-shadow:0 0 0 1px #497da9 inset}
+.ai-step.is-active .ai-step-index{background:#497da9;border-color:#497da9;color:#fff}
+.ai-step.is-done .ai-step-index{border-color:#2f8f6a;color:#2f8f6a}
+.ai-step.is-done .ai-step-text small{color:#2f8f6a}
+.ai-step:disabled{opacity:.6;cursor:not-allowed}
+.ai-examples{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:14px 0;min-width:0}
+.ai-example{display:block;box-sizing:border-box;width:100%;min-height:44px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--ink);font:inherit;font-size:13px;line-height:1.65;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.ai-example:hover{border-color:#497da9;box-shadow:0 1px 6px #0000000f}
+.ai-example:focus-visible{outline:2px solid #497da9;outline-offset:2px}
+.ai-advanced{padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);color:var(--ink);min-width:0}
+.ai-advanced>summary{display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:44px;list-style:none;cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}
+.ai-advanced>summary::-webkit-details-marker{display:none}
+.ai-advanced>summary::before{content:'\25B8';flex:none;font-size:11px;line-height:1;color:var(--muted,#6e6e73);transition:transform .15s}
+.ai-advanced[open]>summary::before{transform:rotate(90deg)}
+.ai-advanced[open]>summary{margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.ai-advanced .ai-config{margin-top:4px}
+[data-theme=dark] .ai-step-text small{color:var(--muted,#a1a1a9)}
+[data-theme=dark] .ai-step.is-active{border-color:#6fa8d8;box-shadow:0 0 0 1px #6fa8d8 inset;background:#232a35}
+[data-theme=dark] .ai-step.is-active .ai-step-index{background:#6fa8d8;border-color:#6fa8d8;color:#0c1320}
+[data-theme=dark] .ai-step:not(:disabled):hover{border-color:#6fa8d8}
+[data-theme=dark] .ai-step.is-done .ai-step-index{border-color:#5cc99f;color:#5cc99f}
+[data-theme=dark] .ai-step.is-done .ai-step-text small{color:#5cc99f}
+[data-theme=dark] .ai-example:hover{border-color:#6fa8d8;background:#232a35}
+[data-theme=dark] .ai-advanced>summary::before{color:#a1a1a9}
+@media(min-width:1101px){.ai-flow{grid-template-columns:minmax(0,1fr) 320px}.ai-rail{position:sticky;top:16px;align-self:start;max-height:calc(100dvh - 32px);overflow:auto}}
+@media(max-width:1100px){.ai-flow{grid-template-columns:minmax(0,1fr)}.ai-step-body{order:1}.ai-rail{order:2;position:static}.ai-steps{scroll-snap-type:x proximity}.ai-examples{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}}
+/* TASK-004：≤720px 移动端排版修正（h1 孤字 / 示例卡过高） */
+@media(max-width:720px){
+.ai-workspace .intro h1{font-size:clamp(23px,6.6vw,28px);line-height:1.25;letter-spacing:-.03em;text-wrap:balance}
+.ai-examples{gap:8px;margin:10px 0}
+.ai-example{box-sizing:border-box;min-height:44px;max-height:76px;padding:10px 12px 2px;font-size:12px;line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+}
