@@ -19,11 +19,11 @@
 
 ## Decisions
 
-- 
+- 记录关键决定
 
 ## Risks and Gaps
 
-- 
+- 列出风险和测试缺口
 
 ## Dependencies
 

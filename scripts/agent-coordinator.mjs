@@ -1,62 +1,120 @@
-import {mkdir, readFile, readdir, writeFile, appendFile} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {mkdir,readFile,readdir,writeFile,appendFile,rename,rmdir} from 'node:fs/promises';
 import path from 'node:path';
-import process from 'node:process';
+import {z} from 'zod';
 
 const root=path.resolve(import.meta.dirname,'..');
-const rolesPath=path.join(root,'.agents','roles.json');
-const taskDir=path.join(root,'.runtime','agents','tasks');
-const eventsPath=path.join(root,'.runtime','agents','events.jsonl');
-const validStatuses=['PLANNED','READY','RUNNING','BLOCKED','FAILED','REVIEW','VERIFYING','DONE'];
+const runtime=process.env.AGENT_RUNTIME || path.join(root,'.runtime','agents');
+const dir=path.join(runtime,'tasks');
+const read=file=>readFile(file,'utf8');
+const json=async file=>JSON.parse((await read(file)).replace(/^\uFEFF/,''));
+const active=['RUNNING','REVIEW','VERIFYING'];
+const transitions={
+  PLANNED:['READY','RUNNING','BLOCKED'],
+  READY:['RUNNING','BLOCKED'],
+  RUNNING:['REVIEW','FAILED','BLOCKED'],
+  REVIEW:['VERIFYING','FAILED','BLOCKED'],
+  VERIFYING:['DONE','FAILED','BLOCKED'],
+  FAILED:['READY'], BLOCKED:['READY'], DONE:[]
+};
+const label=z.string().trim().min(1);
+const idSchema=z.string().regex(/^TASK-\d+$/);
+const schema=z.object({
+  id:idSchema,title:label,objective:label,role:label,status:z.enum(Object.keys(transitions)),
+  dependencies:z.array(idSchema),acceptance:z.array(label).min(1),
+  readScope:z.array(label),writeScope:z.array(label),validation:z.array(label),
+  attempts:z.number().int().nonnegative().default(0)
+}).passthrough();
 
-async function loadRoles(){return JSON.parse(await readFile(rolesPath,'utf8'));}
-async function loadTasks(){
-  if(!existsSync(taskDir))return [];
-  const names=(await readdir(taskDir)).filter(name=>name.endsWith('.json'));
-  return Promise.all(names.map(async name=>JSON.parse(await readFile(path.join(taskDir,name),'utf8'))));
+function checkQueue(tasks,roles){
+  const seen=new Set(),visiting=new Set(),owners=new Map();
+  function visit(id){
+    if(seen.has(id))return;
+    if(visiting.has(id))throw Error('dependency cycle at '+id);
+    const task=tasks.get(id);
+    if(!task)throw Error('missing dependency '+id);
+    visiting.add(id);
+    task.dependencies.forEach(visit);
+    visiting.delete(id);
+    seen.add(id);
+  }
+  for(const [id,t] of tasks){
+    visit(id);
+    if(!Object.hasOwn(roles,t.role))throw Error(id+' unknown role '+t.role);
+    for(const file of t.writeScope){
+      if(file.split('/').some(part=>!part || /[. ]$/.test(part)) ||
+        /[\\:*?"<>|\[\]{}\x00-\x1f]/.test(file) ||
+        !roles[t.role].writeScope.some(pattern=>path.matchesGlob(file,pattern)))
+        throw Error(id+' outside role scope or invalid file '+file);
+      if(active.includes(t.status)){
+        const key=file.toLowerCase();
+        if(owners.has(key))throw Error(file+' reserved by '+owners.get(key));
+        owners.set(key,id);
+      }
+    }
+    if(!['PLANNED','BLOCKED','FAILED'].includes(t.status) &&
+       t.dependencies.some(dep=>tasks.get(dep).status!=='DONE'))throw Error(id+' pending dependencies');
+  }
+  return owners;
 }
-function validateTask(task,roles,tasks){
-  const errors=[];
-  if(!/^TASK-[0-9]+$/.test(task.id||''))errors.push('id must match TASK-123');
-  if(!roles.roles[task.role])errors.push(`unknown role: ${task.role}`);
-  if(!validStatuses.includes(task.status))errors.push(`unknown status: ${task.status}`);
-  const ids=new Set(tasks.map(item=>item.id));
-  for(const dependency of task.dependencies||[])if(dependency===task.id||!ids.has(dependency))errors.push(`missing dependency: ${dependency}`);
-  if(!(task.acceptance||[]).length)errors.push('acceptance must not be empty');
-  if(!(task.writeScope||[]).every(scope=>typeof scope==='string'&&scope.length))errors.push('writeScope must contain strings');
-  return errors;
-}
-function readyTasks(tasks){
-  const byId=new Map(tasks.map(task=>[task.id,task]));
-  return tasks.filter(task=>task.status==='PLANNED'&&validateTask(task,{roles:{[task.role]:{}}},tasks).filter(error=>!error.startsWith('unknown role')).length===0&&
-    (task.dependencies||[]).every(id=>byId.get(id)?.status==='DONE'));
-}
-async function event(type,data){
-  await mkdir(path.dirname(eventsPath),{recursive:true});
-  await appendFile(eventsPath,JSON.stringify({at:new Date().toISOString(),type,...data})+'\n');
-}
-async function transition(id,status){
-  if(!validStatuses.includes(status))throw new Error(`invalid status: ${status}`);
-  const tasks=await loadTasks(); const task=tasks.find(item=>item.id===id);
-  if(!task)throw new Error(`task not found: ${id}`);
-  task.status=status; task.updatedAt=new Date().toISOString();
-  if(status==='FAILED'&&!task.lastError)task.lastError='unspecified failure';
-  await writeFile(path.join(taskDir,`${id}.json`),JSON.stringify(task,null,2)+'\n');
-  await event('status_changed',{id,status});
-  console.log(`${id} -> ${status}`);
-}
-async function main(){
-  const [command,...args]=process.argv.slice(2); const roles=await loadRoles(); const tasks=await loadTasks();
-  if(command==='ready'){
-    for(const task of readyTasks(tasks))console.log(`${task.id}\t${task.role}\t${task.title}`);
+
+async function run(command,id,next,...words){
+  const {roles}=await json(path.join(root,'.agents','roles.json'));
+  const tasks=new Map();
+  for(const name of (await readdir(dir)).sort()){
+    if(!name.endsWith('.json'))continue;
+    const task=schema.parse(await json(path.join(dir,name)));
+    if(name!==task.id+'.json')throw Error('filename mismatch '+name);
+    tasks.set(task.id,task);
+  }
+  const owners=checkQueue(tasks,roles);
+  if(command==='validate')return console.log('validated '+tasks.size+' task(s)');
+  if(command==='status'||command==='ready'){
+    for(const t of tasks.values()){
+      const waiting=t.dependencies.filter(dep=>tasks.get(dep).status!=='DONE');
+      const busy=t.writeScope.map(f=>owners.get(f.toLowerCase())).filter(owner=>owner&&owner!==t.id);
+      if(command==='ready'){
+        if(!['PLANNED','READY'].includes(t.status)||waiting.length||busy.length)continue;
+        t.writeScope.forEach(f=>owners.set(f.toLowerCase(),t.id));
+      }
+      console.log([t.id,t.status,t.role,t.title,...waiting,...busy,t.blockedReason,t.lastError].filter(Boolean).join('\t'));
+    }
     return;
   }
-  if(command==='validate'){
-    const errors=tasks.flatMap(task=>validateTask(task,roles,tasks).map(error=>`${task.id}: ${error}`));
-    if(errors.length){console.error(errors.join('\n'));process.exitCode=1;return;}
-    console.log(`validated ${tasks.length} task(s)`); return;
+  if(!['transition','brief'].includes(command))throw Error('Use validate | status | ready | brief ID | transition ID STATUS [note]');
+  const task=tasks.get(id);
+  if(!task)throw Error('unknown task '+id);
+  if(command==='brief'){
+    console.log(await read(path.join(root,'.agents','roles',task.role+'.md')));
+    console.log(JSON.stringify({task,role:roles[task.role]},null,2));
+    console.log('Only edit task.writeScope. Return this handoff:');
+    console.log(await read(path.join(root,'.agents','templates','handoff.md')));
+    return;
   }
-  if(command==='transition'){await transition(args[0],args[1]);return;}
-  console.log('Usage: node scripts/agent-coordinator.mjs <ready|validate|transition TASK-123 STATUS>');
+  const from=task.status,note=words.join(' ').trim();
+  if(!transitions[from].includes(next))throw Error('invalid transition '+from+' -> '+next);
+  if(['BLOCKED','FAILED','REVIEW','VERIFYING','DONE'].includes(next)&&!note)throw Error('provide reason or evidence');
+  task.status=next;
+  task.blockedReason=next==='BLOCKED'?note:null;
+  task.lastError=next==='FAILED'?note:null;
+  if(next==='RUNNING')task.attempts++;
+  task.updatedAt=new Date().toISOString();
+  task.createdAt ||= task.updatedAt;
+  checkQueue(tasks,roles);
+  const file=path.join(dir,id+'.json');
+  await writeFile(file+'.tmp',JSON.stringify(task,null,2)+'\n');
+  await rename(file+'.tmp',file);
+  await appendFile(path.join(runtime,'events.jsonl'),JSON.stringify({
+    at:task.updatedAt,type:'status_changed',id,from,status:next,attempt:task.attempts,note
+  })+'\n');
+  console.log(id+' -> '+next);
+}
+
+async function main(){
+  const args=process.argv.slice(2);
+  await mkdir(dir,{recursive:true});
+  if(args[0]!=='transition')return run(...args);
+  const lock=path.join(runtime,'transition.lock');
+  await mkdir(lock);
+  try{await run(...args);}finally{await rmdir(lock);}
 }
 main().catch(error=>{console.error(error.message);process.exitCode=1;});

@@ -6,7 +6,7 @@
 
 ## Scheduling
 
-- `PLANNED` 表示尚未满足依赖。
+- `PLANNED` 表示已规划。依赖完成且文件可用时可以直接领取进入 RUNNING。
 - `READY` 表示可以开始。
 - `RUNNING` 表示已有 Agent 执行。
 - 只有依赖任务为 `DONE` 时才可进入 `READY`。

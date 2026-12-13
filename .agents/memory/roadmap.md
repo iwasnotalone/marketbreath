@@ -8,7 +8,7 @@
 - Task and handoff templates
 - Architecture memory and decision records
 
-## V2 Completed As A Protocol
+## V2 Local Coordinator
 
 - Task lifecycle states
 - Dependency gating
@@ -18,4 +18,4 @@
 
 ## Next Implementation Step
 
-Build a small coordinator command that reads `.agents/roles.json`, validates task files, reports ready tasks and records state transitions under `.runtime/agents/`.
+V3 can add isolated worktrees and automatic verification of actual changes. For V2, use `npm run agents -- status` and follow [.agents/README.md](../README.md).
