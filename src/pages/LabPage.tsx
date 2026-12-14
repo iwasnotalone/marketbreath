@@ -9,7 +9,7 @@ import './lab.css';
 
 type Provider='deepseek'|'chatgpt';
 type Unit=''|'%'|'%p'|'元'|'倍'|'笔'|'天'|'只'|'次'|'份';
-type Plan={question:string;universe:string;period:string;methodology:string;outputs:string[];limits:string[];confirmed?:boolean;confirmedAt?:string|null;scriptHash?:string|null;status?:string;snapshotVersion?:string};
+type Plan={market?:{symbols:string[];start:string;end:string};question:string;universe:string;period:string;methodology:string;outputs:string[];limits:string[];confirmed?:boolean;confirmedAt?:string|null;scriptHash?:string|null;status?:string;snapshotVersion?:string};
 type ChartSeries={name?:string|null;x:unknown[];y:unknown[];label?:string|null};
 type Chart={title?:string|null;chartType?:string|null;series:ChartSeries[]};
 type Run={id?:string;ok:boolean;error?:string;summary?:string;notes?:string[];warnings?:string[];tables:{title:string|null;rows:unknown[][];totalRows?:number}[];charts:Chart[];durationMs?:number;ranAt?:string;plan?:{question?:string}|null;snapshotVersion?:string};
@@ -54,7 +54,7 @@ function Chat(){
   const [restoring,setRestoring]=useState(false);
   const [restoreError,setRestoreError]=useState('');
   const [question,setQuestion]=useState('');
-  const [phase,setPhase]=useState<'idle'|'sending'|'generating'|'running'>('idle');
+  const [phase,setPhase]=useState<'idle'|'sending'|'fetching'|'generating'|'running'>('idle');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
   const toastTimer=useRef<number|undefined>(undefined);
@@ -135,10 +135,10 @@ function Chat(){
   // 任何一步失败都停在那里并显示接口原文，不跳步、不显示假成功。
   async function startResearch(){
     if(!id||busy)return;
-    setPhase('generating');setError('');setNotice('');
+    setPhase(plan?.market&&!plan.confirmed?'fetching':'generating');setError('');setNotice('');
     try{
       const active=plan?.confirmed?plan:(await call<{plan:Plan}>(`/api/research/lab/conversations/${id}/confirm`,{confirm:true})).plan;
-      setPlan(active);
+      setPlan(active);setPhase('generating');
       const scripted=await call<{step?:number;codeHash:string}>(`/api/research/lab/conversations/${id}/script`,{});
       setPlan({...active,scriptHash:scripted.codeHash});
       setSteps(old=>[...old,{node:'script',step:scripted.step}]);
@@ -202,8 +202,9 @@ function Chat(){
         plan={index===planIndex?{value:step.plan??null,pending,confirmed:plan?.confirmed===true||step.plan?.confirmed===true,scripted:Boolean(plan?.scriptHash)}:null}
         busy={busy} onStart={startResearch} onSupplement={supplement} onRerun={rerun}/>)}
       {phase==='sending'&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在阅读你的描述…</p>}
+      {phase==='fetching'&&<p className="lb-status" role="status">正在联网获取日线并校验行情…</p>}
       {phase==='generating'&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在按方案生成分析脚本（生成后先在沙箱静态检查，不会直接执行）</p>}
-      {phase==='running'&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在计算（沙箱内执行，最长 60 秒）</p>}
+      {phase==='running'&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在计算（沙箱内执行，最长 5 分钟）</p>}
     </div>
 
     <form className="lb-composer" onSubmit={send}>
@@ -232,8 +233,8 @@ function Chat(){
         <li>结果不满意就继续说话，重新给方案再研究。</li>
       </ol>
       <h3>边界</h3>
-      <p>脚本在沙箱里只读本地行情缓存，不联网、不写文件，单次最长 60 秒。失败会原样显示错误，不补值。</p>
-      <p>历史对照、涨跌幅等都来自实际缓存；样本小或共有偏差会在方案与结果里写明。</p>
+      <p>确认方案后，系统按清单联网获取行情，生成 Python 脚本并运行回测。脚本计算最长 5 分钟。</p>
+      <p>支持沪深 A 股、沪深 300 和中证全指日线。市场广度使用本地数据。</p>
     </aside>
   </div>;
 }
@@ -282,6 +283,7 @@ function Role({kind,provider}:{kind:'qa'|'plan'|'result';provider:Provider}){
 function PlanCard({plan,pending,confirmed,scripted,busy,onStart,onSupplement}:{plan:Plan|null;pending:boolean;confirmed:boolean;scripted:boolean;busy:boolean;onStart:()=>void;onSupplement:()=>void}){
   if(!plan)return <div className="lb-plan"><p className="lb-hint">这张方案缺少内容，无法显示。请在下方让 AI 重新给出方案。</p></div>;
   const facts:[string,string][]=[['研究问题',plan.question],['样本范围',plan.universe],['时间范围',plan.period],['口径与方法',plan.methodology]];
+  if(plan.market)facts.push(['联网日线',plan.market.symbols.join('、')+'（'+plan.market.start+' 至 '+plan.market.end+'）']);
   const shownConfirmed=confirmed||plan.confirmed===true;
   const shownScripted=scripted||Boolean(plan.scriptHash);
   return <div className="lb-plan" data-testid="lab-plan">
@@ -291,7 +293,7 @@ function PlanCard({plan,pending,confirmed,scripted,busy,onStart,onSupplement}:{p
     {pending?<div className="lb-plan-actions">
       <button type="button" className="lb-primary" disabled={busy} onClick={onStart}>{shownConfirmed&&!busy?'重新生成并运行':'开始研究'}</button>
       <button type="button" className="lb-ghost" disabled={busy} onClick={onSupplement}>继续补充</button>
-      <p className="lb-hint">{busy?'正在执行，请等待这一步结束。':'代码不会自动运行。点「开始研究」后先生成脚本，再在沙箱里计算。'}</p>
+      <p className="lb-hint">{busy?'正在执行，请等待这一步结束。':'点「开始研究」后按方案取数、生成脚本并执行。'}</p>
     </div>:<p className="lb-flag">{shownScripted?'这张方案的脚本已执行过，结果在下方。你可以继续说话，让 AI 基于新条件给出方案。':shownConfirmed?'这张方案已确认，正在执行。':'这张方案已被新一轮对话替换，以最新方案为准。'}</p>}
   </div>;
 }

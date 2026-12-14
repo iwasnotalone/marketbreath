@@ -52,13 +52,13 @@ process.env.LAB_STRICT='1';
 const fakeAuth={requireAuth:(req,_res,next)=>{req.user={id:req.get('user')??'a'};next();},protectWrite:(_req,_res,next)=>next()};
 
 // 默认模型回答与默认沙箱；snapshot 默认返回稳定版本，避免依赖真实 data/ 的缓存抖动。
-async function client(t,{answer=async()=>({value:'{"kind":"questions","questions":["时间范围？"]}'}),run=async()=>({ok:true,result:{tables:[],charts:[],summary:'',notes:[],snapshot:{asOf:null},codeHash:null}}),store=memoryStore(),snapshot=()=>({version:'snap-1',files:0,asOf:'2026-12-10',symbols:1,breadth:null,coverage:[{symbol:'000001',name:'平安银行',last:'2026-12-10'}],errors:[]}),limit,dataDir}={}){
+async function client(t,{answer=async()=>({value:'{"kind":"questions","questions":["时间范围？"]}'}),run=async()=>({ok:true,result:{tables:[],charts:[],summary:'',notes:[],snapshot:{asOf:null},codeHash:null}}),store=memoryStore(),snapshot=()=>({version:'snap-1',files:0,asOf:'2026-12-10',symbols:1,breadth:null,coverage:[{symbol:'000001',name:'平安银行',last:'2026-12-10'}],errors:[]}),limit,dataDir,marketFetcher}={}){
   // dataDir: 默认给一个空临时目录（隔离）；真实沙箱用例显式指向项目 data/。
   const tempDir=mkdtempSync(join(tmpdir(),'lab-test-'));
   const dir=dataDir??tempDir;
   const previous=process.env.DATA_DIR,DIR='DATA_DIR';
   process.env[DIR]=dir;
-  const router=createLab({auth:fakeAuth,answer,run,store,snapshot,...limit?{limit}:{}});
+  const router=createLab({auth:fakeAuth,answer,run,store,snapshot,marketFetcher,...limit?{limit}:{}});
   const app=express();
   app.use(express.json());
   app.use('/api/research/lab',router);
@@ -86,6 +86,56 @@ const realSnapshot=()=>dataSnapshot(process.env.DATA_DIR||undefined);
 const plan={question:'沪深两市涨跌家数是否领先指数一周',universe:'全部沪深A股',period:'2025-08 至 2026-12',methodology:'广度变化率与指数次日收益的秩相关，前复权',outputs:['相关系数表'],limits:['小样本']};
 const questions='{"kind":"questions","questions":["想研究哪段时间？","用什么收益口径？"]}';
 const planJson=JSON.stringify({kind:'plan',plan});
+const market={symbols:['600036','000300.CSI'],start:'2026-01-05',end:'2026-12-11'};
+const onlinePlan=JSON.stringify({kind:'plan',plan:{...plan,market}});
+
+test('联网清单拒绝任意地址、重复标的及日期倒置',()=>{
+  for(const invalid of [{symbols:['https://example.org']},{symbols:['600036','600036']},{start:'2026-12-12'}]){
+    assert.throws(()=>parseRouting(JSON.stringify({kind:'plan',plan:{...plan,market:{...market,...invalid}}})));
+  }
+});
+
+test('只在确认后联网，拉取失败时保留未确认方案，重试成功后使用独立快照',async t=>{
+  let attempts=0;
+  const {call,store}=await client(t,{answer:async()=>({value:onlinePlan}),marketFetcher:async(request,dir)=>{
+    assert.deepEqual(request,market);
+    if(++attempts===1)throw Object.assign(new Error('行情源暂不可用'),{status:502});
+    mkdirSync(join(dir,'research-cache'));
+    writeFileSync(join(dir,'research-cache','600036-20260105-20261211.json'),JSON.stringify({symbol:'600036',rows:[{date:market.start}]}));
+    writeFileSync(join(dir,'csi-300.json'),JSON.stringify({metadata:{code:'000300'},records:[{date:market.start}]}));
+  }});
+  const id=await openConversation(call);
+  const post=(action,body)=>call('POST',`/conversations/${id}/${action}`,body);
+  await post('messages',{message:'回测招商银行'});
+  assert.equal(attempts,0);
+  assert.equal((await post('confirm',{confirm:true}))[0],502);
+  assert.equal(store.conversations.get(id).plan.confirmed,false);
+  assert.equal((await post('confirm',{confirm:true}))[0],200);
+  assert.ok(store.conversations.get(id).plan.marketId);
+  await post('confirm',{confirm:true});
+  assert.equal(attempts,2);
+});
+
+test('实网：空目录生成招商银行回测并运行',{skip:process.env.LAB_LIVE_MARKET!=='1',timeout:450000},async t=>{
+  const {answerWithModel}=await import('./chat-models.mjs');
+  const {call}=await client(t,{run:runLab,answer:async(_owner,provider,messages,signal)=>
+    answerWithModel(provider,messages,signal,()=>{},fetch,{maxOutputTokens:8000})});
+  const mandate='回测招商银行600036，2026-01-05到2026-12-11，首日开盘5万元整手买入并持有至末日收盘估值，忽略成本，使用前复权模拟。对比沪深300同期收益，列出收益与回撤。条件已齐全，请直接给方案。';
+  const [,created]=await call('POST','/conversations',{modelProvider:'deepseek',mandate});
+  const post=(action,body={})=>call('POST',`/conversations/${created.conversation.id}/${action}`,body);
+  const [,draft]=await post('messages',{message:mandate});
+  assert.ok(draft.plan?.market?.symbols.includes('600036'),JSON.stringify(draft));
+  assert.ok(draft.plan.market.symbols.includes('000300.CSI'));
+  for(const [action,body,status] of [['confirm',{confirm:true},200],['script',{},201],['run',{},201]]){
+    const [result,response]=await post(action,body);
+    assert.equal(result,status,response.run?.error??JSON.stringify(response).slice(0,500));
+    if(action==='run'){
+      assert.ok(response.run.snapshot.symbols['600036']);
+      assert.ok(response.run.snapshot.symbols['000300.CSI']);
+      console.log(response.run.summary);
+    }
+  }
+});
 const script='from lab import output\noutput.summary("ok")\n';
 const sandboxOk=code=>({ok:true,result:{tables:[],charts:[],summary:'ok',notes:[],snapshot:{asOf:'2026-12-10',source:'x'},codeHash:codeHash(code)}});
 
@@ -288,7 +338,7 @@ test('完整链路：确认 → 生成脚本 → 执行；代码哈希与快照�
   assert.equal(typeof ran.run.id,'string');
   assert.equal(ran.run.durationMs>=0,true);
   // 执行选项必须带上 DATA_DIR：沙箱与快照绑定读的是同一个目录。
-  assert.equal(runArgs.options.timeout,60);
+  assert.equal(runArgs.options.timeout,300);
   assert.equal(runArgs.options.directory,process.env.DATA_DIR);
   assert.equal(runArgs.code,script);
   // 只按方案绑定的脚本执行，不接受请求体里的代码。

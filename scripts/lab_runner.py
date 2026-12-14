@@ -1,7 +1,7 @@
 """Sandbox executor for AI-generated research scripts.
 
 Contract (stdin -> stdout):
-    in : {"code": "...", "timeout": 60}
+    in : {"code": "...", "timeout": 300}
     out: {"ok": true,  "result": {"tables": [...], "summary": "...", "notes": [...],
                                   "charts": [...], "snapshot": {...}, "codeHash": "..."}}
        | {"ok": false, "error": "..."}
@@ -48,8 +48,8 @@ import uuid
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
 PYTHON_BIN = sys.executable or 'python'
-DEFAULT_TIMEOUT = 60
-MAX_TIMEOUT = 120
+DEFAULT_TIMEOUT = 300
+MAX_TIMEOUT = 300
 MIN_TIMEOUT = 5
 MAX_OUTPUT_BYTES = 1024 * 1024          # 1 MB
 MAX_CODE_BYTES = 256 * 1024

@@ -21,6 +21,7 @@ const plan = {
   period: '2025-01-02 至 2026-11-28（按数据快照实际覆盖）',
   methodology: '前复权收盘价；成交量低于前 5 日均量 70% 且收盘价距 20 日均线 ±1% 内记为回踩；以回踩日次一交易日开盘买入，持有 10 根有效日线，收益口径为收盘对买入价。',
   outputs: ['达标率与收益分布表', '按成交额分层的对比表'],
+  market: { symbols: ['600036', '000300.CSI'], start: '2025-01-02', end: '2026-11-28' },
   limits: ['样本为当前股票池回溯，存在幸存者偏差', '回踩定义对均线参数敏感'],
   confirmed: false,
   confirmedAt: null,
@@ -161,8 +162,10 @@ test('方案必须人工确认：卡片出现时不执行，点「开始研究�
     await expect(card.getByText(text, { exact: false })).toBeVisible();
   }
   await expect(card.getByText('口径与方法')).toBeVisible();
+  await expect(card.getByText('联网日线')).toBeVisible();
+  await expect(card.getByText(/600036、000300.CSI/)).toBeVisible();
   await expect(startResearch(page)).toBeEnabled();
-  await expect(card.getByText('代码不会自动运行')).toBeVisible();
+  await expect(card.getByText('点「开始研究」后按方案取数、生成脚本并执行。')).toBeVisible();
   // 方案已渲染，但什么都没执行。
   await page.waitForTimeout(600);
   expect(actions()).toEqual(['messages']);
