@@ -2,6 +2,7 @@ import {useState, type FormEvent} from 'react';
 import {Header} from '../components/Header';
 import {api} from '../research';
 import './reverse-study.css';
+import ShapePool from './ShapePool';
 
 type Sample={symbol:string;date:string;name:string;source:string;endDate:string;returnPct:number;hit:boolean;features:number[]};
 type Feature={label:string;unit:string;mean:number;min:number;max:number;hitMean:number|null;missMean:number|null};
@@ -71,6 +72,7 @@ function Results({result:r,onDiscuss}:{result:Result;onDiscuss:(text:string)=>vo
   </section>;
 }
 export default function ReverseStudyPage({onDiscuss}:{onDiscuss:(text:string)=>void}){
+  const [shape,setShape]=useState<boolean|null>(null);
   const [text,setText]=useState('');
   const [horizon,setHorizon]=useState(10);
   const [threshold,setThreshold]=useState('5');
@@ -95,6 +97,12 @@ export default function ReverseStudyPage({onDiscuss}:{onDiscuss:(text:string)=>v
   }
   return <div className="shell"><Header/><main className="reverse-study">
     <h1>AI 量化研究室</h1>
+    <div className="lab-switch" role="group" aria-label="研究方式">
+      <button type="button" aria-pressed={!shape} onClick={()=>setShape(false)}>案例反推</button>
+      <button type="button" aria-pressed={!!shape} onClick={()=>setShape(true)}>以形选股</button>
+    </div>
+    {shape!==null&&<div hidden={!shape}><ShapePool/></div>}
+    <div hidden={!!shape}>
     <p>从观察案例反推特征，再用同股早于最早案例的历史近邻做对照。</p>
     <form className="rs-panel" onSubmit={submit} onChange={reset} noValidate>
       <fieldset disabled={loading}>
@@ -112,5 +120,6 @@ export default function ReverseStudyPage({onDiscuss}:{onDiscuss:(text:string)=>v
       {error&&<p role="alert">{error}</p>}
     </form>
     {result&&<Results result={result} onDiscuss={onDiscuss}/>}
+    </div>
   </main></div>;
 }

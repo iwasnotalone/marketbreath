@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { readBreadth, selectRecords } from './data.mjs';
 import { createIntradayHandler } from './intraday.mjs';
 import { createReverseStudy } from './reverse-study.mjs';
+import { createShapePool } from './shape-pool.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const platform=agentStack?await import('./platform/bootstrap.mjs'):null;
@@ -27,13 +28,15 @@ app.use('/api/strategies',strategiesRouter);
 app.use('/api/ai-strategies',aiStrategiesRouter);
 app.use('/api/knowledge/draft',(await import('./knowledge-drafts.mjs')).default);
 app.post('/api/research/backtests',...aiBacktest,...strategyBacktest);
-app.use('/api/research/reverse-study', (err, req, res, next) => {
+app.use(['/api/research/reverse-study','/api/research/shape-pool'], (err, req, res, next) => {
   if (err.type === 'entity.parse.failed') return res.status(400).json({error:'请求内容不是有效的 JSON'});
+  if (err.type === 'entity.too.large') return res.status(413).json({error:'请求内容过大'});
+  if (err.status === 415) return res.status(415).json({error:'不支持的请求编码'});
   next(err);
 });
-app.post('/api/research/reverse-study', protectWrite, requireAuth, createReverseStudy({
-  rateLimit: platform ? (await import('./platform/redis.mjs')).rateLimit : undefined,
-}));
+const rateLimit = platform ? (await import('./platform/redis.mjs')).rateLimit : undefined;
+app.post('/api/research/reverse-study', protectWrite, requireAuth, createReverseStudy({rateLimit}));
+app.post('/api/research/shape-pool', protectWrite, requireAuth, createShapePool({rateLimit}));
 app.use('/api/research',protectWrite,researchRouter);
 if(platform){app.use('/api/knowledge',platform.knowledgeRouter);app.get('/api/ready',platform.readiness);}
 else app.use('/api/knowledge',(await import('./knowledge.mjs')).default);

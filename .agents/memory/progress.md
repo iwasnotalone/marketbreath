@@ -2,16 +2,27 @@
 
 ## 当前状态
 
-2026-12-14 交接时，本机 TASK-001 至 TASK-015 全部 DONE，未发现进行中的队列任务。新机器可按下表的提交定位代码。后续任务按用户最新指令启动。
+2026-12-14 交接时，本机 TASK-001 至 TASK-021 全部 DONE，未发现进行中的队列任务。新机器可按下表的提交定位代码。后续任务按用户最新指令启动。
 
 | 事项 | 状态 | 下一步 |
 | --- | --- | --- |
-| 量化研究室 B+D | 用户确认方向，暂缓开发 | 等用户重启后按[需求备忘录](../../docs/quant-research-lab.md)讨论首期范围，Hermes 接入未定 |
+| 以形选股（量化研究室首期） | 已交付，含真实行情双端联调 | 按用户反馈迭代打分权重与阶段判读 |
+| 量化研究室 B+D | B 的多轮自由研究、D 的动态 Python 尚未开发 | 按[需求备忘录](../../docs/quant-research-lab.md)讨论首期范围，Hermes 接入未定 |
 | 多 Agent 协作 | 本地协调器 V2 可用 | [工具路线图](roadmap.md)的 V3 是候选方案，尚未排期 |
 
 ## 工作记录
 
 每次交接更新上方状态，在下方按时间倒序补充日期、任务编号或名称、负责人、范围、结果、验证与缺口、阻塞和恢复步骤。跨机器接力时附已知分支或提交。与代码同批提交的记录可用 `git log --oneline -- .agents/memory/progress.md` 追溯。只保留脱敏摘要，原始日志、凭据、私有数据和本地队列留在本机。
+
+### 2026-12-14 · TASK-016 至 021 · 以形选股
+
+负责人：coordinator 集成，quant/backend/frontend×2/qa 并行。范围：`scripts/shape_pool.py`、`server/shape-pool.mjs`、`src/pages/ShapePool.tsx`、`ShapeDiscussion.tsx` 及两者 CSS、e2e。
+
+结果：原型 603893 因 2026-08-14 停牌无法覆盖 100 日，改为窗口缩短到 79 日并写入 warnings（拒绝左移或补数据）；修复了 warnings 重复、`requestedDays` 被缩短值覆盖导致的 503、移动端扫描按钮不在首屏三个问题。
+
+验证：`npm run build` 通过；`npm test` Node 85 项、Python 85 项（跳过 29）通过；`SHAPE_LIVE_TEST=1` 等三个 LIVE 开关下 Playwright 9/9 通过，截图 artifacts/shape-1440.png、shape-390.png。
+
+缺口：相似分权重尚未做过样本外检验；只覆盖本地快照区间（2026-01 至 2026-12-11）。
 
 ### 2026-12-14 · Codex · 跨 Agent 交接
 

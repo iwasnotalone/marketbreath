@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Link,useSearchParams} from 'react-router-dom';
+import {Link,useLocation,useSearchParams} from 'react-router-dom';
 import {Header} from '../components/Header';
 import CreditBalance from '../components/CreditBalance';
 import {useAuth} from '../auth';
@@ -34,7 +34,9 @@ export default function AiStrategyPage(){
   const selected=useQuery({queryKey:['ai-strategy-version',user?.id,selectedId],queryFn:()=>api<Version>(`/api/ai-strategies/versions/${selectedId}`),enabled:Boolean(selectedId)});
   const capabilities=useQuery({queryKey:['research-capabilities'],queryFn:()=>api<{models:{id:string;label:string;configured:boolean}[]}>('/api/research/capabilities')});
   const history=useQuery({queryKey:['research-history','ai',user?.id],queryFn:()=>api<{jobs:Job<Result>[]}>('/api/research/jobs?kind=backtest')});
-  const [description,setDescription]=useState('');const [provider,setProvider]=useState<'deepseek'|'chatgpt'>('deepseek');
+  const shapeDraft=useLocation().state?.shapeDraft;
+  const [description,setDescription]=useState(()=>typeof shapeDraft==='string'&&!selectedId&&!params.get('job')&&!params.get('sourceJobId')?shapeDraft.slice(0,6000):'');
+  const [provider,setProvider]=useState<'deepseek'|'chatgpt'>('deepseek');
   const [draft,setDraft]=useState<Spec|null>(null);const [version,setVersion]=useState<Version|null>(null);const [parentId,setParentId]=useState<string|null>(null);
   const [ruleJson,setRuleJson]=useState('');const [preview,setPreview]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState('');const lock=useRef(false);
   const [jobId,setJobId]=useState<string|null>(params.get('job'));const {job,result,messages,busy:running,error:jobError}=useJob<Result>(jobId);
