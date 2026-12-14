@@ -69,6 +69,26 @@ CREATE TABLE IF NOT EXISTS retrieval_runs (
  version_id uuid NOT NULL REFERENCES knowledge_versions(id), detail jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS app_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS research_memory (
+ owner_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+ body text NOT NULL CHECK(char_length(body) BETWEEN 1 AND 500), updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS research_graph_state (
+ task_id uuid PRIMARY KEY REFERENCES agent_tasks(id) ON DELETE CASCADE,
+ owner_id uuid NOT NULL REFERENCES app_users(id), attempt_id uuid NOT NULL REFERENCES task_attempts(id),
+ fingerprint text NOT NULL, state jsonb NOT NULL, pending boolean NOT NULL DEFAULT false,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE OR REPLACE FUNCTION clear_research_graph_state() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ DELETE FROM research_graph_state WHERE task_id=NEW.id;
+ RETURN NEW;
+END;
+$$;
+CREATE OR REPLACE TRIGGER clear_research_graph AFTER UPDATE OF status ON agent_tasks
+ FOR EACH ROW WHEN (NEW.kind='analysis' AND NEW.status IN ('completed','failed','cancelled','needs_review'))
+ EXECUTE FUNCTION clear_research_graph_state();
+DELETE FROM research_graph_state s USING agent_tasks t WHERE s.task_id=t.id AND t.status IN ('completed','failed','cancelled','needs_review');
 CREATE TABLE IF NOT EXISTS tool_runs (
  task_id uuid NOT NULL REFERENCES agent_tasks(id), attempt_id uuid NOT NULL REFERENCES task_attempts(id),
  call_id text NOT NULL, detail jsonb NOT NULL, started_at timestamptz NOT NULL DEFAULT now(),

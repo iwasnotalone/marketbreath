@@ -17,10 +17,14 @@ export class Models {
   async call(task,kind,model,fn,material=[]) {
     let limits,budget;
     if(billingEnabled){
-      assert(modelConfig(task.input.modelProvider).key,'模型尚未配置 API Key',503);
-      budget=(await this.db.query('SELECT id FROM ai_budgets WHERE task_id=$1',[task.id])).rows[0];
-      assert(budget,'任务缺少 AI 预算，请重新提交',409);
-      limits=await this.billing.before(budget.id,kind,material);
+      // 预检失败时完全没有发起模型请求（before 只在全部通过后才登记 started），
+      // 必须标记 definitive，才能让检查点清掉 pending，避免误报「用量未确认」。
+      try{
+        assert(modelConfig(task.input.modelProvider).key,'模型尚未配置 API Key',503);
+        budget=(await this.db.query('SELECT id FROM ai_budgets WHERE task_id=$1',[task.id])).rows[0];
+        assert(budget,'任务缺少 AI 预算，请重新提交',409);
+        limits=await this.billing.before(budget.id,kind,material);
+      }catch(error){error.definitive=true;throw error;}
     }
     const id=randomUUID();await this.db.query("INSERT INTO model_calls(id,task_id,attempt_id,kind,model,status) VALUES($1,$2,$3,$4,$5,'started')",[id,task.id,task.attempt_id,kind,model]);
     try {

@@ -1,0 +1,44 @@
+.panel.p1-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.p1-card .p1-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.p1-card .p1-row > * { min-width: 0; margin: 0; }
+.p1-card .p1-tag { padding: 2px 12px; border-radius: 20px; background: color-mix(in srgb,currentColor 8%,transparent); }
+.p1-card .p1-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr));
+  gap: 10px;
+  margin-block: 14px;
+}
+.p1-card .p1-metrics > div {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb,currentColor 5%,transparent);
+  font-size: 13px;
+}
+.p1-card .p1-metrics strong { display: block; font-size: 18px; margin: 4px 0; }
+.p1-card .p1-item, .p1-card details { border-top: 1px solid var(--line); }
+.p1-card .p1-item { padding-block: 10px; }
+.p1-card summary { cursor: pointer; padding-block: 11px; white-space: normal; }
+.p1-card :is(ol,ul) { padding-inline-start: 1.5em; }
+.p1-card .p1-rank {
+  display: grid;
+  grid-template-columns: minmax(0,2fr) repeat(3,minmax(0,1fr));
+  gap: 6px 12px;
+}
+.p1-card .p1-rank span { display: block; font-size: 13px; color: var(--secondary); }
+@media (max-width: 720px) {
+  .p1-card .p1-rank { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .p1-card .p1-rank > :first-child { grid-column: 1 / -1; }
+}

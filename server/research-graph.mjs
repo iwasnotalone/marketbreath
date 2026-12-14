@@ -7,13 +7,14 @@ const ResearchState=Annotation.Root({
   records:Annotation(),
   calls:Annotation(),
   narrative:Annotation(),
+  resume:Annotation(),
 });
 
 export async function runGraph(initial,{model,tools,maxRounds}){
   const graph=new StateGraph(ResearchState)
     .addNode('model',model)
     .addNode('tools',tools)
-    .addEdge(START,'model')
+    .addConditionalEdges(START,state=>state.resume==='tools'?'tools':state.resume==='end'?END:'model',['model','tools',END])
     .addConditionalEdges('model',state=>state.calls.length ? 'tools' : END,['tools',END])
     .addConditionalEdges('tools',state=>state.round<maxRounds ? 'model' : END,['model',END])
     .compile();

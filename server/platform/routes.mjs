@@ -14,7 +14,9 @@ import {marketDataForJob} from '../backtest-market-data.mjs';
 const dataDir=process.env.DATA_DIR||path.resolve('data');
 export const researchRouter=Router();export const knowledgeRouter=Router();
 for(const router of [researchRouter,knowledgeRouter]){router.use(requireAuth,protectWrite);router.use(async(req,_res,next)=>{if(req.method==='POST'&&!await rateLimit('write:'+req.user.id,30,60))throw new AppError('提交过于频繁，请稍后重试',429);next();});}
-researchRouter.get('/capabilities',(_req,res)=>res.json({models:modelOptions(),stack:'postgres',knowledge:true,knowledgeIndexing:true,retrievalMethod:'keyword',rerankerEnabled:process.env.RERANK_ENABLED==='true',modelConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:modelConfig().model,provider:'DeepSeek',dataSource:'AKShare',mode:'after-close'}));
+import {registerMemory} from './research-memory.mjs';
+registerMemory(researchRouter,pool);
+researchRouter.get('/capabilities',(_req,res)=>res.json({researchMemory:true,models:modelOptions(),stack:'postgres',knowledge:true,knowledgeIndexing:true,retrievalMethod:'keyword',rerankerEnabled:process.env.RERANK_ENABLED==='true',modelConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:modelConfig().model,provider:'DeepSeek',dataSource:'AKShare',mode:'after-close'}));
 researchRouter.get('/stats',async(req,res)=>{const {rows}=await pool.query("SELECT (SELECT count(*)::int FROM app_conversations WHERE owner_id=$1) AS conversations,count(*) FILTER(WHERE kind='analysis')::int AS analysis,count(*) FILTER(WHERE kind='backtest')::int AS backtests FROM agent_tasks WHERE owner_id=$1 AND deleted_at IS NULL",[req.user.id]);res.json(rows[0]);});
 const conversationView=c=>c?{id:c.id,title:c.title,context:c.context,createdAt:c.created_at,updatedAt:c.updated_at}:null;
 researchRouter.get('/conversations',async(req,res)=>res.json({conversations:(await pool.query('SELECT * FROM app_conversations WHERE owner_id=$1 ORDER BY updated_at DESC LIMIT 100',[req.user.id])).rows.map(conversationView)}));
