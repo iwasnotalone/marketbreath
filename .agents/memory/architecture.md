@@ -6,6 +6,10 @@
 - Express enters through `server/index.mjs`.
 - Python collection and research workers live under `scripts/`.
 
+## Research tool orchestration
+
+PostgreSQL analysis with `agentTools` calls `runAgent` → LangGraph model/tools nodes by default. `RESEARCH_AGENT_ENGINE=legacy` selects the loop before execution. See [boundaries and rollback](../../docs/api/research-graph.md).
+
 ## Backend Modes
 
 - `AGENT_STACK=postgres` enables the platform implementation under `server/platform/`.
