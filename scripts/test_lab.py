@@ -102,6 +102,25 @@ class RuntimeTestBase(unittest.TestCase):
 
 
 class LoadBarsTests(RuntimeTestBase):
+    def test_index_bars(self):
+        for code, file in [('000300', 'csi-300.json'), ('000985', 'csi-all-share.json')]:
+            path = self.data.dir / file
+            payload = {'metadata': {'code': code}, 'records': self.rows}
+            path.write_text(json.dumps(payload), encoding='utf8')
+            bars = lab_runtime.load_bars(code+'.CSI', self.dates[1], self.dates[2])
+            self.assertEqual([r['date'] for r in bars], self.dates[1:3])
+            if code == '000300':
+                self.assertEqual(lab_runtime.load_bars(code)[1:3], bars)
+            else:
+                with self.assertRaises(ValueError):
+                    lab_runtime.load_bars(code)
+            with self.assertRaises(ValueError):
+                lab_runtime.load_bars(code+'.CSI', '2000-01-01')
+            payload['metadata']['code'] = '000001'
+            path.write_text(json.dumps(payload), encoding='utf8')
+            with self.assertRaises(ValueError):
+                lab_runtime.load_bars(code+'.CSI')
+
     def test_normal_load_and_adjust(self):
         bars = lab_runtime.load_bars('603893')
         self.assertEqual(len(bars), 10)

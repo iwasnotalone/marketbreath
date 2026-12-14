@@ -134,11 +134,12 @@ function store(){return defaultStore??=createStore();}
 // DATA_DIR 与快照、沙箱、默认存储三处必须指向同一目录，否则「快照绑定」比较的是两个目录。
 function dataDir(){return process.env.DATA_DIR||path.resolve('data');}
 
-// 版本 = 所有可读行情缓存（research-cache/*.json + breadth-*.json）文件名与内容的 sha256。
+const indexFiles={'000300.CSI':'csi-300.json','000985.CSI':'csi-all-share.json'};
+// 版本包含股票、指数和广度文件名与内容。
 // 执行前重算并和方案里绑定的版本比对：缓存变了就拒绝，而不是拿新版数据冒充旧结论。
 export function dataSnapshot(directory=dataDir()){
   const names=[];
-  try{for(const name of readdirSync(directory))if(/^breadth-[A-Za-z0-9_-]+\.json$/.test(name))names.push(name);}catch{/* 缺失也要给出版本 */ }
+  try{for(const name of readdirSync(directory))if(Object.values(indexFiles).includes(name)||/^breadth-[A-Za-z0-9_-]+\.json$/.test(name))names.push(name);}catch{/* 缺失也要给出版本 */ }
   try{for(const name of readdirSync(path.join(directory,'research-cache')))if(/^\d{6}-[\d-]+\.json$/.test(name))names.push('research-cache/'+name);}catch{/* 同上 */ }
   const hash=createHash('sha256');
   for(const name of names.sort()){
@@ -176,7 +177,14 @@ export function readSnapshot(directory=dataDir()){
     const list=Array.isArray(records)?records.filter(record=>typeof record?.date==='string'):[];
     breadth={records:list.length,first:list[0]?.date??null,last:list.at(-1)?.date??null};
   }catch{errors.push('广度数据不可读');}
-  return {asOf,symbols,fileCount,breadth,coverage,errors:errors.slice(0,6)};
+  const indices=[];
+  for(const [symbol,file] of Object.entries(indexFiles)){
+    try{
+      const {records,metadata}=JSON.parse(readFileSync(path.join(directory,file),'utf8'));
+      if(metadata.code===symbol.slice(0,6)&&records.length)indices.push({symbol,name:metadata.name,first:records[0].date,last:records.at(-1).date});
+    }catch{errors.push(file+' 指数不可读');}
+  }
+  return {asOf,symbols,fileCount,breadth,coverage,indices,errors:errors.slice(0,6)};
 }
 
 // --------------------------------------------------------------------------- #
@@ -243,6 +251,7 @@ export async function runLab(code,{directory,timeout=LAB_LIMITS.timeout,args=[ru
 export const ROUTING_PROMPT=`你是「AI 量化实验室」的研究搭档。用户用自然语言提出研究需求，你每轮只输出一种 JSON：
 {"kind":"questions","questions":["问题一","问题二？"]}  信息不足以形成可执行方案时追问。
 {"kind":"plan","plan":{"question":"研究问题","universe":"样本范围","period":"时间范围","methodology":"口径与方法（复权、收益定义、对照组）","outputs":["产出"],"limits":["已知局限"]}}  信息足够时给出研究方案。
+基准只使用数据快照 indices 中可用的指数。多标的比较要说明共同交易区间，区分主标的、指数与辅助股票。
 outputs 和 limits 必须使用字符串数组，即使只有一条也要用方括号。每项最多 300 字，outputs 为 1 到 8 条，limits 为 0 到 8 条。
 规则：
 1. 追问每轮最多两个，直指缺失的关键条件（标的或样本、时间、收益口径、对照组）。不列选项让人挑选，不追问界面参数，不得在同一轮既追问又给方案。
@@ -257,6 +266,7 @@ export const SCRIPT_PROMPT=`你为受控沙箱写一段 Python 研究脚本，�
 唯一数据来源：
   from lab import load_bars, market_breadth, output, snapshot, LabError
   load_bars(symbol, start=None, end=None) -> 前复权日线列表；每行 date/open/high/low/close/volume/factor/signalClose/valid
+  指数也用 load_bars，沪深300 写 "000300.CSI"，中证全指写 "000985.CSI"，只用 indices 已覆盖的区间。指数为原始点位，无成交量和复权因子。
   market_breadth(start=None, end=None) -> 广度记录 date/up/down/flat/suspended/total/covered/excluded
   output.table(rows, title=None)、output.summary(text)、output.note(text)、output.chart({"x":[...],"y":[...],"name":...}, title=None)
   snapshot() -> {"asOf","source","symbols"}
@@ -267,7 +277,8 @@ export const SCRIPT_PROMPT=`你为受控沙箱写一段 Python 研究脚本，�
 4. 数据缺失要如实报错（LabError）或让异常抛出，绝不补零、前值填充、换用示例数据，也不要扩大样本。
 5. 输出顺序：先 output.summary 写清结论与样本量，再 output.table 给明细（单表 ≤1000 行），需要时 output.chart。
 6. 60 秒内必须结束；严格按研究方案执行，不改变口径。
-7. 生成精简完整的脚本，尽量控制在 80 行以内。复用计算逻辑，避免长注释和重复格式化。普通字符串内换行写成 \\n，检查引号和括号成对闭合。`;
+7. snapshot() 仅列出脚本已读取的标的。股票清单使用数据快照 coverage，逐只按覆盖截止日读取，再取共同交易日。等权组合用成分收益计算，严禁用主标的收益代替。
+8. 生成精简完整的脚本，尽量控制在 80 行以内。复用计算逻辑，避免长注释和重复格式化。普通字符串内换行写成 \\n，检查引号和括号成对闭合。`;
 
 // --------------------------------------------------------------------------- #
 // 模型输出解析：任何不符合契约的输出都是 502，绝不把半成品当结果
@@ -505,7 +516,7 @@ export function createLab({auth,answer,run,snapshot,store:sessionStore,limit,clo
         // 方案绑定「模型此刻看到的快照版本」；真实数据目录用同一算法独立重算。
         const snapshotVersion=typeof snapshot.version==='string'?snapshot.version:dataSnapshot().version;
         const messages=[
-          {role:'system',content:ROUTING_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth,coverage:(snapshot.coverage??[]).slice(0,60)})},
+          {role:'system',content:ROUTING_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth,indices:snapshot.indices,coverage:(snapshot.coverage??[]).slice(0,60)})},
           {role:'user',content:'研究起点：'+fresh.mandate+(fresh.plan?'\n当前方案：'+JSON.stringify(fresh.plan):'')},
           ...historyFor(fresh.history),
           {role:'user',content:'用户新消息：'+message},
@@ -561,7 +572,7 @@ export function createLab({auth,answer,run,snapshot,store:sessionStore,limit,clo
         if(!modelConfig(fresh.modelProvider).key)throw Object.assign(new Error(`${modelConfig(fresh.modelProvider).label} 尚未配置，暂不可用`),{status:503});
         const snapshot=await takeSnapshot();
         const messages=[
-          {role:'system',content:SCRIPT_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth})},
+          {role:'system',content:SCRIPT_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth,indices:snapshot.indices,coverage:(snapshot.coverage??[]).slice(0,60)})},
           {role:'user',content:'研究起点：'+fresh.mandate+'\n已确认方案：'+JSON.stringify({question:plan.question,universe:plan.universe,period:plan.period,methodology:plan.methodology,outputs:plan.outputs,limits:plan.limits})},
         ];
         const answer=answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(180_000),'lab_script'));

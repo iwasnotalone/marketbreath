@@ -1,4 +1,4 @@
-"""Collect CSI All Share candles for the saved breadth date range."""
+"""Collect CSI benchmark candles for the saved breadth date range."""
 import json
 import math
 from datetime import datetime, timezone
@@ -9,7 +9,12 @@ from backfill import DATA, write_json
 def main():
     breadth = json.loads((DATA / 'breadth-year.json').read_text(encoding='utf-8'))
     dates = [row['date'] for row in breadth['records']]
-    frame = ak.stock_zh_index_daily_tx(symbol='sh000985', start_date=dates[0].replace('-', ''), end_date=dates[-1].replace('-', ''))
+    collect(dates, '000985', '中证全指', 'csi-all-share.json')
+    collect(dates, '000300', '沪深300', 'csi-300.json')
+
+
+def collect(dates, code, name, filename):
+    frame = ak.stock_zh_index_daily_tx(symbol='sh'+code, start_date=dates[0].replace('-', ''), end_date=dates[-1].replace('-', ''))
     records = []
     for row in frame.to_dict('records'):
         date = str(row['date'])[:10]
@@ -27,10 +32,10 @@ def main():
     missing = sorted(set(dates) - {row['date'] for row in records})
     if missing:
         raise ValueError('Index dates missing: ' + ', '.join(missing))
-    payload = {'records': records, 'metadata': {'name': '中证全指', 'code': '000985', 'provider': 'akshare',
+    payload = {'records': records, 'metadata': {'name': name, 'code': code, 'provider': 'akshare',
         'source': 'AKShare / 腾讯 stock_zh_index_daily_tx', 'start': records[0]['date'], 'end': records[-1]['date'],
         'calendarMatched': True, 'collectedAt': datetime.now(timezone.utc).isoformat()}}
-    write_json(DATA / 'csi-all-share.json', payload)
+    write_json(DATA / filename, payload)
     print(json.dumps({'records': len(records), **payload['metadata']}, ensure_ascii=True))
 
 

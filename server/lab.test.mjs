@@ -127,6 +127,9 @@ test('dataSnapshot 随缓存变化，Python 与 Node 的 sha256 一致',async t=
   const filled=dataSnapshot(dir);
   assert.notEqual(filled.version,empty);
   assert.equal(filled.version,dataSnapshot(dir).version);
+  writeFileSync(join(dir,'csi-300.json'),JSON.stringify({metadata:{code:'000300'},records:[{date:'2026-01-06'}]}));
+  assert.notEqual(filled.version,dataSnapshot(dir).version);
+  assert.equal(readSnapshot(dir).indices[0].symbol,'000300.CSI');
   const summary=readSnapshot(dir);
   assert.equal(summary.symbols,1);assert.equal(summary.asOf,'2026-01-06');
   assert.equal(summary.coverage[0].symbol,'000001');

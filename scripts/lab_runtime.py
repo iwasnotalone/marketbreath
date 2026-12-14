@@ -1,7 +1,7 @@
 """Restricted runtime exposed to AI-generated research scripts as ``from lab import ...``.
 
 Hard rules (see docs/ai-quant-lab.md):
-  * Read-only. Only ``<DATA_DIR>/research-cache/*.json`` and ``<DATA_DIR>/breadth-*.json``
+  * Read-only. Only stock caches, breadth data and the two named CSI files
     are reachable, through one whitelist function: ``_read_verified``.
   * No synthetic data. Missing cache / bad code / out-of-range dates raise ValueError.
     Never interpolate, never forward-fill, never fall back to sample data.
@@ -30,6 +30,7 @@ SYMBOL_RE = re.compile(r'^(00|30|60|68)\d{4}$')
 CACHE_DIRNAME = 'research-cache'
 # breadth-*.json files this runtime is allowed to serve.
 BREADTH_FILES = ('breadth-year.json',)
+INDEX_FILES = {'000300.CSI': 'csi-300.json', '000985.CSI': 'csi-all-share.json'}
 MAX_FILE_BYTES = 64 * 1024 * 1024       # a single cache file must not exceed this
 MAX_OUTPUT_ITEMS = 2000                 # hard cap per output sink
 MAX_OUTPUT_CHARS = 1024 * 1024          # 1 MB, matches runner stdout cap
@@ -96,7 +97,7 @@ def _read_verified(name):
     """
     if not isinstance(name, str) or not name:
         raise ValueError('数据文件名必须是非空字符串')
-    if not _ALLOWED_FILE_RE.match(name):
+    if name not in INDEX_FILES.values() and not _ALLOWED_FILE_RE.match(name):
         raise ValueError(f'拒绝读取未授权文件：{name}')
     # Reject explicit traversal / absolute components regardless of the regex.
     if '/' in name or '\\' in name or '..' in name or name.startswith('.'):
@@ -107,7 +108,7 @@ def _read_verified(name):
     # sit directly under data/. Only DATA_DIR and DATA_DIR/research-cache are roots.
     if _looks_like_cache(name):
         target = data_dir / CACHE_DIRNAME / name
-    elif name in BREADTH_FILES:
+    elif name in BREADTH_FILES or name in INDEX_FILES.values():
         target = data_dir / name
     else:
         raise ValueError(f'拒绝读取未授权文件：{name}')
@@ -255,6 +256,31 @@ def _adjust(rows):
     return out
 
 
+def _index_bars(symbol, start, end):
+    name = INDEX_FILES[symbol]
+    payload = _read_verified(name)
+    meta = payload.get('metadata', {})
+    if meta.get('code') != symbol[:6]:
+        raise ValueError(f'{symbol} 指数文件代码不匹配')
+    rows = _verify_rows(symbol, payload.get('records'))
+    first, last = rows[0]['date'], rows[-1]['date']
+    lo, hi = start or first, end or last
+    if lo < first or hi > last:
+        raise ValueError(f'{symbol} 指数覆盖 {first}~{last}，不覆盖 {lo}~{hi}')
+    window = []
+    for row in rows:
+        if lo <= row['date'] <= hi:
+            if not all(_is_number(row.get(k)) and row[k] > 0 for k in ('open','close','high','low')):
+                raise ValueError(f'{symbol} 指数点位无效')
+            window.append(dict(row, valid=True, signalClose=row['close'],
+                               signalHigh=row['high'], signalLow=row['low']))
+    if not window:
+        raise ValueError(f'{symbol} 在 {lo}~{hi} 无有效交易日')
+    _SNAPSHOT['symbols'][symbol] = dict(name=meta.get('name'), cache=name, first=first,
+                                         last=last, source=meta.get('source'))
+    return window
+
+
 def load_bars(symbol, start=None, end=None):
     """Return chain-adjusted daily bars for a six-digit A-share code.
 
@@ -267,13 +293,17 @@ def load_bars(symbol, start=None, end=None):
     never filled. If [start, end] is not fully covered by the cache the call raises
     ValueError rather than returning a short, silently-truncated series.
     """
-    if not isinstance(symbol, str) or not SYMBOL_RE.match(symbol):
+    if symbol == '000300':
+        symbol = '000300.CSI'
+    if not isinstance(symbol, str) or (symbol not in INDEX_FILES and not SYMBOL_RE.match(symbol)):
         raise ValueError(f'股票代码必须为六位沪深代码（00/30/60/68 开头）：{symbol!r}')
     start = _coerce_date(start, 'start')
     end = _coerce_date(end, 'end')
     if start and end and start > end:
         raise ValueError(f'start({start}) 晚于 end({end})')
 
+    if symbol in INDEX_FILES:
+        return _index_bars(symbol, start, end)
     cache_dir = _cache_dir()
     if not cache_dir.is_dir():
         raise ValueError(f'行情缓存目录不存在：{CACHE_DIRNAME}')
