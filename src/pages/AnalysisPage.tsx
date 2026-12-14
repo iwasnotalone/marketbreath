@@ -1,5 +1,5 @@
 import CreditBalance from '../components/CreditBalance';
-import {Link,useLocation,useNavigate} from 'react-router-dom';
+import {Link,useLocation} from 'react-router-dom';
 import {lazy,useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import Markdown from 'react-markdown';
@@ -15,26 +15,18 @@ type Reply=(Analysis|{type:'message';aiMode:'rules'|'deepseek'|'chatgpt';narrati
 type Conversation={id:string;title:string;context:Record<string,unknown>};
 type Thread={conversation:Conversation|null;jobs:Job<Reply>[]};
 const pending=(j:Job<Reply>)=>['queued','running','cancel_requested'].includes(j.status);
-const ReverseStudyPage=lazy(()=>import('./ReverseStudyPage'));
+const LabPage=lazy(()=>import('./LabPage'));
 export default function AnalysisPage(){
   const {search}=useLocation();
-  const navigate=useNavigate();
-  const userId=useAuth().data!.user!.id;
-  const [previous,setPrevious]=useState<{userId:string;id:string}|null>(null);
-  function discuss(text:string){
-    const key=`research-conversation-${userId}`;
-    const saved=localStorage.getItem(key);
-    // A fresh conversation keeps existing drafts and unrelated stock context intact.
-    setPrevious(saved&&sessionStorage.getItem(`chat-draft-${saved}`)?{userId,id:saved}:null);
-    const next=crypto.randomUUID();
-    sessionStorage.setItem(`chat-draft-${next}`,text);
-    localStorage.setItem(key,next);
-    navigate('/analysis');
+  if(new URLSearchParams(search).get('lab')==='reverse'){
+    return <div className="shell"><Header/><main className="research-lab">
+      <h1>AI 量化研究室</h1>
+      <LabPage/>
+    </main></div>;
   }
-  if(new URLSearchParams(search).get('lab')==='reverse')return <ReverseStudyPage onDiscuss={discuss}/>;
-  return <AnalysisChat previous={previous?.userId===userId?previous.id:null} clearPrevious={()=>setPrevious(null)}/>;
+  return <AnalysisChat/>;
 }
-function AnalysisChat({previous,clearPrevious}:{previous:string|null;clearPrevious:()=>void}){
+function AnalysisChat(){
   const userId=useAuth().data!.user!.id;const storageKey=`research-conversation-${userId}`;
   const [id,setId]=useState(()=>{const saved=localStorage.getItem(storageKey);return saved&&/^[\da-f-]{36}$/i.test(saved)?saved:crypto.randomUUID();});
   const [showHistory,setShowHistory]=useState(false);
@@ -46,10 +38,10 @@ function AnalysisChat({previous,clearPrevious}:{previous:string|null;clearPrevio
   return <div className="shell analysis-shell"><Header/><main className="chat-layout">
 
     <aside id="chat-history" className={`chat-sidebar ${showHistory?'is-open':''}`}><button className="primary" onClick={()=>select(crypto.randomUUID())}>＋ 新对话</button><p className="muted">你的研究记录</p><input className="history-search" aria-label="搜索历史对话" placeholder="搜索对话…" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/><div className="history-list">{list.data?.conversations.filter(c=>c.title.toLowerCase().includes(historySearch.toLowerCase())).map(c=><button key={c.id} title={c.title} aria-current={id===c.id?'true':undefined} className={id===c.id?'selected':''} onClick={()=>select(c.id)}>{c.title}</button>)}</div>{list.data&&!list.data.conversations.length&&<p className="muted">开始对话后，记录会保存在这里。</p>}{list.error&&<p role="alert">历史对话加载失败</p>}</aside>
-    <ConversationView restoreDraft={previous?()=>{select(previous);clearPrevious();}:undefined} key={id} id={id} historyOpen={showHistory} toggleHistory={()=>setShowHistory(!showHistory)}/>
+    <ConversationView key={id} id={id} historyOpen={showHistory} toggleHistory={()=>setShowHistory(!showHistory)}/>
   </main></div>;
 }
-function ConversationView({id,historyOpen,toggleHistory,restoreDraft}:{restoreDraft?:()=>void;id:string;historyOpen:boolean;toggleHistory:()=>void}){
+function ConversationView({id,historyOpen,toggleHistory}: {id:string;historyOpen:boolean;toggleHistory:()=>void}){
   const client=useQueryClient();
   const [modelProvider,setModelProvider]=useState('deepseek');
   const capabilities=useQuery({queryKey:['research-capabilities'],queryFn:()=>api<{knowledge?:boolean;knowledgeIndexing?:boolean;models?:{id:string;label:string;model:string;configured:boolean}[]}>('/api/research/capabilities')});
@@ -91,7 +83,6 @@ function ConversationView({id,historyOpen,toggleHistory,restoreDraft}:{restoreDr
     </div>
     {showLatest&&<button className="jump-latest" onClick={()=>{nearBottom.current=true;setShowLatest(false);scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}>↓ 返回最新消息</button>}
     <form className="chat-composer" onSubmit={e=>{e.preventDefault();void send();}}>
-      {restoreDraft&&<button type="button" style={{background:"transparent",color:"var(--ink)",border:"1px solid var(--line)",padding:"6px 12px",borderRadius:16,marginBottom:6}} onClick={restoreDraft}>返回原草稿</button>}
       {turns.length>0&&!busy&&<div className="chat-suggestions">{['展开讲讲你的判断','有什么反例？','这个想法该怎么验证？'].map(q=><button key={q} type="button" onClick={()=>{setQuestion(q);composer.current?.focus();}}>{q}</button>)}</div>}
       <div className="composer-row"><textarea rows={1} ref={composer} aria-label="聊天消息" placeholder="输入股票代码或研究问题…" value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);e.target.style.height="auto";e.target.style.height=`${Math.min(e.target.scrollHeight,120)}px`;}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();void send();}}}/><button className="primary" disabled={!question.trim()||sending||busy||!thread.data}>发送</button></div>
       <CreditBalance/><div className="composer-help"><span>Enter 发送 · Shift + Enter 换行</span><span>{question.length}/2000</span></div>{error&&<p className="form-error" role="alert">{error}</p>}

@@ -90,17 +90,10 @@ function record(page: Page) {
 async function openLab(page: Page) {
   await page.goto('/analysis?lab=reverse');
   await expect(page.getByRole('heading', { level: 1, name: 'AI 量化研究室', exact: true })).toBeVisible();
-  // 「AI 实验室」在页签按钮与实验室标题里各出现一次；按角色取按钮，锁定实际渲染的那个。
-  const tab = page.getByRole('button', { name: 'AI 实验室', exact: true });
-  await expect(tab).toHaveCount(1);
-  await tab.click();
-  await expect(tab).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.lb h2', { hasText: 'AI 实验室' })).toBeVisible();
   // 实验室挂载时会按本地保存的会话 id 回放一次（StrictMode 下可能补一次），该回放会把刚收到的
   // 消息覆盖成历史内容；这里先在挂载后清掉 id，再刷新，保证后续请求序列只来自用户操作。
   await page.evaluate(() => { localStorage.removeItem('lab-conversation-v1'); window.location.reload(); });
-  // 刷新后页签状态复位到「案例反推」，重新点开实验室；此时不会再有会话回放请求。
-  await page.getByRole('button', { name: 'AI 实验室', exact: true }).click();
   await expect(page.locator('.lb').getByText('好问题不需要填表。')).toBeVisible();
   await expect(page.locator('.lb-error')).toHaveCount(0);
 }
@@ -121,19 +114,19 @@ async function checkWidth(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }
 
-test('入口与无参数表单：三个页签，进入实验室后没有任何 select / number 控件', async ({ page }) => {
+test('入口与无参数表单：直接打开 AI 实验室，进入实验室后没有任何 select / number 控件', async ({ page }) => {
   await mockLab(page);
   const actions = record(page);
   await page.goto('/analysis?lab=reverse');
   await expect(page.getByRole('heading', { level: 1, name: 'AI 量化研究室', exact: true })).toBeVisible();
-  await expect(page.getByRole('group', { name: '研究方式' }).getByRole('button')).toHaveText(['案例反推', '以形选股', 'AI 实验室']);
+  await expect(page.getByText(/案例反推|以形选股/)).toHaveCount(0);
   await openLab(page);
   // 核心要求：实验室主体里没有参数选择框，也没有数字输入。
   await expect(page.locator('.lb')).toHaveCount(1);
   await expect(page.locator('.lb select')).toHaveCount(0);
   await expect(page.locator('.lb input[type="number"]')).toHaveCount(0);
   await expect(page.locator('.lb input')).toHaveCount(0);
-  await expect(page.locator('.lab-switch select, .lab-switch input')).toHaveCount(0);
+  await expect(page.locator('.lab-switch')).toHaveCount(0);
   // 唯一的输入面是自由文本。
   await expect(page.locator('.lb textarea')).toHaveCount(1);
   expect(actions()).toEqual([]);
