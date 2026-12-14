@@ -1,3 +1,4 @@
+import ResearchMemory from '../components/ResearchMemory';
 import CreditBalance from '../components/CreditBalance';
 import {Link,useLocation} from 'react-router-dom';
 import {lazy,useEffect,useRef,useState} from 'react';
@@ -44,7 +45,8 @@ function AnalysisChat(){
 function ConversationView({id,historyOpen,toggleHistory}: {id:string;historyOpen:boolean;toggleHistory:()=>void}){
   const client=useQueryClient();
   const [modelProvider,setModelProvider]=useState('deepseek');
-  const capabilities=useQuery({queryKey:['research-capabilities'],queryFn:()=>api<{knowledge?:boolean;knowledgeIndexing?:boolean;models?:{id:string;label:string;model:string;configured:boolean}[]}>('/api/research/capabilities')});
+  const userId=useAuth().data!.user!.id;
+  const capabilities=useQuery({queryKey:['research-capabilities'],queryFn:()=>api<{researchMemory?:boolean;knowledge?:boolean;knowledgeIndexing?:boolean;models?:{id:string;label:string;model:string;configured:boolean}[]}>('/api/research/capabilities')});
   const thread=useQuery({queryKey:['research-conversation',id],queryFn:()=>api<Thread>(`/api/research/conversations/${id}`),refetchInterval:q=>q.state.data?.jobs.some(pending)?2000:false});
 
   const [localJob,setLocalJob]=useState<Job<Reply>|null>(null);
@@ -71,7 +73,7 @@ function ConversationView({id,historyOpen,toggleHistory}: {id:string;historyOpen
   }
   async function cancel(jobId:string){try{await api(`/api/research/jobs/${jobId}/cancel`,{});void client.invalidateQueries({queryKey:['job',jobId]});}catch(e){setError((e as Error).message);}}
   return <section className="chat-main" aria-label="股票研究对话">
-    <div className="chat-heading"><div className="chat-title-group"><button className="icon-button" title="历史对话" aria-label="历史对话" aria-expanded={historyOpen} aria-controls="chat-history" onClick={toggleHistory}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 5h16v14H4zM9 5v14"/></svg></button><div><h1>股票分析</h1><span className="muted">盘后分析{symbol?` · ${symbol}`:' · 分析、沉淀知识、生成策略'}</span></div></div><div className="rule-selector model-selector"><label htmlFor="model-choice">模型</label><select id="model-choice" value={modelProvider} disabled={busy||sending} onChange={e=>setModelProvider(e.target.value)}>{(capabilities.data?.models||[{id:'deepseek',label:'DeepSeek',model:'deepseek-v4-pro',configured:true}]).map(model=><option key={model.id} value={model.id} disabled={!model.configured}>{model.label} · {model.model}{model.configured?'':'（未配置）'}</option>)}</select></div></div>
+    <div className="chat-heading"><div className="chat-title-group"><button className="icon-button" title="历史对话" aria-label="历史对话" aria-expanded={historyOpen} aria-controls="chat-history" onClick={toggleHistory}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 5h16v14H4zM9 5v14"/></svg></button><div><h1>股票分析</h1><span className="muted">盘后分析{symbol?` · ${symbol}`:' · 分析、沉淀知识、生成策略'}</span></div>{capabilities.data?.researchMemory===true&&<ResearchMemory key={userId} userId={userId}/>}</div><div className="rule-selector model-selector"><label htmlFor="model-choice">模型</label><select id="model-choice" value={modelProvider} disabled={busy||sending} onChange={e=>setModelProvider(e.target.value)}>{(capabilities.data?.models||[{id:'deepseek',label:'DeepSeek',model:'deepseek-v4-pro',configured:true}]).map(model=><option key={model.id} value={model.id} disabled={!model.configured}>{model.label} · {model.model}{model.configured?'':'（未配置）'}</option>)}</select></div></div>
 
     {turns.length>0&&capabilities.data?.knowledge&&<SaveConversationKnowledge conversationId={id} disabled={busy||sending}/>}
     <div className="chat-messages" ref={scroll} tabIndex={0} aria-label="对话记录" onScroll={()=>{const e=scroll.current;if(e){nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<100;setShowLatest(!nearBottom.current);}}}>

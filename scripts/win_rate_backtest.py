@@ -4,6 +4,7 @@ import math
 from collections import deque
 
 from win_execution import execution_report
+from win_optimization import optimization_report
 
 
 def win_rate_backtest(data, config):
@@ -222,9 +223,16 @@ def win_rate_backtest(data, config):
     closed = wins + losses
 
     # 7. 返回统计指标、交易明细、行情证据和统计口径。
+    execution = execution_report(data, config, rows, adjustments)
+    try:
+        optimization = optimization_report(data, config, rows, execution)
+    except Exception:
+        # Optional analysis must never discard the original report.
+        optimization = {"unavailableReason": "参数试算失败，无法核验候选结果。"}
     return {
         "type": "winrate",
-        "execution": execution_report(data, config, rows, adjustments),
+        "execution": execution,
+        "optimization": optimization,
         "symbol": data["symbol"],
         "name": data["name"],
         "source": data["source"],

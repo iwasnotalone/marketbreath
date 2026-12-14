@@ -20,6 +20,13 @@ PostgreSQL analysis with `agentTools` calls `runAgent` → LangGraph model/tools
 
 `server/lab.mjs` → `scripts/lab_runner.py` → `lab_isolation.py`：白名单副本二次校验，Windows AppContainer / Linux bwrap，隔离失败拒绝。普通胜率报告 `scripts/win_rate_backtest.py` 并列返回原触达与 `win_execution.py` 连续账本，非 AI 策略或多资产引擎。
 
+## P1 能力
+
+- `server/platform/observability.mjs`：`GET /api/admin/agent-metrics`（管理员、1/7/30 天、脱敏聚合）。
+- `server/platform/graph-state.mjs` + `research-memory.mjs`：LangGraph 节点级显式快照、`/api/research/memory`。
+- `scripts/win_optimization.py`：普通回测 `optimization` 字段（前 70% 选参、后 30% 验证）。
+- `src/components/MarketRegime.tsx` + `market-regime.ts`：市场广度页规则分类。
+
 ## Domain Notes
 
 - Breadth history uses the current Shanghai and Shenzhen A-share universe for historical backfill and has survivor bias.

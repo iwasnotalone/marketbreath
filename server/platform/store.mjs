@@ -97,7 +97,7 @@ export class Store {
       const current=(await client.query('SELECT * FROM agent_tasks WHERE id=$1 FOR UPDATE',[task.id])).rows[0];
       if(current.attempt_id!==task.attempt_id||!['running','cancel_requested'].includes(current.status))return current.status;
       if(expiredOnly&&new Date(current.lease_until)>new Date())return current.status;
-      const uncertain=(await client.query("SELECT 1 FROM model_calls WHERE attempt_id=$1 AND status IN ('started','unknown') LIMIT 1",[task.attempt_id])).rowCount>0;
+      const uncertain=error.uncertain===true||(await client.query("SELECT 1 FROM model_calls WHERE attempt_id=$1 AND status IN ('started','unknown') LIMIT 1",[task.attempt_id])).rowCount>0||(await client.query('SELECT 1 FROM research_graph_state WHERE task_id=$1 AND pending=true LIMIT 1',[task.id])).rowCount>0;
       const cancelled=current.status==='cancel_requested';
       const retry=!cancelled&&!uncertain&&error.retryable&&current.attempt_count<3;
       const status=cancelled?'cancelled':uncertain?'needs_review':retry?'queued':'failed';

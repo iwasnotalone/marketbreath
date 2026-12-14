@@ -3,7 +3,13 @@ import {pool} from './db.mjs';
 import {requireAuth,requireAdmin} from './auth.mjs';
 import {uuid} from './schemas.mjs';
 import {assert} from './config.mjs';
+import {agentMetrics} from './observability.mjs';
 const router=Router();router.use(requireAuth,requireAdmin);
+router.get('/agent-metrics',async(req,res)=>{
+  const {days='7',...extra}=req.query;
+  assert(!Object.keys(extra).length && ['1','7','30'].includes(days),'仅支持 days=1、7 或 30');
+  res.json(await agentMetrics(pool,Number(days)));
+});
 router.get('/overview',async(_req,res)=>res.json((await pool.query(`SELECT (SELECT count(*)::int FROM app_users) AS users,(SELECT count(*)::int FROM app_conversations) AS conversations,(SELECT count(*)::int FROM agent_tasks) AS jobs,(SELECT count(*)::int FROM agent_tasks WHERE status IN ('failed','needs_review')) AS "failedJobs",(SELECT count(*)::int FROM app_usage) AS events,0 AS "legacyJobs",'postgres' AS storage`)).rows[0]));
 const page=req=>Math.max(1,Math.min(100000,Number.parseInt(req.query.page)||1));
 router.get('/feedback',async(req,res)=>{

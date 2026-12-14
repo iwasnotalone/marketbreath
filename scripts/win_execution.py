@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 CAPITAL = Decimal(100000)
 SLIP = Decimal("0.0005")
 LOT = 100
+UNVERIFIED_LIMIT = "无前收盘价，无法核验一字板"
 
 
 def money(value):
@@ -69,7 +70,7 @@ def simulate(rows, config, data) -> dict:
         prior, previous = previous, row["rawClose"]
         rate = limit_rate(data["symbol"], data["name"], day)
         if prior is None and row["rawLow"] == row["rawHigh"]:
-            skips.append(dict(date=day, reason="无前收盘价，无法核验一字板"))
+            skips.append(dict(date=day, reason=UNVERIFIED_LIMIT))
             continue
         if holding is None:
             reference = row["entryPrice"]

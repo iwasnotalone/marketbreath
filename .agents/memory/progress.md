@@ -1,5 +1,9 @@
 # 项目进度与交接
 
+## P1 可观测、记忆、参数优化与市场环境
+
+2026-12-14 TASK-039～046（backend×2、quant、frontend×2、qa、coordinator、reviewer）。变更清单见 [P1](../../docs/api/P1.md)。Node 148 通过 1 跳过，Python 161 项跳过 30；新增 e2e/p1.spec.ts 8/8 通过。未部署、未调用真实付费模型。独立审查指出的两处检查点边界问题已修复并补测。
+
 ## P0 实验室隔离与普通回测
 
 Windows 验证完成，Linux 隔离实机验证、线上部署与多标的研究未完成。部署前检查 [P0 说明](../../docs/api/p0.md)，禁止裸跑回退。
