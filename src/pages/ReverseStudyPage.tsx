@@ -3,6 +3,7 @@ import {Header} from '../components/Header';
 import {api} from '../research';
 import './reverse-study.css';
 import ShapePool from './ShapePool';
+import LabPage from './LabPage';
 
 type Sample={symbol:string;date:string;name:string;source:string;endDate:string;returnPct:number;hit:boolean;features:number[]};
 type Feature={label:string;unit:string;mean:number;min:number;max:number;hitMean:number|null;missMean:number|null};
@@ -71,8 +72,10 @@ function Results({result:r,onDiscuss}:{result:Result;onDiscuss:(text:string)=>vo
     {r.warnings.map((warning,i)=><p role="note" key={i}>{warning}</p>)}
   </section>;
 }
+// 三个页签：案例反推（null）、以形选股（true）、AI 实验室（'lab'）。前两个的取值与行为保持不变，e2e 依赖它们。
+type View=boolean|null|'lab';
 export default function ReverseStudyPage({onDiscuss}:{onDiscuss:(text:string)=>void}){
-  const [shape,setShape]=useState<boolean|null>(null);
+  const [shape,setShape]=useState<View>(null);
   const [text,setText]=useState('');
   const [horizon,setHorizon]=useState(10);
   const [threshold,setThreshold]=useState('5');
@@ -95,14 +98,17 @@ export default function ReverseStudyPage({onDiscuss}:{onDiscuss:(text:string)=>v
     }catch(e){setError(e instanceof Error&&!(e instanceof TypeError||e instanceof SyntaxError)?e.message:'研究服务暂不可用，请稍后重试。');}
     finally{setLoading(false);}
   }
+  const lab=shape==='lab';
   return <div className="shell"><Header/><main className="reverse-study">
     <h1>AI 量化研究室</h1>
     <div className="lab-switch" role="group" aria-label="研究方式">
-      <button type="button" aria-pressed={!shape} onClick={()=>setShape(false)}>案例反推</button>
-      <button type="button" aria-pressed={!!shape} onClick={()=>setShape(true)}>以形选股</button>
+      <button type="button" aria-pressed={shape===null} onClick={()=>setShape(null)}>案例反推</button>
+      <button type="button" aria-pressed={shape===true} onClick={()=>setShape(true)}>以形选股</button>
+      <button type="button" aria-pressed={lab} onClick={()=>setShape('lab')}>AI 实验室</button>
     </div>
-    {shape!==null&&<div hidden={!shape}><ShapePool/></div>}
-    <div hidden={!!shape}>
+    {shape!==null&&shape!=='lab'&&<div><ShapePool/></div>}
+    {lab&&<LabPage/>}
+    <div hidden={shape!==null}>
     <p>从观察案例反推特征，再用同股早于最早案例的历史近邻做对照。</p>
     <form className="rs-panel" onSubmit={submit} onChange={reset} noValidate>
       <fieldset disabled={loading}>

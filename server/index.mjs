@@ -37,6 +37,9 @@ app.use(['/api/research/reverse-study','/api/research/shape-pool'], (err, req, r
 const rateLimit = platform ? (await import('./platform/redis.mjs')).rateLimit : undefined;
 app.post('/api/research/reverse-study', protectWrite, requireAuth, createReverseStudy({rateLimit}));
 app.post('/api/research/shape-pool', protectWrite, requireAuth, createShapePool({rateLimit}));
+// AI 量化实验室：对话（追问/方案）→ 确认 → 生成脚本 → 沙箱执行。鉴权与限流在本路由内部完成，
+// 与上面两个研究接口同源；执行前必须存在已确认的脚本方案，界面上不是「点一下就立即执行」。
+app.use('/api/research/lab', (await import('./lab.mjs')).createLab({auth:{requireAuth,protectWrite}, limit:rateLimit}));
 app.use('/api/research',protectWrite,researchRouter);
 if(platform){app.use('/api/knowledge',platform.knowledgeRouter);app.get('/api/ready',platform.readiness);}
 else app.use('/api/knowledge',(await import('./knowledge.mjs')).default);
