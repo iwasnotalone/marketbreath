@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
-import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,mkdirSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
-import {createLab,runLab,loadAuth,parseRouting,parseScript,normaliseResult,dataSnapshot,readSnapshot,codeHash,LAB_LIMITS,ROUTING_PROMPT,SCRIPT_PROMPT} from './lab.mjs';
+import {checkScriptSyntax,createLab,runLab,loadAuth,parseRouting,parseScript,normaliseResult,dataSnapshot,readSnapshot,codeHash,LAB_LIMITS,ROUTING_PROMPT,SCRIPT_PROMPT} from './lab.mjs';
 
 // --------------------------------------------------------------------------- #
 // 测试替身：内存会话存储 + 可编程模型回答 + 可编程沙箱
@@ -52,13 +52,13 @@ process.env.LAB_STRICT='1';
 const fakeAuth={requireAuth:(req,_res,next)=>{req.user={id:req.get('user')??'a'};next();},protectWrite:(_req,_res,next)=>next()};
 
 // 默认模型回答与默认沙箱；snapshot 默认返回稳定版本，避免依赖真实 data/ 的缓存抖动。
-async function client(t,{answer=async()=>({value:'{"kind":"questions","questions":["时间范围？"]}'}),run=async()=>({ok:true,result:{tables:[],charts:[],summary:'',notes:[],snapshot:{asOf:null},codeHash:null}}),store=memoryStore(),snapshot=()=>({version:'snap-1',files:0,asOf:'2026-12-10',symbols:1,breadth:null,coverage:[{symbol:'000001',name:'平安银行',last:'2026-12-10'}],errors:[]}),limit,dataDir,marketFetcher}={}){
+async function client(t,{answer=async()=>({value:'{"kind":"questions","questions":["时间范围？"]}'}),run=async()=>({ok:true,result:{tables:[],charts:[],summary:'',notes:[],snapshot:{asOf:null},codeHash:null}}),store=memoryStore(),snapshot=()=>({version:'snap-1',files:0,asOf:'2026-12-10',symbols:1,breadth:null,coverage:[{symbol:'000001',name:'平安银行',last:'2026-12-10'}],errors:[]}),limit,dataDir,marketFetcher,audit=()=>{}}={}){
   // dataDir: 默认给一个空临时目录（隔离）；真实沙箱用例显式指向项目 data/。
   const tempDir=mkdtempSync(join(tmpdir(),'lab-test-'));
   const dir=dataDir??tempDir;
   const previous=process.env.DATA_DIR,DIR='DATA_DIR';
   process.env[DIR]=dir;
-  const router=createLab({auth:fakeAuth,answer,run,store,snapshot,marketFetcher,...limit?{limit}:{}});
+  const router=createLab({auth:fakeAuth,answer,run,store,snapshot,marketFetcher,audit,...limit?{limit}:{}});
   const app=express();
   app.use(express.json());
   app.use('/api/research/lab',router);
@@ -541,6 +541,134 @@ test('并发同一账号请求返回 409，不并发写同一会话',async t=>{
   assert.equal(status,409);assert.match(body.error,/处理中/);
   release();
   assert.equal((await first)[0],201);
+});
+
+async function seededRun({call,store},owner,fields={}){
+  const id=await store.create(owner,{history:[],plan:{...plan,confirmed:true,script,scriptHash:codeHash(script),snapshotVersion:realSnapshot().version,...fields}});
+  return ()=>call('POST',`/conversations/${id}/run`,{},owner);
+}
+
+test('校验后行情被替换时拒绝启动，不写入运行记录',async t=>{
+  const c=await client(t,{run:(code,options)=>{
+    writeFileSync(join(options.directory,'breadth-year.json'),'{ }');
+    return runLab(code,options);
+  }});
+  writeFileSync(join(c.dir,'breadth-year.json'),'{}');
+  const run=await seededRun(c,'a',{script:'print(1)',scriptHash:codeHash('print(1)')});
+  const [status,body]=await run();
+  assert.equal(status,409);
+  assert.match(body.error,/快照/);
+  assert.deepEqual([...c.store.conversations.values()][0].history,[]);
+});
+
+test('系统隔离失败返回脱敏 503，不当作脚本错误',async t=>{
+  const c=await client(t,{run:async()=>({ok:false,errorCode:'ISOLATION_UNAVAILABLE',error:'private-path'})});
+  const run=await seededRun(c,'a');
+  const [status,body]=await run();
+  assert.equal(status,503);
+  assert.doesNotMatch(JSON.stringify(body),/private-path/);
+  assert.deepEqual([...c.store.conversations.values()][0].history,[]);
+});
+
+test('跨路由跨账号最多两个运行，超额不启动，异常和成功均释放名额',{timeout:5000},async t=>{
+  const hold=Promise.withResolvers(),ready=Promise.withResolvers(),events=[];
+  let count=0;
+  const options={audit:event=>events.push(event),run:async code=>{
+    const n=++count;
+    if(n===2)ready.resolve();
+    if(n<=2)await hold.promise;
+    if(n===1)throw Object.assign(new Error('private-path'),{status:503});
+    return sandboxOk(code);
+  }};
+  const a=await client(t,options),b=await client(t,{...options,dataDir:a.dir});
+  const one=await seededRun(a,'one'),two=await seededRun(b,'two'),three=await seededRun(b,'three');
+  const pending=[one(),two()];
+  try{
+    await ready.promise;
+    assert.equal((await three())[0],429);
+    assert.equal(count,2);
+  }finally{hold.resolve();await Promise.all(pending);}
+  const results=await Promise.all(pending);
+  assert.deepEqual(results.map(r=>r[0]).sort(),[201,503]);
+  assert.doesNotMatch(JSON.stringify(results),/private-path/);
+  assert.equal((await three())[0],201);
+  assert.deepEqual(events.map(e=>e.outcome).sort(),['error','rejected','success','success']);
+});
+
+test('运行审计仅包含任务标识、时间、状态和分类，不含原始内容',async t=>{
+  const events=[],outputs=[{ok:false,error:'脚本执行超时（300 秒），已终止'},{ok:false,error:'静态检查失败：private-code'},{ok:false,error:'private-result'},sandboxOk(script)];
+  const c=await client(t,{audit:e=>events.push(e),run:async()=>outputs.shift()});
+  const run=await seededRun(c,'private-owner');
+  for(const status of [422,422,422,201])assert.equal((await run())[0],status);
+  assert.deepEqual(events.map(e=>e.outcome),['timeout','rejected','error','success']);
+  assert.equal(new Set(events.map(e=>e.taskId)).size,4);
+  for(const e of events){
+    assert.deepEqual(Object.keys(e).sort(),['at','durationMs','event','outcome','status','taskId']);
+    assert.equal(e.event,'lab.run');assert.match(e.taskId,/^[a-f0-9-]{36}$/);
+    assert.ok(Number.isFinite(Date.parse(e.at))&&e.durationMs>=0);
+  }
+});
+
+test('快照根、方案目录和缓存链接均拒绝，不取数也不执行',async t=>{
+  let calls=0;
+  const c=await client(t,{marketFetcher:async()=>{calls++;},run:async code=>{calls++;return sandboxOk(code);}});
+  const root=join(c.dir,'lab-snapshots'),target=join(c.dir,'outside'),marketId=randomUUID();
+  mkdirSync(target);
+  symlinkSync(target,root,'junction');
+  const id=await c.store.create('a',{history:[],plan:{...plan,market}});
+  const [status]=await c.call('POST',`/conversations/${id}/confirm`,{confirm:true});
+  assert.equal(status,409);
+  rmSync(root);mkdirSync(root);
+  symlinkSync(target,join(root,marketId),'junction');
+  const run=await seededRun(c,'a',{marketId});
+  assert.equal((await run())[0],409);
+  symlinkSync(target,join(c.dir,'research-cache'),'junction');
+  for(const fn of [dataSnapshot,readSnapshot])assert.throws(()=>fn(c.dir),{status:409});
+  assert.equal(calls,0);
+});
+
+test('编译预检异步隔离，运行器不继承密钥，超时不能采信残留输出',async t=>{
+  const {dir}=await client(t,{});
+  const calls=[];
+  const exec=(_python,args,options)=>{
+    calls.push({args,options});
+    const result=calls.length===1?Promise.resolve({stdout:''}):Promise.reject({killed:true,stdout:JSON.stringify(sandboxOk(script))});
+    result.child={stdin:{on(){return this;},end(){}}};
+    return result;
+  };
+  const probe=checkScriptSyntax(script,{exec});
+  assert.ok(probe instanceof Promise);
+  await probe;
+  assert.ok(calls[0].args.includes('-I')&&calls[0].args.includes('-S'));
+  assert.ok(calls[0].options.timeout>0&&calls[0].options.timeout<=15000);
+  await assert.rejects(runLab(script,{directory:dir,exec}),{status:503,code:'ETIMEDOUT'});
+  for(const {options} of calls){
+    assert.equal(options.killSignal,'SIGKILL');
+    assert.equal(options.env.DEEPSEEK_API_KEY,undefined);
+    assert.equal(options.env.DATA_DIR,undefined);
+    assert.equal(options.env.PYTHONPATH,undefined);
+  }
+});
+
+test('运行器超时与限流异常都释放账号锁，审计不泄露异常详情',async t=>{
+  let checks=0,runs=0;
+  const events=[];
+  const c=await client(t,{
+    audit:e=>events.push(e),
+    limit:async()=>{if(++checks===1)throw Object.assign(new Error('private-redis'),{status:503});return true;},
+    run:async code=>{
+      if(++runs===1)throw Object.assign(new Error('private-python'),{code:'ETIMEDOUT'});
+      return sandboxOk(code);
+    },
+  });
+  const run=await seededRun(c,'private-owner');
+  for(const expected of [503,503,201]){
+    const [status,body]=await run();
+    assert.equal(status,expected);
+    assert.doesNotMatch(JSON.stringify(body),/private-/);
+  }
+  assert.deepEqual(events.map(e=>e.outcome),['error','timeout','success']);
+  assert.doesNotMatch(JSON.stringify(events),/private-/);
 });
 
 test('会话步数到达上限后拒绝继续对话',async t=>{

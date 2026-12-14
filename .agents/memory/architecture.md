@@ -16,6 +16,10 @@ PostgreSQL analysis with `agentTools` calls `runAgent` → LangGraph model/tools
 - Without it, the SQLite implementation remains active.
 - A task touching research, storage, login or queues must identify its mode before editing.
 
+## Execution boundaries
+
+`server/lab.mjs` → `scripts/lab_runner.py` → `lab_isolation.py`：白名单副本二次校验，Windows AppContainer / Linux bwrap，隔离失败拒绝。普通胜率报告 `scripts/win_rate_backtest.py` 并列返回原触达与 `win_execution.py` 连续账本，非 AI 策略或多资产引擎。
+
 ## Domain Notes
 
 - Breadth history uses the current Shanghai and Shenzhen A-share universe for historical backfill and has survivor bias.

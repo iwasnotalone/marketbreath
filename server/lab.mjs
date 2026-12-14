@@ -8,14 +8,14 @@
  *      快照的方案；确认状态写在方案记录里而不是相信请求体，未确认就执行在数据层不可能。
  *   3. 「执行」前重算代码哈希与数据快照，与方案绑定值逐一比对，不一致直接拒绝，绝不换一份执行。
  *   4. 每次执行落库：代码全文 + 哈希 + 快照 + 原始结果，界面回放不依赖模型。
- * 失败不兜底：沙箱报错、超时、运行器异常原样作为 error 返回（422/503），不换数据、不补值。
+ * 失败不兜底：脚本报错、超时记录为 422，运行器故障以脱敏错误返回 503。
  */
 import {Router} from 'express';
 import {createHash,randomUUID} from 'node:crypto';
-import {execFile,execFileSync} from 'node:child_process';
+import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {readdirSync,readFileSync} from 'node:fs';
-import {copyFile,mkdir,rm} from 'node:fs/promises';
+import {constants,lstatSync,readdirSync,readFileSync} from 'node:fs';
+import {copyFile,mkdir,readFile,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {z} from 'zod';
@@ -26,7 +26,7 @@ import {modelConfig} from './chat-models.mjs';
 const execute=promisify(execFile);
 const runner=fileURLToPath(new URL('../scripts/lab_runner.py',import.meta.url));
 const PROVIDERS=['deepseek','chatgpt'];
-export const LAB_LIMITS=Object.freeze({timeout:300,maxSteps:24,maxCodeBytes:256*1024,maxTableRows:1000,maxTables:8,maxCharts:4,maxChartPoints:600,maxMessages:10,maxScripts:4,maxRuns:6,maxSessions:4});
+export const LAB_LIMITS=Object.freeze({timeout:300,maxConcurrent:2,maxSteps:24,maxCodeBytes:256*1024,maxTableRows:1000,maxTables:8,maxCharts:4,maxChartPoints:600,maxMessages:10,maxScripts:4,maxRuns:6,maxSessions:4});
 
 // --------------------------------------------------------------------------- #
 // 鉴权、限流（与「以形选股」同源：两套鉴权 + 每账号限流，失败关闭）
@@ -51,8 +51,8 @@ function localLimit(now=Date.now){
 
 // 缺少限流器或限流器抛错都按拒绝处理，不让请求在限流失效时通过。
 async function allowed(rateLimit,key,limit,seconds){
-  if(!rateLimit)throw Object.assign(new Error('限流服务不可用，暂不处理'),{status:503});
-  return await rateLimit(key,limit,seconds);
+  try{return await rateLimit(key,limit,seconds);}
+  catch{throw Object.assign(new Error('限流服务不可用，暂不处理'),{status:503});}
 }
 
 // --------------------------------------------------------------------------- #
@@ -135,8 +135,37 @@ function store(){return defaultStore??=createStore();}
 // DATA_DIR 与快照、沙箱、默认存储三处必须指向同一目录，否则「快照绑定」比较的是两个目录。
 function dataDir(){return process.env.DATA_DIR||path.resolve('data');}
 
+function unsafeSnapshot(){return Object.assign(new Error('数据快照路径不安全或不可用，已拒绝操作'),{status:409});}
+
+// 不先 realpath 再校验：即使链接仍在数据根目录内，也不能跨方案复用。
+function safeDirectory(directory){
+  const absolute=path.resolve(directory);
+  let current=path.parse(absolute).root;
+  for(const part of absolute.slice(current.length).split(path.sep).filter(Boolean)){
+    current=path.join(current,part);
+    const stat=lstatSync(current,{throwIfNoEntry:false});
+    if(!stat?.isDirectory()||stat.isSymbolicLink())throw unsafeSnapshot();
+  }
+  return absolute;
+}
+
+function safeFile(file){
+  const stat=lstatSync(file,{throwIfNoEntry:false});
+  if(stat&&(!stat.isFile()||stat.isSymbolicLink()||stat.nlink!==1))throw unsafeSnapshot();
+  return file;
+}
+
 function planDirectory(plan){
-  return plan.marketId?path.join(dataDir(),'lab-snapshots',z.uuid().parse(plan.marketId)):dataDir();
+  if(plan.marketId==null&&!plan.market)return safeDirectory(dataDir());
+  if(!z.uuid().safeParse(plan.marketId).success)throw unsafeSnapshot();
+  return safeDirectory(path.join(dataDir(),'lab-snapshots',plan.marketId));
+}
+
+async function createSnapshotDirectory(plan){
+  const root=path.join(safeDirectory(dataDir()),'lab-snapshots');
+  await mkdir(root,{mode:0o700}).catch(error=>{if(error.code!=='EEXIST')throw error;});
+  await mkdir(path.join(safeDirectory(root),z.uuid().parse(plan.marketId)),{mode:0o700});
+  return planDirectory(plan);
 }
 
 export async function fetchMarket(request,directory){
@@ -156,20 +185,46 @@ export async function fetchMarket(request,directory){
 const indexFiles={'000300.CSI':'csi-300.json','000985.CSI':'csi-all-share.json'};
 // 版本包含股票、指数和广度文件名与内容。
 // 执行前重算并和方案里绑定的版本比对：缓存变了就拒绝，而不是拿新版数据冒充旧结论。
-export function dataSnapshot(directory=dataDir()){
-  const names=[];
-  try{for(const name of readdirSync(directory))if(Object.values(indexFiles).includes(name)||/^breadth-[A-Za-z0-9_-]+\.json$/.test(name))names.push(name);}catch{/* 缺失也要给出版本 */ }
-  try{for(const name of readdirSync(path.join(directory,'research-cache')))if(/^\d{6}-[\d-]+\.json$/.test(name))names.push('research-cache/'+name);}catch{/* 同上 */ }
-  const hash=createHash('sha256');
-  for(const name of names.sort()){
-    try{hash.update(name).update('\0').update(readFileSync(path.join(directory,name))).update('\0');}
-    catch{hash.update(name).update('\0unreadable\0');}
+function snapshotFiles(directory){
+  const root=safeDirectory(directory);
+  const names=readdirSync(root).filter(name=>Object.values(indexFiles).includes(name)||/^breadth-[A-Za-z0-9_-]+\.json$/.test(name));
+  const cache=path.join(root,'research-cache');
+  if(lstatSync(cache,{throwIfNoEntry:false})){
+    for(const name of readdirSync(safeDirectory(cache)))if(/^\d{6}-[\d-]+\.json$/.test(name))names.push('research-cache/'+name);
   }
-  return {version:hash.digest('hex').slice(0,32),files:names.length};
+  for(const name of names)safeFile(path.join(root,name));
+  return names;
+}
+
+export function dataSnapshot(directory=dataDir()){
+  const {version,files}=hashSnapshot(directory);
+  return {version,files};
+}
+
+function hashSnapshot(directory,forRun=false){
+  const names=snapshotFiles(directory);
+  const hash=createHash('sha256');
+  const runtime=forRun?createHash('sha256'):null;
+  for(const name of names.sort()){
+    const allowed=name==='breadth-year.json'||name.startsWith('research-cache/');
+    // 保留历史版本的输入顺序（包括读取失败时已写入的文件名前缀）。
+    hash.update(name).update('\0');
+    let bytes;
+    try{bytes=readFileSync(path.join(directory,name));}
+    catch{
+      if(runtime&&allowed)throw Object.assign(new Error('行情快照无法读取，拒绝执行'),{status:409});
+      hash.update(name).update('\0unreadable\0');
+      continue;
+    }
+    hash.update(bytes).update('\0');
+    if(runtime&&allowed)runtime.update(name).update('\0').update(createHash('sha256').update(bytes).digest());
+  }
+  return {version:hash.digest('hex').slice(0,32),files:names.length,expectedDigest:runtime?.digest('hex')};
 }
 
 // 行情覆盖摘要：只读，供模型确定样本与时间范围，并在结果里如实展示。
 export function readSnapshot(directory=dataDir()){
+  snapshotFiles(directory);
   const errors=[];
   let symbols=0,asOf=null,fileCount=0,breadth=null;
   const coverage=[];
@@ -241,21 +296,67 @@ export function normaliseResult(result){
 // 沙箱执行：lab_runner.py 读 stdin 一行 JSON、写 stdout 一行 JSON
 // --------------------------------------------------------------------------- #
 
-export async function runLab(code,{directory,timeout=LAB_LIMITS.timeout,args=[runner],exec=execute}={}){
-  // 目录在调用时解析（而不是默认参数），否则模块加载时的 DATA_DIR 会被永久捕获。
-  directory=directory??dataDir();
-  const python=process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3');
-  const child=exec(python,args,{windowsHide:true,timeout:timeout*1000+30_000,killSignal:'SIGKILL',maxBuffer:2*1024*1024,env:{...process.env,PYTHONIOENCODING:'utf-8',PYTHONUTF8:'1'}});
-  child.child.stdin?.on('error',()=>child.child.kill('SIGKILL'));
-  child.child.stdin?.end(JSON.stringify({code,timeout,dataDir:directory}));
-  let stdout;
-  try{({stdout}=await child);}
-  catch(error){
-    // 静态检查拒绝时运行器以非零码退出，但 stdout 里是合法 JSON；没有输出才算运行失败。
-    if(typeof error?.stdout==='string'&&error.stdout.trim())stdout=error.stdout;
-    else if(error?.killed)throw Object.assign(new Error('沙箱执行器超时被终止'),{status:503});
-    else throw Object.assign(new Error('沙箱执行器启动或运行失败'),{status:503});
+function pythonEnv({sandbox=false}={}){
+  const env={PYTHONIOENCODING:'utf-8',PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1'};
+  const keys=['PATH','SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'];
+  // lab_windows.launch 构造 AppContainer 环境需要这两个变量，预检不继承。
+  if(sandbox&&process.platform==='win32')keys.push('LOCALAPPDATA','USERPROFILE');
+  for(const key of keys){
+    if(process.env[key])env[key]=process.env[key];
   }
+  return env;
+}
+
+// Python 自己先按契约回收沙箱。外层看门狗保留额外清理时间，最后由 execFile 硬终止运行器。
+async function terminateRunner(child){
+  if(!child.pid||child.exitCode!=null||child.signalCode!=null)return;
+  try{
+    if(process.platform==='win32'){
+      await execute(path.join(process.env.SYSTEMROOT,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{
+        windowsHide:true,env:pythonEnv(),timeout:3000,killSignal:'SIGKILL',
+      });
+    }else if(process.platform==='linux'){
+      // Python 子进程独立启动 session，单杀父进程或父进程组都不会回收它。
+      const children=await readFile(`/proc/${child.pid}/task/${child.pid}/children`,'utf8');
+      for(const pid of children.trim().split(/\s+/).map(Number).filter(pid=>pid>1)){
+        try{process.kill(-pid,'SIGKILL');}catch{try{process.kill(pid,'SIGKILL');}catch{}}
+      }
+    }
+  }catch{/* 进程可能已经退出 */}
+  finally{child.kill('SIGKILL');}
+}
+
+export async function runLab(code,{directory,expectedDigest,timeout=LAB_LIMITS.timeout,args=['-s','-S',runner],exec=execute}={}){
+  // 目录在调用时解析（而不是默认参数），否则模块加载时的 DATA_DIR 会被永久捕获。
+  directory=safeDirectory(directory??dataDir());
+  if(expectedDigest===undefined)expectedDigest=hashSnapshot(directory,true).expectedDigest;
+  else snapshotFiles(directory);
+  if(!Number.isInteger(timeout)||timeout<1||timeout>LAB_LIMITS.timeout)throw new RangeError('沙箱时限无效');
+  const python=process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3');
+  const deadline=timeout*1000+30_000;
+  const child=exec(python,args,{windowsHide:true,timeout:deadline+5000,killSignal:'SIGKILL',maxBuffer:2*1024*1024,env:pythonEnv({sandbox:true})});
+  let stdout,termination;
+  const timedOut=()=>Object.assign(new Error('沙箱执行器超时被终止'),{status:503,code:'ETIMEDOUT'});
+  const timer=setTimeout(()=>{termination=terminateRunner(child.child);},deadline);
+  try{
+    child.child.stdin?.on('error',()=>child.child.kill('SIGKILL'));
+    child.child.stdin?.end(JSON.stringify({code,timeout,dataDir:directory,expectedDigest}));
+    ({stdout}=await child);
+  }catch(error){
+    if(termination||error?.code==='ETIMEDOUT'||(error?.killed&&error.code!=='ERR_CHILD_PROCESS_STDIO_MAXBUFFER'))throw timedOut();
+    // 非零退出只接受明确的失败结果，绝不采信中断前的成功输出。
+    if([1,2,3].includes(error?.code)){
+      try{
+        const failure=JSON.parse(error.stdout);
+        if(failure?.ok===false&&typeof failure.error==='string')return failure;
+      }catch{}
+    }
+    throw Object.assign(new Error('沙箱执行器启动或运行失败'),{status:503});
+  }finally{
+    clearTimeout(timer);
+    if(termination)await termination;
+  }
+  if(termination)throw timedOut();
   let payload;
   try{payload=JSON.parse(String(stdout).trim());}
   catch{throw Object.assign(new Error('沙箱执行器返回了非 JSON 输出'),{status:503});}
@@ -386,13 +487,13 @@ export function parseScript(text){
 
 // 模型输出被截断时脚本一定无法编译。用 Python 自己的 compile 预检（只编译不执行），
 // 必须在入库前拦下，不能让残缺脚本进入版本记录。
-export function checkScriptSyntax(code){
+export async function checkScriptSyntax(code,{exec=execute}={}){
   const python=process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3');
-  const probe=execFileSync(python,['-c','import sys;compile(sys.stdin.read(),"<lab>","exec")'],{
-    input:code,encoding:'utf8',timeout:15000,windowsHide:true,stdio:'pipe',
-    env:{...process.env,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8'},
+  const probe=exec(python,['-I','-S','-X','utf8','-c','import sys;compile(sys.stdin.read(),"<lab>","exec")'],{
+    encoding:'utf8',timeout:10_000,killSignal:'SIGKILL',maxBuffer:64*1024,windowsHide:true,env:pythonEnv(),
   });
-  return probe;
+  probe.child.stdin.on('error',()=>probe.child.kill('SIGKILL')).end(code);
+  await probe;
 }
 
 export const codeHash=code=>createHash('sha256').update(code,'utf8').digest('hex');
@@ -453,7 +554,19 @@ function runnablePlan(conversation){
 // 路由工厂
 // --------------------------------------------------------------------------- #
 
-export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,store:sessionStore,limit,clock=Date.now}={}){
+// 模块级：不同路由实例、不同账号共用，不能通过请求参数提高上限。
+let activeJobs=0;
+const busy=new Set();
+async function withSlot(handler){
+  if(activeJobs>=LAB_LIMITS.maxConcurrent)throw Object.assign(new Error('实验室运行名额已满，请稍后重试'),{status:429,retry:5});
+  activeJobs++;
+  try{return await handler();}
+  finally{activeJobs--;}
+}
+
+function logAudit(event){console.info(JSON.stringify(event));}
+
+export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher=fetchMarket,store:sessionStore,limit,clock=Date.now}={}){
   if(!auth?.requireAuth||!auth?.protectWrite)throw new Error('createLab 需要 auth.requireAuth 与 auth.protectWrite');
   const callModel=answer??((owner,providerId,messages,signal,kind='lab')=>meteredAnswer(owner,kind,providerId,messages,signal,async()=>{}));
   const runScript=run??((code,options)=>runLab(code,options));
@@ -461,7 +574,6 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
   // 默认存储首次请求时才初始化：单元测试只需要传 store，不会碰真实 SQLite / PostgreSQL。
   const db=async()=>sessionStore??await store();
   const rateLimit=limit??localLimit(clock);
-  const busy=new Set();      // 每账号同时只允许一个模型/执行任务，避免并发改写同一会话
 
   function send(res,error){
     const {status,error:message}=failure(error);
@@ -474,9 +586,11 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
   // 别人的会话或非法 id 必须在消耗限流额度之前就 404/400，否则可以被用来打满本人额度。
   async function gate(owner,bucket,budget,handler){
     if(busy.has(owner))throw Object.assign(new Error('上一个请求还在处理中，请稍候'),{status:409});
-    if(!await allowed(rateLimit,bucket+':'+owner,budget.count,budget.seconds))throw Object.assign(new Error('操作过于频繁，请稍后重试'),{status:429,retry:budget.seconds});
     busy.add(owner);
-    try{return await handler();}
+    try{
+      if(!await allowed(rateLimit,bucket+':'+owner,budget.count,budget.seconds))throw Object.assign(new Error('操作过于频繁，请稍后重试'),{status:429,retry:budget.seconds});
+      return await (bucket==='lab:run'?withSlot(handler):handler());
+    }
     finally{busy.delete(owner);}
   }
 
@@ -602,11 +716,10 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
         const draft={...fresh,plan:{...plan,status:confirm?'confirmed':'rejected',confirmed:confirm,confirmedAt:confirm?new Date().toISOString():null}};
         if(confirm&&plan.market){
           draft.plan.marketId=randomUUID();
-          const directory=planDirectory(draft.plan);
-          await mkdir(directory,{recursive:true});
+          const directory=await createSnapshotDirectory(draft.plan);
           try{
-            await marketFetcher(plan.market,directory);
-            await copyFile(path.join(dataDir(),'breadth-year.json'),path.join(directory,'breadth-year.json'))
+            await withSlot(()=>marketFetcher(plan.market,directory));
+            await copyFile(safeFile(path.join(safeDirectory(dataDir()),'breadth-year.json')),safeFile(path.join(planDirectory(draft.plan),'breadth-year.json')),constants.COPYFILE_EXCL)
               .catch(error=>{if(error.code!=='ENOENT')throw error;});
             const snapshot=readSnapshot(directory);
             if(plan.market.turnoverTop&&snapshot.symbols!==plan.market.turnoverTop)throw badModel('成交额榜行情覆盖不完整');
@@ -614,7 +727,7 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
             if(plan.market.symbols.some(s=>!received.has(s)))throw badModel('联网行情不完整，未生成脚本，请重试');
             draft.plan.snapshotVersion=dataSnapshot(directory).version;
           }catch(error){
-            await rm(directory,{recursive:true,force:true});
+            await rm(planDirectory(draft.plan),{recursive:true,force:true});
             throw error;
           }
         }
@@ -645,8 +758,9 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
         if(answer.finishReason==='length')throw badModel('模型达到输出上限，脚本未保存。可重新生成或精简研究要求。');
         const code=parseScript(answer.value);
         // 截断的脚本一定编译不过；入库前用 Python compile 预检拦下，别让它变成版本记录。
-        try{checkScriptSyntax(code);}
+        try{await withSlot(()=>checkScriptSyntax(code));}
         catch(syntax){
+          if(syntax?.status===429)throw syntax;
           const detail=String(syntax?.stderr||'');
           const line=detail.match(/File "<lab>", line (\d+)/)?.[1];
           if(!line)throw Object.assign(new Error('Python 语法检查未完成，请检查运行环境'),{status:503});
@@ -668,6 +782,8 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
 
   // 执行：重算哈希与快照、比对方案绑定值，交给沙箱；结果落库。失败如实返回，不兜底。
   router.post('/conversations/:id/run',async(req,res)=>{
+    const taskId=randomUUID(),begin=performance.now();
+    let outcome='error',status=503;
     try{
       await load(req);
       const result=await gate(req.user.id,'lab:run',{count:LAB_LIMITS.maxRuns,seconds:3600},async()=>{
@@ -679,12 +795,20 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
         // 代码哈希与数据快照必须在执行前重新计算并一致，否则拒绝，而不是换一份执行。
         if(codeHash(plan.script)!==plan.scriptHash)throw Object.assign(new Error('脚本内容与绑定的代码哈希不一致，已拒绝执行'),{status:409});
         const directory=planDirectory(plan);
-        if(dataSnapshot(directory).version!==plan.snapshotVersion)throw Object.assign(new Error('行情缓存已更新，与方案绑定的数据快照不一致；请让模型基于新数据给出新方案'),{status:409});
+        const {version,expectedDigest}=hashSnapshot(directory,true);
+        if(version!==plan.snapshotVersion)throw Object.assign(new Error('行情缓存已更新，与方案绑定的数据快照不一致；请让模型基于新数据给出新方案'),{status:409});
         const started=Date.now();
         let output;
-        try{output=await runScript(plan.script,{timeout:LAB_LIMITS.timeout,directory});}
-        catch(error){throw error?.status?error:Object.assign(new Error('沙箱执行器不可用'),{status:503});}
-        const base={id:randomUUID(),codeHash:plan.scriptHash,snapshotVersion:plan.snapshotVersion,ranAt:new Date().toISOString(),durationMs:Date.now()-started,plan:{question:plan.question,universe:plan.universe,period:plan.period}};
+        try{output=await runScript(plan.script,{timeout:LAB_LIMITS.timeout,directory,expectedDigest});}
+        catch(error){
+          if(error?.status===409)throw Object.assign(new Error('行情快照已变化，拒绝执行'),{status:409});
+          const timeout=error?.code==='ETIMEDOUT'||error?.killed===true;
+          if(timeout)outcome='timeout';
+          throw Object.assign(new Error(timeout?'沙箱执行器超时被终止':'沙箱执行器不可用'),{status:503});
+        }
+        if(output?.ok===false&&output.errorCode==='SNAPSHOT_CONFLICT')throw Object.assign(new Error('行情副本与方案绑定的数据快照不一致，拒绝执行'),{status:409});
+        if(output?.ok===false&&output.errorCode==='ISOLATION_UNAVAILABLE')throw Object.assign(new Error('沙箱隔离环境不可用'),{status:503});
+        const base={id:taskId,codeHash:plan.scriptHash,snapshotVersion:plan.snapshotVersion,ranAt:new Date().toISOString(),durationMs:Date.now()-started,plan:{question:plan.question,universe:plan.universe,period:plan.period}};
         // 脚本报错、超时：如实记录并返回 422，不换数据、不补值、不改写成「暂无结果」。
         const record=output?.ok
           ?{...base,ok:true,...normaliseResult(output.result),snapshot:output.result?.snapshot??null,runnerCodeHash:typeof output.result?.codeHash==='string'?output.result.codeHash:null}
@@ -699,8 +823,19 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
         return {run:record};
       });
       // 脚本自身报错/超时是 422（用户能改脚本），执行器不可用才是 503。
-      res.status(result.run.ok?201:422).json(result);
-    }catch(error){send(res,error);}
+      status=result.run.ok?201:422;
+      outcome=result.run.ok?'success':/^脚本执行超时/.test(result.run.error)?'timeout':
+        /^静态检查失败/.test(result.run.error)?'rejected':'error';
+      res.status(status).json(result);
+    }catch(error){
+      status=error instanceof z.ZodError?400:HTTP_STATUS.has(error?.status)?error.status:503;
+      if(status<500)outcome='rejected';
+      send(res,error);
+    }finally{
+      // 仅写固定字段，永不展开请求、错误对象、脚本、结果或持久化记录。
+      const event={event:'lab.run',taskId,at:new Date().toISOString(),durationMs:Math.round(performance.now()-begin),status,outcome};
+      try{await audit(event);}catch{logAudit(event);}
+    }
   });
 
   // 本会话的多次运行，按时间顺序：用于「比对两轮结果」与页面刷新回放。
