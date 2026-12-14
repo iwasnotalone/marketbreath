@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn,execFileSync} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -69,6 +69,19 @@ test('direct mock login auto-registers, persists sessions, isolates data and pro
   const replay=client();replay.cookie=a.cookie;assert.equal((await a.call('/api/auth/logout',{})).status,200);assert.equal((await replay.call('/api/research/conversations')).status,401);
   const token=b.cookie.split('=')[1];db.prepare('UPDATE sessions SET expires_at=0 WHERE token_hash=?').run(createHash('sha256').update(token).digest('hex'));assert.equal((await b.call('/api/research/conversations')).status,401);
   for(let i=0;i<31;i++)response=await guest.call('/api/auth/code',{phone:'13800000003',purpose:'login'});assert.equal(response.status,429);
-  await stop();launch(true);await ready();assert.equal((await guest.call('/api/auth/code',{phone,purpose:'login'})).status,503);assert.equal((await guest.call('/api/auth/login',{phone,code:'111111'})).status,503);assert.equal((await (await guest.call('/api/auth/capabilities')).json()).mockOtp,false);
+  await stop();launch(true);await ready();
+  assert.equal((await guest.call('/api/auth/code',{phone,purpose:'login'})).status,503);
+  assert.equal((await guest.call('/api/auth/login',{phone,code:'111111'})).status,400);
+  assert.equal((await (await guest.call('/api/auth/capabilities')).json()).passwordLogin,true);
+  const before=db.prepare('SELECT id FROM users WHERE phone=?').get(phone);
+  const password=randomUUID();
+  const setPassword=value=>execFileSync(process.execPath,['scripts/set-password.mjs',phone],{env:{...process.env,DATA_DIR:directory},input:value});
+  setPassword(password);
+  assert.equal((await guest.call('/api/auth/login',{phone,password:'wrong'})).status,401);
+  const login=await guest.call('/api/auth/login',{phone,password});
+  assert.equal((await login.json()).user.id,before.id);
+  assert.match(login.headers.get('set-cookie'),/Secure/);
+  setPassword(randomUUID());
+  assert.equal((await (await guest.call('/api/auth/me')).json()).user,null);
  }finally{if(processHandle&&processHandle.exitCode===null)await stop();db?.close();rmSync(directory,{recursive:true,force:true});}
 });
