@@ -98,7 +98,7 @@ PostgreSQL 对话现已支持模型自主工具调用：DeepSeek 使用 Chat Com
 
 ```dotenv
 DEEPSEEK_API_KEY=填写你的密钥
-DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_MODEL=deepseek-v4-pro
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 ```
 
@@ -167,7 +167,7 @@ python scripts/collect_month.py --start 2026-11-10 --end 2026-12-10 --reuse
 
 股票代码可以在消息中指定；股票名称匹配依赖已缓存的 AKShare 股票名录。新会话默认使用当前日期、参考资金 10 万元和单笔风险预算 0.5%，旧会话沿用已保存参数；聊天文字不会自动修改这些参数。简洁界面已移除分析设置。当前支持沪深主板或创业板非 ST A 股盘后研究，不执行交易。
 
-服务端 `.env` 配置 `DEEPSEEK_API_KEY` 后重启 `npm start`，即可启用 DeepSeek 连续问答与流式回复；默认模型 `deepseek-chat`，通过 LangChain 调用。密钥只保留在服务端。未配置或调用失败时，页面明确展示程序规则说明，不作为模型回答。真实 DeepSeek 调用需要有效密钥与额度，本地无密钥测试不验证其实际回答质量。
+服务端 `.env` 配置 `DEEPSEEK_API_KEY` 后重启 `npm start`，即可启用 DeepSeek 连续问答与流式回复；默认模型 `deepseek-v4-pro`，通过 LangChain 调用。密钥只保留在服务端。未配置或调用失败时，页面明确展示程序规则说明，不作为模型回答。真实 DeepSeek 调用需要有效密钥与额度，本地无密钥测试不验证其实际回答质量。
 
 对话与任务保存在 `data/research.sqlite`，按账号隔离。完整消息按会话保存；模型最多读取此前 6 个已完成回合，每条历史回复最多 3500 字符，并携带当前计算事实。
 

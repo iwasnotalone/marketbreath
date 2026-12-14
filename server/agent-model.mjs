@@ -5,6 +5,7 @@ export async function agentTurn(provider,state,definitions,signal,fetcher=fetch,
   const c=modelConfig(provider),responses=c.id==='chatgpt';
   if(!c.key)throw new Error('模型尚未配置 API Key');
   const body=responses?{model:c.model,input:state,store:false,stream:true,max_output_tokens:maxOutputTokens,tools:definitions.map(t=>({type:'function',...t,strict:false})),reasoning:{effort:process.env.CODEXCN_REASONING_EFFORT||'medium'},text:{verbosity:process.env.CODEXCN_VERBOSITY||'high'}}:{model:c.model,messages:state,stream:false,tools:definitions.map(t=>({type:'function',function:t})),max_tokens:maxOutputTokens};
+  if(c.model==='deepseek-v4-pro')body.thinking={type:'disabled'};
   if(!definitions.length)delete body.tools;
   const response=await fetcher(c.baseURL.replace(/\/$/,'')+(responses?'/responses':'/chat/completions'),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.key},body:JSON.stringify(body),signal:AbortSignal.any([signal,AbortSignal.timeout(180000)])});
   if(!response.ok){const e=new Error(`模型工具调用返回 HTTP ${response.status}`);e.definitive=response.status>=400&&response.status<500;e.retryable=response.status===429;throw e;}

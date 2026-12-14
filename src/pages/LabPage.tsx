@@ -137,9 +137,10 @@ function Chat(){
     if(!id||busy)return;
     setPhase('generating');setError('');setNotice('');
     try{
-      const confirmed=await call<{plan:Plan;replay?:boolean}>(`/api/research/lab/conversations/${id}/confirm`,{confirm:true});
-      setPlan(confirmed.plan);
-      const scripted=await call<{step?:number}>(`/api/research/lab/conversations/${id}/script`,{});
+      const active=plan?.confirmed?plan:(await call<{plan:Plan}>(`/api/research/lab/conversations/${id}/confirm`,{confirm:true})).plan;
+      setPlan(active);
+      const scripted=await call<{step?:number;codeHash:string}>(`/api/research/lab/conversations/${id}/script`,{});
+      setPlan({...active,scriptHash:scripted.codeHash});
       setSteps(old=>[...old,{node:'script',step:scripted.step}]);
       setPhase('running');
       // 422 也带 {run:{ok:false,error}}：先把可读的 run 结果取出来，再决定是否当作接口错误。
@@ -156,7 +157,7 @@ function Chat(){
     }catch(e){
       setError(errorText(e));
       // 失败后尝试刷新真实状态（方案确认时间、脚本是否已生成），刷新失败不覆盖原始错误。
-      void call<{conversation:Conversation}>(`/api/research/lab/conversations/${id}`)
+      await call<{conversation:Conversation}>(`/api/research/lab/conversations/${id}`)
         .then(({conversation})=>{setSteps(Array.isArray(conversation.steps)?conversation.steps:[]);setPlan(conversation.plan??null);})
         .catch(()=>{});
     }finally{setPhase('idle');}
@@ -170,7 +171,7 @@ function Chat(){
   // 所以以卡片自身的状态为准；会话级 plan 只用来补「已确认/已生成脚本」这两种服务端事实。
   const planIndex=steps.map(step=>step.node).lastIndexOf('plan');
   const latestPlan=planIndex>=0?steps[planIndex].plan??null:null;
-  const pending=Boolean(id&&latestPlan&&latestPlan.confirmed!==true&&!latestPlan.scriptHash);
+  const pending=Boolean(id&&latestPlan&&plan&&!plan.scriptHash&&!latestPlan.scriptHash&&!steps.slice(planIndex+1).some(step=>step.node==='script'));
 
   return <div className="lb">
     <section className="lb-head">
@@ -198,7 +199,7 @@ function Chat(){
         <p>AI 给出的方案里写清口径、时间范围、样本和局限；你点「开始研究」才会生成脚本并在沙箱里计算，结果附带实际覆盖与运行时长。</p>
       </div>}
       {steps.map((step,index)=><StepView key={`${step.node}-${index}`} step={step} final={index===steps.length-1} index={index} latest={index===planIndex} provider={provider}
-        plan={index===planIndex?{value:step.plan??null,pending,confirmed:plan?.confirmed===true||step.plan?.confirmed===true,scripted:Boolean(plan?.scriptHash)&&latestPlan?.scriptHash===plan?.scriptHash}:null}
+        plan={index===planIndex?{value:step.plan??null,pending,confirmed:plan?.confirmed===true||step.plan?.confirmed===true,scripted:Boolean(plan?.scriptHash)}:null}
         busy={busy} onStart={startResearch} onSupplement={supplement} onRerun={rerun}/>)}
       {phase==='sending'&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在阅读你的描述…</p>}
       {phase==='generating'&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在按方案生成分析脚本（生成后先在沙箱静态检查，不会直接执行）</p>}
@@ -288,7 +289,7 @@ function PlanCard({plan,pending,confirmed,scripted,busy,onStart,onSupplement}:{p
     {plan.outputs?.length?<div className="lb-plan-list"><h4>产出</h4><ul>{plan.outputs.map((item,index)=><li key={index}>{item}</li>)}</ul></div>:null}
     {plan.limits?.length?<div className="lb-plan-list lb-plan-limits"><h4>已知局限</h4><ul>{plan.limits.map((item,index)=><li key={index}>{item}</li>)}</ul></div>:null}
     {pending?<div className="lb-plan-actions">
-      <button type="button" className="lb-primary" disabled={busy} onClick={onStart}>开始研究</button>
+      <button type="button" className="lb-primary" disabled={busy} onClick={onStart}>{shownConfirmed&&!busy?'重新生成并运行':'开始研究'}</button>
       <button type="button" className="lb-ghost" disabled={busy} onClick={onSupplement}>继续补充</button>
       <p className="lb-hint">{busy?'正在执行，请等待这一步结束。':'代码不会自动运行。点「开始研究」后先生成脚本，再在沙箱里计算。'}</p>
     </div>:<p className="lb-flag">{shownScripted?'这张方案的脚本已执行过，结果在下方。你可以继续说话，让 AI 基于新条件给出方案。':shownConfirmed?'这张方案已确认，正在执行。':'这张方案已被新一轮对话替换，以最新方案为准。'}</p>}

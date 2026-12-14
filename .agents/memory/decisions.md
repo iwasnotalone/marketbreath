@@ -1,5 +1,9 @@
 # Decisions
 
+## 0007 DeepSeek V4 Pro
+
+默认使用 deepseek-v4-pro，保留显式选择的其他提供商。关闭 V4 Pro 思考模式以保留正文输出预算并兼容现有工具调用历史。脚本遇到输出上限或编译错误时由用户在原方案重试，避免自动重复计费。
+
 ## 0001 Role And Task Artifacts
 
 - Role definitions live in `.agents/roles/`.

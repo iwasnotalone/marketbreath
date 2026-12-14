@@ -3,7 +3,7 @@ import {ChatOpenAI} from '@langchain/openai';
 export function modelConfig(provider='deepseek') {
   if(provider==='chatgpt')return {id:'chatgpt',label:'ChatGPT · codexcn',model:process.env.CODEXCN_MODEL||'gpt-6-astra',key:process.env.CODEXCN_API_KEY,baseURL:process.env.CODEXCN_BASE_URL||'https://api3.codexcn.com/v1'};
   if(provider!=='deepseek')throw new Error('不支持的模型选项');
-  return {id:'deepseek',label:'DeepSeek',model:process.env.DEEPSEEK_MODEL||'deepseek-chat',key:process.env.DEEPSEEK_API_KEY,baseURL:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com'};
+  return {id:'deepseek',label:'DeepSeek',model:process.env.DEEPSEEK_MODEL||'deepseek-v4-pro',key:process.env.DEEPSEEK_API_KEY,baseURL:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com'};
 }
 export function modelOptions(){return ['deepseek','chatgpt'].map(id=>{const c=modelConfig(id);return {id,label:c.label,model:c.model,configured:Boolean(c.key)};});}
 
@@ -11,14 +11,16 @@ export async function answerWithModel(provider,messages,signal,onToken,fetcher=f
   const config=modelConfig(provider);
   if(!config.key)throw new Error(`${config.label} 尚未配置 API Key`);
   if(config.id==='deepseek'){
-    const client=new ChatOpenAI({model:config.model,apiKey:config.key,temperature:0.2,maxTokens:maxOutputTokens,timeout:60000,maxRetries:0,configuration:{baseURL:config.baseURL}});
-    let value='',usage=null;
+    const modelKwargs=config.model==='deepseek-v4-pro'?{thinking:{type:'disabled'}}:{};
+    const client=new ChatOpenAI({model:config.model,modelKwargs,apiKey:config.key,temperature:0.2,maxTokens:maxOutputTokens,timeout:60000,maxRetries:0,configuration:{baseURL:config.baseURL}});
+    let value='',usage=null,finishReason;
     for await(const chunk of await client.stream(messages,{signal})){
       if(chunk.usage_metadata)usage=chunk.usage_metadata;
+      finishReason=chunk.response_metadata?.finish_reason??finishReason;
       if(typeof chunk.content==='string'&&chunk.content){value+=chunk.content;await onToken(chunk.content);}
     }
     if(!value.trim())throw new Error('模型未返回可展示内容');
-    return {value,usage};
+    return {value,usage,finishReason};
   }
   const response=await fetcher(config.baseURL.replace(/\/$/,'')+'/responses',{
     method:'POST',headers:{'Content-Type':'application/json',Accept:'text/event-stream',Authorization:'Bearer '+config.key},

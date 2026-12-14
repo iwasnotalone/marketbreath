@@ -266,7 +266,8 @@ export const SCRIPT_PROMPT=`你为受控沙箱写一段 Python 研究脚本，�
 3. 禁止 open、网络、写入文件、eval/exec/getattr、dunder 属性、while True、async。
 4. 数据缺失要如实报错（LabError）或让异常抛出，绝不补零、前值填充、换用示例数据，也不要扩大样本。
 5. 输出顺序：先 output.summary 写清结论与样本量，再 output.table 给明细（单表 ≤1000 行），需要时 output.chart。
-6. 60 秒内必须结束；严格按研究方案执行，不改变口径。`;
+6. 60 秒内必须结束；严格按研究方案执行，不改变口径。
+7. 生成精简完整的脚本，尽量控制在 80 行以内。复用计算逻辑，避免长注释和重复格式化。普通字符串内换行写成 \\n，检查引号和括号成对闭合。`;
 
 // --------------------------------------------------------------------------- #
 // 模型输出解析：任何不符合契约的输出都是 502，绝不把半成品当结果
@@ -334,7 +335,7 @@ export function parseScript(text){
 export function checkScriptSyntax(code){
   const python=process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3');
   const probe=execFileSync(python,['-c','import sys;compile(sys.stdin.read(),"<lab>","exec")'],{
-    input:code,encoding:'utf8',timeout:15000,windowsHide:true,
+    input:code,encoding:'utf8',timeout:15000,windowsHide:true,stdio:'pipe',
     env:{...process.env,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8'},
   });
   return probe;
@@ -383,7 +384,7 @@ function historyFor(steps){
 
 // z.uuid() 按 RFC 4122 校验（含版本位）；旧接口 z.string().uuid() 在 zod 4 里存在兼容差异。
 const uuid=z.uuid();
-const answerSchema=z.object({value:z.string()});
+const answerSchema=z.object({value:z.string(),finishReason:z.string().nullish()});
 
 // 「可以生成脚本」的唯一判定：本人会话（load 已过滤 owner）、confirmed、未绑定脚本。
 function runnablePlan(conversation){
@@ -563,12 +564,17 @@ export function createLab({auth,answer,run,snapshot,store:sessionStore,limit,clo
           {role:'system',content:SCRIPT_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth})},
           {role:'user',content:'研究起点：'+fresh.mandate+'\n已确认方案：'+JSON.stringify({question:plan.question,universe:plan.universe,period:plan.period,methodology:plan.methodology,outputs:plan.outputs,limits:plan.limits})},
         ];
-        const code=parseScript(answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(120_000))).value);
+        const answer=answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(120_000)));
+        if(answer.finishReason==='length')throw badModel('模型达到输出上限，脚本未保存。可重新生成或精简研究要求。');
+        const code=parseScript(answer.value);
         // 截断的脚本一定编译不过；入库前用 Python compile 预检拦下，别让它变成版本记录。
         try{checkScriptSyntax(code);}
         catch(syntax){
-          const reason=String(syntax?.stderr||syntax?.message||'').trim().split('\n').filter(Boolean).pop()||'语法错误';
-          throw badModel('模型返回的脚本不完整或语法错误（'+reason.slice(0,200)+'），请重新生成');
+          const detail=String(syntax?.stderr||'');
+          const line=detail.match(/File "<lab>", line (\d+)/)?.[1];
+          if(!line)throw Object.assign(new Error('Python 语法检查未完成，请检查运行环境'),{status:503});
+          const reason=/EOL while scanning string literal|unterminated string literal/.test(detail)?'字符串未闭合':'语法错误';
+          throw badModel(`脚本第 ${line} 行${reason}，未保存或执行。请在原方案上重新生成。`);
         }
         const hash=codeHash(code);
         // 脚本继承方案的快照绑定：生成脚本时数据必须仍是方案确认时那一版。

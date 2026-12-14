@@ -192,6 +192,22 @@ test('方案列表兼容单段文字后仍校验数量、长度、类型与代�
   assert.throws(()=>parse({outputs:[]}),error=>error.status===502);
 });
 
+test('脚本字符串未闭合或输出截断均不绑定，原方案可再次生成',async t=>{
+  const replies=[{value:planJson},{value:'x=1\ny="没有闭合'},{value:'x=1',finishReason:'length'},{value:'x=2'}];
+  const {call,store}=await client(t,{snapshot:realSnapshot,answer:async()=>replies.shift()});
+  const id=await openConversation(call);
+  const post=(action,body={})=>call('POST',`/conversations/${id}/${action}`,body);
+  await post('messages',{message:'研究广度'});
+  await post('confirm',{confirm:true});
+  for(const reason of [/第 2 行字符串未闭合/,/输出上限/]){
+    const [status,body]=await post('script');
+    assert.equal(status,502);
+    assert.match(body.error,reason);
+    assert.ok(!store.conversations.get(id).plan.scriptHash);
+  }
+  assert.equal((await post('script'))[0],201);
+});
+
 test('模型输出格式错误时整轮失败，不保存任何方案',async t=>{
   const {call,store}=await client(t,{answer:async()=>({value:'我觉得研究广度比较好'})});
   const id=await openConversation(call);
