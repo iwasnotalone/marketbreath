@@ -401,7 +401,7 @@ function runnablePlan(conversation){
 
 export function createLab({auth,answer,run,snapshot,store:sessionStore,limit,clock=Date.now}={}){
   if(!auth?.requireAuth||!auth?.protectWrite)throw new Error('createLab 需要 auth.requireAuth 与 auth.protectWrite');
-  const callModel=answer??((owner,providerId,messages,signal)=>meteredAnswer(owner,'lab',providerId,messages,signal,async()=>{}));
+  const callModel=answer??((owner,providerId,messages,signal,kind='lab')=>meteredAnswer(owner,kind,providerId,messages,signal,async()=>{}));
   const runScript=run??((code,options)=>runLab(code,options));
   const takeSnapshot=snapshot??(()=>readSnapshot());
   // 默认存储首次请求时才初始化：单元测试只需要传 store，不会碰真实 SQLite / PostgreSQL。
@@ -564,7 +564,7 @@ export function createLab({auth,answer,run,snapshot,store:sessionStore,limit,clo
           {role:'system',content:SCRIPT_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth})},
           {role:'user',content:'研究起点：'+fresh.mandate+'\n已确认方案：'+JSON.stringify({question:plan.question,universe:plan.universe,period:plan.period,methodology:plan.methodology,outputs:plan.outputs,limits:plan.limits})},
         ];
-        const answer=answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(120_000)));
+        const answer=answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(180_000),'lab_script'));
         if(answer.finishReason==='length')throw badModel('模型达到输出上限，脚本未保存。可重新生成或精简研究要求。');
         const code=parseScript(answer.value);
         // 截断的脚本一定编译不过；入库前用 Python compile 预检拦下，别让它变成版本记录。

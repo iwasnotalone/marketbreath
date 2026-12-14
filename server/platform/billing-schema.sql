@@ -28,3 +28,9 @@ CREATE TABLE IF NOT EXISTS ai_admin_audit (
 
 -- Switch existing installations to simple abuse-prevention quotas once.
 UPDATE ai_settings SET config=config || '{"mode":"requests","globalDailyTasks":500}'::jsonb WHERE NOT (config ? 'mode');
+
+-- Keep custom limits and cost-mode budgets when introducing the script setting.
+UPDATE ai_settings SET config=config || jsonb_build_object('maxLabScriptTokens',
+ CASE WHEN config->>'mode'='requests' AND config->>'maxOutputTokens'='2000'
+ THEN 8000 ELSE (config->>'maxOutputTokens')::integer END)
+WHERE NOT (config ? 'maxLabScriptTokens');

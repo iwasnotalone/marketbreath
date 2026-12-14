@@ -5,7 +5,7 @@ import {assert,enabled} from './config.mjs';
 import {modelConfig,answerWithModel} from '../chat-models.mjs';
 
 const rate=z.object({model:z.string().min(1).max(100),input:z.number().min(0).max(100000),output:z.number().min(0).max(100000),cached:z.number().min(0).max(100000)});
-export const settingsSchema=z.object({mode:z.enum(['requests','cost']).default('requests'),globalDailyTasks:z.number().int().min(0).max(100000).default(500),dailyCredits:z.number().int().min(0).max(100000),taskCredits:z.number().int().min(1).max(100000),globalDailyCny:z.number().min(0).max(1000000),creditsPerCny:z.number().int().min(1).max(100000),maxCalls:z.number().int().min(1).max(7),maxOutputTokens:z.number().int().min(128).max(8000),maxInputBytes:z.number().int().min(1000).max(300000),timeoutSeconds:z.number().int().min(30).max(600),backtestsPerDay:z.number().int().min(0).max(1000),rates:z.object({deepseek:rate.optional(),chatgpt:rate.optional()})});
+export const settingsSchema=z.object({mode:z.enum(['requests','cost']).default('requests'),globalDailyTasks:z.number().int().min(0).max(100000).default(500),dailyCredits:z.number().int().min(0).max(100000),taskCredits:z.number().int().min(1).max(100000),globalDailyCny:z.number().min(0).max(1000000),creditsPerCny:z.number().int().min(1).max(100000),maxCalls:z.number().int().min(1).max(7),maxOutputTokens:z.number().int().min(128).max(8000),maxLabScriptTokens:z.number().int().min(128).max(8000).optional(),maxInputBytes:z.number().int().min(1000).max(300000),timeoutSeconds:z.number().int().min(30).max(600),backtestsPerDay:z.number().int().min(0).max(1000),rates:z.object({deepseek:rate.optional(),chatgpt:rate.optional()})});
 export const billingEnabled=enabled;
 export function normalizeUsage(u){
   if(!u)return null;
@@ -62,7 +62,8 @@ export class Billing {
     assert(!calls.some(x=>x.status==='started'||b.policy.mode!=='requests'&&x.status==='unknown'),'上次模型用量未确认，暂不继续调用',409);
     const bytes=Buffer.byteLength(JSON.stringify(material),'utf8');assert(bytes<=Math.min(b.policy.maxInputBytes,current.maxInputBytes),'本次上下文过长，请缩短对话或减少材料后重试',413);
     // UTF-8 byte count plus protocol allowance is a conservative input-token budget, not reported usage.
-    const output=Math.min(b.policy.maxOutputTokens,current.maxOutputTokens);
+    const limit=policy=>b.kind==='lab_script'?(policy.maxLabScriptTokens??policy.maxOutputTokens):policy.maxOutputTokens;
+    const output=Math.min(limit(b.policy),limit(current));
     const estimated=b.policy.mode==='requests'?0:Math.ceil((bytes+4096)*Math.max(b.policy.price.input,b.policy.price.cached)+output*b.policy.price.output);
     const spent=calls.reduce((n,x)=>n+Number(x.cost_micros||0),0);
     assert(spent+estimated<=Number(b.reserved_micros),'本次剩余积分不足以覆盖下一次模型调用，请缩短问题或联系管理员提高单次额度',402);
@@ -101,7 +102,7 @@ export class Billing {
 }
 export const billing=new Billing();
 export async function meteredAnswer(owner,kind,provider,messages,signal,onToken){
-  if(!enabled)return answerWithModel(provider,messages,signal,onToken);
+  if(!enabled)return answerWithModel(provider,messages,signal,onToken,fetch,kind==='lab_script'?{maxOutputTokens:8000}:{});
   assert(modelConfig(provider).key,'模型尚未配置 API Key',503);
   const id=await billing.begin(owner,kind,provider);let call;
   try{

@@ -23,6 +23,20 @@ test('credits reserve atomically, enforce budgets, settle usage and preserve unc
     for(const [id,phone] of [[owner,'13811110001'],[other,'13811110002']])await db.query('INSERT INTO app_users(id,phone,nickname) VALUES($1,$2,$3)',[id,phone,'fixture']);
     await db.query("UPDATE ai_settings SET config=config || '{\"mode\":\"cost\"}'::jsonb");const base=await b.settings();const config={...base,rates:{deepseek:{model:modelConfig('deepseek').model,input:2,output:8,cached:0.5}}};
     const reset=async()=>{await db.query('DELETE FROM ai_charges');await db.query('DELETE FROM ai_budgets');await db.query('DELETE FROM ai_accounts');await db.query('UPDATE ai_settings SET config=$1',[config]);};
+    await t.test('only script generation gets the longer output budget, respecting reductions',async()=>{
+      await reset();
+      await db.query("UPDATE ai_settings SET config=config || '{\"mode\":\"requests\"}'::jsonb");
+      const id=await b.begin(owner,'lab_script','deepseek');
+      const call=await b.before(id,'answer','generate');
+      assert.equal(call.maxOutputTokens,8000);
+      await b.after(call.callId,{input_tokens:100,output_tokens:3119});
+      await db.query("UPDATE ai_settings SET config=config || '{\"maxLabScriptTokens\":4000}'::jsonb");
+      assert.equal((await b.before(id,'answer','generate')).maxOutputTokens,4000);
+      const normal=await b.begin(other,'lab','deepseek');
+      assert.equal((await b.before(normal,'answer','plan')).maxOutputTokens,2000);
+      await reset();
+      await db.query("UPDATE ai_settings SET config=config || '{\"rates\":{}}'::jsonb");
+    });
     await t.test('missing price blocks before any allocation',async()=>{
       await assert.rejects(b.begin(owner,'analysis','deepseek'),/单价/);
       assert.equal((await db.query('SELECT count(*)::int AS n FROM ai_budgets')).rows[0].n,0);

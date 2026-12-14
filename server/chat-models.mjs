@@ -12,7 +12,7 @@ export async function answerWithModel(provider,messages,signal,onToken,fetcher=f
   if(!config.key)throw new Error(`${config.label} 尚未配置 API Key`);
   if(config.id==='deepseek'){
     const modelKwargs=config.model==='deepseek-v4-pro'?{thinking:{type:'disabled'}}:{};
-    const client=new ChatOpenAI({model:config.model,modelKwargs,apiKey:config.key,temperature:0.2,maxTokens:maxOutputTokens,timeout:60000,maxRetries:0,configuration:{baseURL:config.baseURL}});
+    const client=new ChatOpenAI({model:config.model,modelKwargs,apiKey:config.key,temperature:0.2,maxTokens:maxOutputTokens,timeout:maxOutputTokens>2000?180000:60000,maxRetries:0,configuration:{baseURL:config.baseURL}});
     let value='',usage=null,finishReason;
     for await(const chunk of await client.stream(messages,{signal})){
       if(chunk.usage_metadata)usage=chunk.usage_metadata;

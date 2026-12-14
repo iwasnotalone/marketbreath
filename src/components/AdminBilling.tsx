@@ -2,11 +2,11 @@ import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../research';
 import '../credits.css';
-type Config={mode:string;dailyCredits:number;globalDailyTasks:number;maxCalls:number;maxOutputTokens:number;maxInputBytes:number;timeoutSeconds:number;backtestsPerDay:number};
+type Config={mode:string;dailyCredits:number;globalDailyTasks:number;maxCalls:number;maxOutputTokens:number;maxLabScriptTokens:number;maxInputBytes:number;timeoutSeconds:number;backtestsPerDay:number};
 type Member={id:string;phone:string;nickname:string;daily_credits:number|null;bonus_credits:number|null;disabled:boolean|null};
 type Entry={id:string;nickname:string;phone:string;kind:string;model:string;status:string;credits:number;created_at:string;calls:{id:string;input_tokens:number|null;output_tokens:number|null;cached_tokens:number|null;status:string}[]|null};
 type Payload={config:Config;users:Member[];records:Entry[];total:number};
-const fields:[keyof Omit<Config,'mode'>,string,number,number][]=[['dailyCredits','每人每日 AI 次数',0,100000],['globalDailyTasks','全站每日 AI 次数',0,100000],['maxCalls','单任务模型调用上限',1,7],['maxOutputTokens','每次最大输出 Token',128,8000],['maxInputBytes','最大上下文字节数',1000,300000],['timeoutSeconds','单任务时限（秒）',30,600],['backtestsPerDay','每人每日回测次数',0,1000]];
+const fields:[keyof Omit<Config,'mode'>,string,number,number][]=[['dailyCredits','每人每日 AI 次数',0,100000],['globalDailyTasks','全站每日 AI 次数',0,100000],['maxCalls','单任务模型调用上限',1,7],['maxOutputTokens','常规最大输出 Token',128,8000],['maxLabScriptTokens','实验室脚本最大输出 Token',128,8000],['maxInputBytes','最大上下文字节数',1000,300000],['timeoutSeconds','单任务时限（秒）',30,600],['backtestsPerDay','每人每日回测次数',0,1000]];
 export default function AdminBilling(){
   const [page,setPage]=useState(1),[owner,setOwner]=useState('');
   const query=useQuery({queryKey:['admin-billing',page,owner],queryFn:()=>api<Payload>(`/api/admin/billing?page=${page}${owner?'&owner='+owner:''}`)});
