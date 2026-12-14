@@ -1,0 +1,69 @@
+.intraday-panel {
+  --rise:#c73235;
+  --fall:#087456;
+  min-width:0;
+  margin:18px 0;
+  padding:20px 24px;
+  color:var(--ink);
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:22px;
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+[data-theme=dark] .intraday-panel { --rise:#ff7779; --fall:#49d3aa; }
+.intraday-panel .id-head, .intraday-panel .id-meta, .intraday-panel .id-values, .intraday-panel .id-axis {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 12px;
+}
+.intraday-panel .id-head, .intraday-panel .id-axis { justify-content:space-between; }
+.intraday-panel h2 { margin:0; font-size:19px; }
+.intraday-panel button {
+  min-height:40px;
+  padding:0 15px;
+  color:var(--ink);
+  background:transparent;
+  border:1px solid var(--line);
+  border-radius:22px;
+  font-size:13px;
+  cursor:pointer;
+}
+.intraday-panel button:hover { background:var(--line); }
+.intraday-panel button:disabled { cursor:wait; opacity:.6; }
+.intraday-panel .id-meta, .intraday-panel .id-note, .intraday-panel .id-plot {
+  color:var(--secondary);
+  font-size:12px;
+  line-height:1.6;
+}
+.intraday-panel .id-meta { margin-top:4px; }
+.intraday-panel .id-meta strong { border-radius:8px; padding:2px 8px; background:color-mix(in srgb,currentColor 9%,transparent); }
+.intraday-panel [data-status=live] { color:var(--fall); }
+.intraday-panel [data-status=stale], .intraday-panel [role=alert], .intraday-panel .id-up { color:var(--rise); }
+.intraday-panel .id-down { color:var(--fall); }
+.intraday-panel p { margin:16px 0; font-size:14px; }
+.intraday-panel .id-values { margin:14px 0 18px; gap:8px 24px; font-size:13px; }
+.intraday-panel .id-values b { font-size:17px; margin-left:3px; }
+.intraday-panel .id-plot { margin:0 8px 12px 42px; }
+.intraday-panel .id-plot > svg {
+  display:block;
+  width:100%;
+  height:clamp(145px,18vw,205px);
+  overflow:visible;
+  touch-action:pan-y;
+  user-select:none;
+  cursor:crosshair;
+}
+.intraday-panel .id-plot text { fill:currentColor; font-size:11px; }
+.intraday-panel .id-axis { margin-top:9px; font-size:11px; }
+@media(max-width:600px) {
+  .intraday-panel { padding:12px; border-radius:18px; }
+  .intraday-panel h2 { font-size:17px; }
+  .intraday-panel button { min-height:44px; padding:0 11px; }
+  .intraday-panel .id-meta { column-gap:8px; }
+  .intraday-panel .id-values { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; }
+  .intraday-panel .id-values strong { grid-column:1/-1; }
+  .intraday-panel .id-plot { margin-left:33px; }
+}

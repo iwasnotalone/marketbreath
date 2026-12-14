@@ -4,6 +4,7 @@ import {enabled as agentStack} from './platform/config.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readBreadth, selectRecords } from './data.mjs';
+import { createIntradayHandler } from './intraday.mjs';
 import { createReverseStudy } from './reverse-study.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,6 +45,7 @@ app.get('/api/index/csi-all-share', async (_req,res)=>{
     res.set('Cache-Control','no-store').json(payload);
   } catch {res.status(500).json({error:'中证全指行情读取失败'});}
 });
+app.get('/api/breadth/intraday', createIntradayHandler());
 app.get(['/api/breadth/month','/api/breadth/year'], async (req,res)=>{
   try {
     const period=req.path.endsWith('/year')?'year':'month';

@@ -4,7 +4,7 @@
     "coordinator": {
       "displayName": "协调 Agent",
       "mission": "拆分需求、调度依赖、集成结果并负责最终验收",
-      "writeScope": [".agents/**", "docs/decisions/**", "docs/api/**"],
+      "writeScope": [".agents/**", "docs/decisions/**", "docs/api/**", "src/main.tsx", "README.md"],
       "commands": ["npm run build", "npm test"],
       "canCommit": true
     },

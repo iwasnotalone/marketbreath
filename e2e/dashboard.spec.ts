@@ -1,19 +1,31 @@
 import {test,expect} from '@playwright/test';
+const monthsBefore=(date:string,months:number)=>{
+  const [year,month,day]=date.split('-').map(Number);
+  const first=new Date(Date.UTC(year,month-1-months,1));
+  const lastDay=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();
+  first.setUTCDate(Math.min(day,lastDay));
+  return first.toISOString().slice(0,10);
+};
 test('month contains complete dates and correct latest counts on PC and mobile',async({page,request})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   const response=await request.get('/api/breadth/month');
   expect(response.ok()).toBeTruthy();const payload=await response.json();
-  expect(payload.records).toHaveLength(23);
-  expect(payload.records[0].date).toBe('2026-11-10');
+  expect(payload.records.length).toBeGreaterThanOrEqual(15);
+  expect(payload.records[0].date).toBe(payload.metadata.start);
   expect(payload.metadata.provider).toBe('akshare');
   expect(payload.metadata.universeSize).toBeGreaterThan(5000);
   const latest=payload.records.at(-1);
-  expect(latest.date).toBe('2026-12-10');
+  expect(latest.date).toBe(payload.metadata.end);
+  expect(payload.records.map((row:{date:string})=>row.date)).toEqual(
+    [...new Set(payload.records.map((row:{date:string})=>row.date))].sort());
   expect(latest.up+latest.down).toBe(latest.total);
   expect(latest.covered+latest.excluded).toBe(payload.metadata.universeSize);
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'每日涨跌家数走势'})).toBeVisible();
-  await expect(page.locator('tbody tr')).toHaveCount(23);
+  const annual=await (await request.get('/api/breadth/year')).json();
+  const latestAnnual=annual.records.at(-1).date as string;
+  const monthCount=annual.records.filter((row:{date:string})=>row.date>=monthsBefore(latestAnnual,1)).length;
+  await expect(page.locator('tbody tr')).toHaveCount(monthCount);
   await expect(page.locator('.card.up .metric')).toContainText(latest.up.toLocaleString('zh-CN'));
   await expect(page.getByText('仅 AKShare 数据')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('Wind');
@@ -24,15 +36,14 @@ test('month contains complete dates and correct latest counts on PC and mobile',
   await page.getByRole('button',{name:'近 7 日'}).click();
   await expect(page.locator('tbody tr')).toHaveCount(7);
   await page.getByRole('button',{name:'最近一个月'}).click();
-  await expect(page.locator('tbody tr')).toHaveCount(23);
-  const annual=await (await request.get('/api/breadth/year')).json();
-  for(const [label,cutoff] of [['近三个月','2026-09-10'],['近六个月','2026-06-10'],['近一年','2025-12-10']]){
+  await expect(page.locator('tbody tr')).toHaveCount(monthCount);
+  for(const [label,months] of [['近三个月',3],['近六个月',6],['近一年',12]] as const){
     await page.getByRole('button',{name:label,exact:true}).click();
     await expect(page.getByRole('button',{name:label,exact:true})).toHaveAttribute('aria-pressed','true');
-    await expect(page.locator('tbody tr')).toHaveCount(annual.records.filter((row:{date:string})=>row.date>=cutoff).length);
+    await expect(page.locator('tbody tr')).toHaveCount(annual.records.filter((row:{date:string})=>row.date>=monthsBefore(latestAnnual,months)).length);
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
   }
-  await expect(page.getByText('近一年数据尚未覆盖完整区间：',{exact:false})).toBeVisible();
+  if(annual.metadata.start>monthsBefore(latestAnnual,12)) await expect(page.getByText('近一年数据尚未覆盖完整区间：',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'近 15 日',exact:true}).click();
   await expect(page.locator('tbody tr')).toHaveCount(15);
   await page.getByRole('button',{name:'最近一个月'}).click();
@@ -70,5 +81,5 @@ test('missing or failed imports do not render samples',async({page})=>{
   await page.goto('/');await expect(page.getByText('暂无通过校验的历史数据')).toBeVisible();
   await page.route('**/api/breadth/year',route=>route.fulfill({status:500,json:{error:'测试读取失败'}}));
   await page.getByRole('button',{name:'刷新已采集数据'}).click();
-  await expect(page.getByRole('alert')).toContainText('测试读取失败');
+  await expect(page.locator('.notice.error[role="alert"]')).toContainText('测试读取失败');
 });

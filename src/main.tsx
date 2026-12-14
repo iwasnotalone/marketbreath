@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import BreadthChart, {type Candle} from './components/BreadthChart';
+import IntradayBreadth from './components/IntradayBreadth';
 import './styles.css';
 import './apple-theme.css';
 import './account.css';
@@ -62,7 +63,8 @@ function App(){
   return <div className="shell">
     <Header/>
     <main><div className="intro"><div><div className="eyebrow">DAILY MARKET BREADTH / {rangeLabel}</div><h1>看见每天的市场涨跌。</h1><p>每日上涨与下跌家数，来自真实历史汇总数据。</p></div><button className="refresh" disabled={query.isFetching} onClick={()=>{void query.refetch();void indexQuery.refetch();}}>{query.isFetching?'读取中…':'↻ 刷新已采集数据'}</button></div>
-      <div className="status"><span className="status-dot"/>{latest?`${records[0].date} — ${latest.date}`:'等待数据'}<span className="divider">/</span>{records.length} 个交易日<span className="badge">仅 AKShare 数据</span></div>
+      <IntradayBreadth/>
+      <div className="status"><span className="status-dot"/>{latest?`${records[0].date} — ${latest.date}`:'等待数据'}<span className="divider">/</span>{records.length} 个交易日<span className="badge">历史仅 AKShare 数据</span></div>
       {partial&&<div className="notice coverage" role="status">{rangeLabel}数据尚未覆盖完整区间：目前已采集 {all[0].date} 至 {all.at(-1)!.date}，仅展示已有交易日，不补零。</div>}
       {meta&&<div className="notice coverage">当前沪深股票池 {format(meta.universeSize)} 只的历史回溯统计。每日有效覆盖及剔除数量见明细；不含北交所、已退市股票及无法可靠判断的记录，不等同于官方全市场家数。</div>}
       {query.isError&&<div className="notice error" role="alert">读取失败：{query.error.message}<button onClick={()=>{void query.refetch();void indexQuery.refetch();}}>重试</button></div>}
