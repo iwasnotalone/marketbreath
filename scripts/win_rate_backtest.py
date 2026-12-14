@@ -3,6 +3,8 @@
 import math
 from collections import deque
 
+from win_execution import execution_report
+
 
 def win_rate_backtest(data, config):
     # 1. 校验买入方式、指标参数和价格边界。
@@ -222,6 +224,7 @@ def win_rate_backtest(data, config):
     # 7. 返回统计指标、交易明细、行情证据和统计口径。
     return {
         "type": "winrate",
+        "execution": execution_report(data, config, rows, adjustments),
         "symbol": data["symbol"],
         "name": data["name"],
         "source": data["source"],
