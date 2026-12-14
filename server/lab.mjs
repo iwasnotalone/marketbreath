@@ -335,9 +335,21 @@ export const planSchema=z.object({
   limits:planList(0).default([]),
 }).strict();
 
+// 只发研究内容，避免将旧脚本、确认状态和行情绑定信息带入下一轮。
+function modelPlan(plan){
+  return Object.fromEntries(Object.keys(planSchema.shape).map(key=>[key,plan[key]]));
+}
+
+const incomingPlan=z.preprocess(value=>{
+  if(!value||typeof value!=='object'||Array.isArray(value))return value;
+  const fields={...value};
+  for(const key of ['status','confirmed','confirmedAt','scriptHash','snapshotVersion','marketId'])delete fields[key];
+  return fields;
+},planSchema);
+
 export const routingSchema=z.discriminatedUnion('kind',[
   z.object({kind:z.literal('questions'),questions:z.array(z.string().trim().min(2).max(400)).min(1).max(2)}).strict(),
-  z.object({kind:z.literal('plan'),plan:planSchema}).strict(),
+  z.object({kind:z.literal('plan'),plan:incomingPlan}).strict(),
 ]);
 
 // 方案里出现 fenced 代码、import 语句或 lab 接口调用 = 模型把代码写进了方案，拒绝。
@@ -413,7 +425,7 @@ function historyFor(steps){
   return steps.flatMap(step=>{
     if(step.node==='user')return [{role:'user',content:step.content}];
     if(step.node==='questions')return [{role:'assistant',content:JSON.stringify({kind:'questions',questions:step.questions})}];
-    if(step.node==='plan')return [{role:'assistant',content:JSON.stringify({kind:'plan',plan:step.plan})}];
+    if(step.node==='plan')return [{role:'assistant',content:JSON.stringify({kind:'plan',plan:modelPlan(step.plan)})}];
     if(step.node==='run')return [{role:'assistant',content:JSON.stringify({kind:'result',ok:step.run.ok,error:step.run.error??null,summary:(step.run.summary??'').slice(0,800)})}];
     return [];
   });
@@ -543,7 +555,7 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
         const snapshotVersion=typeof snapshot.version==='string'?snapshot.version:dataSnapshot().version;
         const messages=[
           {role:'system',content:ROUTING_PROMPT+'\n上海日期：'+new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth,indices:snapshot.indices,coverage:(snapshot.coverage??[]).slice(0,60)})},
-          {role:'user',content:'研究起点：'+fresh.mandate+(fresh.plan?'\n当前方案：'+JSON.stringify(fresh.plan):'')},
+          {role:'user',content:'研究起点：'+fresh.mandate+(fresh.plan?'\n当前方案：'+JSON.stringify(modelPlan(fresh.plan)):'')},
           ...historyFor(fresh.history),
           {role:'user',content:'用户新消息：'+message},
         ];
@@ -617,7 +629,7 @@ export function createLab({auth,answer,run,snapshot,marketFetcher=fetchMarket,st
         const snapshot=plan.marketId?readSnapshot(directory):await takeSnapshot();
         const messages=[
           {role:'system',content:SCRIPT_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth,indices:snapshot.indices,coverage:(snapshot.coverage??[]).slice(0,60)})},
-          {role:'user',content:'研究起点：'+fresh.mandate+'\n已确认方案：'+JSON.stringify({market:plan.market,question:plan.question,universe:plan.universe,period:plan.period,methodology:plan.methodology,outputs:plan.outputs,limits:plan.limits})},
+          {role:'user',content:'研究起点：'+fresh.mandate+'\n已确认方案：'+JSON.stringify(modelPlan(plan))},
         ];
         const answer=answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(180_000),'lab_script'));
         if(answer.finishReason==='length')throw badModel('模型达到输出上限，脚本未保存。可重新生成或精简研究要求。');

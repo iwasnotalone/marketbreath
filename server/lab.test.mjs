@@ -419,6 +419,33 @@ test('执行器不可用返回 503，而不是伪造结果',async t=>{
   assert.ok(!/ENOENT/.test(body.error),'不应把内部错误泄露给前端');
 });
 
+test('修改已确认方案时隔离内部状态，回传旧字段也不能跳过重新确认',async t=>{
+  const echoed={status:'scripted',confirmed:true,confirmedAt:'old',scriptHash:'old',snapshotVersion:'old'};
+  const answers=[planJson,JSON.stringify({kind:'plan',plan:{...plan,market,...echoed}})];
+  const prompts=[];
+  const {call}=await client(t,{answer:async(_o,_p,messages)=>{
+    prompts.push(JSON.stringify(messages));
+    return {value:answers.shift()};
+  }});
+  const id=await openConversation(call);
+  const post=(action,body)=>call('POST',`/conversations/${id}/${action}`,body);
+  await post('messages',{message:'研究广度'});
+  await post('confirm',{confirm:true});
+  const [status,body]=await post('messages',{message:'修改基准'});
+  assert.equal(status,201,JSON.stringify(body));
+  for(const key of Object.keys(echoed))assert.ok(!prompts[1].includes(key),key);
+  assert.deepEqual(body.plan.market,market);
+  assert.equal(body.plan.confirmed,false);
+  assert.equal(body.plan.confirmedAt,null);
+  assert.equal(body.plan.status,'proposed');
+  assert.equal(body.plan.scriptHash,null);
+  assert.equal(body.plan.snapshotVersion,'snap-1');
+  assert.equal((await post('script',{}))[0],409);
+  for(const extra of [{script:'x=1'},{unknown:true}]){
+    assert.throws(()=>parseRouting(JSON.stringify({kind:'plan',plan:{...plan,...echoed,...extra}})));
+  }
+});
+
 test('拒绝方案后不能生成脚本；模型给出新方案时旧方案的确认状态作废',async t=>{
   const revised={...plan,question:'改：广度变化与指数次日收益是否同向'};
   const answers=[planJson,JSON.stringify({kind:'plan',plan:revised})];
