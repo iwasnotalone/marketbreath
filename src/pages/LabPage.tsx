@@ -9,7 +9,7 @@ import './lab.css';
 
 type Provider='deepseek'|'chatgpt';
 type Unit=''|'%'|'%p'|'元'|'倍'|'笔'|'天'|'只'|'次'|'份';
-type Plan={market?:{symbols:string[];start:string;end:string};question:string;universe:string;period:string;methodology:string;outputs:string[];limits:string[];confirmed?:boolean;confirmedAt?:string|null;scriptHash?:string|null;status?:string;snapshotVersion?:string};
+type Plan={market?:{turnoverTop?:number;symbols:string[];start:string;end:string};question:string;universe:string;period:string;methodology:string;outputs:string[];limits:string[];confirmed?:boolean;confirmedAt?:string|null;scriptHash?:string|null;status?:string;snapshotVersion?:string};
 type ChartSeries={name?:string|null;x:unknown[];y:unknown[];label?:string|null};
 type Chart={title?:string|null;chartType?:string|null;series:ChartSeries[]};
 type Run={id?:string;ok:boolean;error?:string;summary?:string;notes?:string[];warnings?:string[];tables:{title:string|null;rows:unknown[][];totalRows?:number}[];charts:Chart[];durationMs?:number;ranAt?:string;plan?:{question?:string}|null;snapshotVersion?:string};
@@ -283,7 +283,7 @@ function Role({kind,provider}:{kind:'qa'|'plan'|'result';provider:Provider}){
 function PlanCard({plan,pending,confirmed,scripted,busy,onStart,onSupplement}:{plan:Plan|null;pending:boolean;confirmed:boolean;scripted:boolean;busy:boolean;onStart:()=>void;onSupplement:()=>void}){
   if(!plan)return <div className="lb-plan"><p className="lb-hint">这张方案缺少内容，无法显示。请在下方让 AI 重新给出方案。</p></div>;
   const facts:[string,string][]=[['研究问题',plan.question],['样本范围',plan.universe],['时间范围',plan.period],['口径与方法',plan.methodology]];
-  if(plan.market)facts.push(['联网日线',plan.market.symbols.join('、')+'（'+plan.market.start+' 至 '+plan.market.end+'）']);
+  if(plan.market)facts.push(['联网日线',[plan.market.turnoverTop?'沪深最新成交额前'+plan.market.turnoverTop+'只':'',...plan.market.symbols].filter(Boolean).join('、')+'（'+plan.market.start+' 至 '+plan.market.end+'）']);
   const shownConfirmed=confirmed||plan.confirmed===true;
   const shownScripted=scripted||Boolean(plan.scriptHash);
   return <div className="lb-plan" data-testid="lab-plan">

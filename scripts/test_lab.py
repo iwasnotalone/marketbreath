@@ -102,6 +102,17 @@ class RuntimeTestBase(unittest.TestCase):
 
 
 class LoadBarsTests(RuntimeTestBase):
+    def test_coverage_before_read_and_short_history(self):
+        coverage = lab_runtime.snapshot()['coverage']
+        self.assertEqual([item['symbol'] for item in coverage], ['603893'])
+        self.assertEqual(coverage[0]['first'], self.dates[0])
+        self.assertEqual(coverage[0]['last'], self.dates[-1])
+        self.assertIsNone(coverage[0]['rank'])
+        with self.assertRaises(lab_runtime.LabError):
+            lab_runtime.load_bars('603893', start='2000-01-01')
+        coverage[0]['symbol'] = '000001'
+        self.assertEqual(lab_runtime.snapshot()['coverage'][0]['symbol'], '603893')
+
     def test_index_bars(self):
         for code, file in [('000300', 'csi-300.json'), ('000985', 'csi-all-share.json')]:
             path = self.data.dir / file
@@ -539,11 +550,12 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(out['ok'])
         self.assertIn('000002', out['error'])
 
-    def test_runtime_value_error_surfaces(self):
+    def test_short_history_surfaces_as_lab_error(self):
         code = 'from lab import load_bars\nload_bars("603893", start="2000-01-01")\n'
         out = self.run_code(code)
         self.assertFalse(out['ok'])
-        self.assertIn('ValueError', out['error'])
+        self.assertIn('LabError: 603893', out['error'])
+        self.assertIn('2000-01-01', out['error'])
 
     def test_static_check_blocks_before_run(self):
         with self.assertRaises(lab_runner.SecurityError):

@@ -111,6 +111,31 @@ async function speak(page: Page, text: string) {
 
 const startResearch = (page: Page) => page.getByRole('button', { name: '开始研究', exact: true });
 
+test('实网全程：最新成交额前500与沪深300，刷新后保留结果',async({page})=>{
+  test.skip(process.env.LAB_LIVE_500!=='1','需启用真实行情与模型调用');
+  test.setTimeout(650000);
+  const actions=record(page);
+  await openLab(page);
+  const message='请直接给研究方案。用最新沪深A股成交额前500只，研究2025-07-01至2026-12-11前复权收盘价震荡向上的股票。要求完整匹配沪深300交易日期，收益为正且跑赢沪深300，最大回撤不超过40%，年化波动率不超过60%，至少两次回撤超过2%再创新高。输出有效数、剔除数、入选数和明细，说明事后筛选偏差。';
+  await speak(page,message);
+  await expect(page.getByTestId('lab-plan').or(page.locator('.lb-error'))).toBeVisible({timeout:130000});
+  await expect(page.getByTestId('lab-plan')).toContainText('沪深最新成交额前500只');
+  const result=page.getByTestId('lab-result');
+  const response=page.waitForResponse(r=>r.url().endsWith('/run'),{timeout:580000});
+  await startResearch(page).click();
+  await expect(result.or(page.locator('.lb-error'))).toBeVisible({timeout:580000});
+  expect(await page.locator('.lb-error').allTextContents()).toEqual([]);
+  const {run}=await (await response).json();
+  expect(run.ok).toBe(true);
+  expect(run.snapshot.coverage).toHaveLength(500);
+  expect(run.snapshot.coverage.map((c:{rank:number})=>c.rank)).toEqual(Array.from({length:500},(_,i)=>i+1));
+  expect(run.snapshot.symbols['000300.CSI']).toBeTruthy();
+  expect(actions()).toEqual(['messages','confirm','script','run']);
+  console.log(run.summary);
+  await page.reload();
+  await expect(result).toContainText(run.summary.slice(0,20),{timeout:15000});
+});
+
 async function checkWidth(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 }

@@ -89,6 +89,15 @@ const planJson=JSON.stringify({kind:'plan',plan});
 const market={symbols:['600036','000300.CSI'],start:'2026-01-05',end:'2026-12-11'};
 const onlinePlan=JSON.stringify({kind:'plan',plan:{...plan,market}});
 
+test('成交额榜明确指定排名数和指数，不允许用普通清单替代',()=>{
+  const ranked={...market,turnoverTop:500,symbols:['000300.CSI']};
+  const parse=patch=>parseRouting(JSON.stringify({kind:'plan',plan:{...plan,market:{...ranked,...patch}}}));
+  assert.deepEqual(parse({}).plan.market,ranked);
+  for(const invalid of [{turnoverTop:501},{turnoverTop:0},{symbols:['600036']},{start:'2020-01-01'}]){
+    assert.throws(()=>parse(invalid));
+  }
+});
+
 test('联网清单拒绝任意地址、重复标的及日期倒置',()=>{
   for(const invalid of [{symbols:['https://example.org']},{symbols:['600036','600036']},{start:'2026-12-12'}]){
     assert.throws(()=>parseRouting(JSON.stringify({kind:'plan',plan:{...plan,market:{...market,...invalid}}})));

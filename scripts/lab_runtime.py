@@ -75,6 +75,8 @@ _DEFAULT_DATA_DIR = _ROOT / 'data'
 def _configure(data_dir):
     """Pin the data directory. Tests pass a temp dir; runner passes the real one."""
     _CONFIG['data_dir'] = Path(data_dir).resolve()
+    _CONFIG.pop('coverage', None)
+    _SNAPSHOT.update(asOf=None, source=None, symbols={})
 
 
 def _data_dir():
@@ -354,7 +356,7 @@ def load_bars(symbol, start=None, end=None):
         break
 
     if chosen is None:
-        raise ValueError(str(last_reason) if last_reason else f'{symbol}：没有可用缓存')
+        raise LabError(str(last_reason) if last_reason else f'{symbol}：没有可用缓存')
 
     name, payload, rows = chosen
     lo = start or rows[0]['date']
@@ -417,10 +419,34 @@ def market_breadth(start=None, end=None):
     return out
 
 
+def _coverage():
+    if 'coverage' not in _CONFIG:
+        newest = {}
+        for path in sorted(_cache_dir().glob('*.json')):
+            symbol = path.name[:6]
+            if not SYMBOL_RE.fullmatch(symbol) or not _looks_like_cache(path.name):
+                continue
+            try:
+                data = _read_verified(path.name)
+                if not isinstance(data, dict) or data.get('symbol') != symbol:
+                    continue
+                rows = _verify_rows(symbol, data.get('rows'))
+            except ValueError:
+                continue
+            entry = dict(symbol=symbol, name=data.get('name'), first=rows[0]['date'],
+                         last=rows[-1]['date'], rank=data.get('rank'), amount=data.get('amount'))
+            if symbol not in newest or entry['last'] > newest[symbol]['last']:
+                newest[symbol] = entry
+        _CONFIG['coverage'] = sorted(newest.values(), key=lambda item: (item['rank'] or 999999, item['symbol']))
+    return [dict(item) for item in _CONFIG['coverage']]
+
+
 def snapshot():
-    """Describe the data snapshot this run used: {asOf, source}."""
+    """Available stocks are independent of the symbols already loaded."""
+    coverage = _coverage()
     return {
-        'asOf': _SNAPSHOT['asOf'],
+        'coverage': coverage,
+        'asOf': _SNAPSHOT['asOf'] or max((r['last'] for r in coverage), default=None),
         'source': _SNAPSHOT['source'],
         'symbols': dict(_SNAPSHOT['symbols']),
     }
