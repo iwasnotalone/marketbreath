@@ -1,5 +1,7 @@
 # 多 Agent 开发
 
+跨会话先看[当前进度和工作记录](memory/progress.md)，按[根目录接手流程](../AGENTS.md)恢复。单 Agent 开发也要更新共享进度。使用其他工具时可直接提示它“先读根目录 AGENTS.md，按跨会话接手与交付流程继续本次任务”。
+
 主 Agent 先读根目录 AGENTS.md、roles/coordinator.md 和 memory/architecture.md。按 protocols/ 拆分和验收，角色职责见 roles/，允许的范围和推荐命令以 roles.json 为准。
 
 ## 建立队列

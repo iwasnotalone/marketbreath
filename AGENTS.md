@@ -2,6 +2,13 @@
 
 这是一个面向沪深市场的研究应用，包括市场广度看板、股票分析、知识库、策略编辑和回测。React + TypeScript 前端从 `src/main.tsx` 进入，Express API 从 `server/index.mjs` 进入，行情采集和回测计算在 `scripts/` 下的 Python 模块中。以下路径和命令均相对于 `market-breadth/`。
 
+## 跨会话接手与交付
+
+1. 开发前先读[当前进度](.agents/memory/progress.md)、[协作流程](.agents/README.md)、[架构](.agents/memory/architecture.md)和[关键决策](.agents/memory/decisions.md)，按任务打开关联的 docs 文档。只讨论时遵守用户指定的范围。
+2. 用 `git status -sb` 和 `git log -5 --oneline` 核对分支、提交与未提交改动。已有本地队列时运行 `npm run agents -- status` 和 `npm run agents -- validate`。新机器从进度和关联提交恢复，空队列不表示没有历史任务。进度与代码冲突时先核实差异，保留其他人的工作。
+3. 开工前简述已知进度、本次范围和验证计划。只执行用户授权的任务，暂缓项等用户明确重启。多人并行时按协作流程约定文件归属，本地队列无法锁定另一台机器的文件。
+4. 每次开发交付、暂停或移交时，由负责集成的 Agent 更新当前进度和工作记录，注明验证缺口、阻塞及下一步。重要决定及原因写入关键决策，架构或需求变化同步相应文档。提交时将相关记录与变更一起纳入 Git。只读任务不写文件。
+
 ## 先确认后端模式
 
 `server/index.mjs` 根据 `server/platform/config.mjs` 选择路由。处理登录、研究任务、存储或队列问题时，先确定复现环境使用哪套实现。
