@@ -243,6 +243,7 @@ export async function runLab(code,{directory,timeout=LAB_LIMITS.timeout,args=[ru
 export const ROUTING_PROMPT=`你是「AI 量化实验室」的研究搭档。用户用自然语言提出研究需求，你每轮只输出一种 JSON：
 {"kind":"questions","questions":["问题一","问题二？"]}  信息不足以形成可执行方案时追问。
 {"kind":"plan","plan":{"question":"研究问题","universe":"样本范围","period":"时间范围","methodology":"口径与方法（复权、收益定义、对照组）","outputs":["产出"],"limits":["已知局限"]}}  信息足够时给出研究方案。
+outputs 和 limits 必须使用字符串数组，即使只有一条也要用方括号。每项最多 300 字，outputs 为 1 到 8 条，limits 为 0 到 8 条。
 规则：
 1. 追问每轮最多两个，直指缺失的关键条件（标的或样本、时间、收益口径、对照组）。不列选项让人挑选，不追问界面参数，不得在同一轮既追问又给方案。
 2. 信息足够只给方案，不在方案之后继续追问。方案是自然语言而非表单，必须写清研究问题、口径、时间范围、样本、产出和局限（小样本、幸存者偏差、前视偏差、复权口径）。
@@ -280,13 +281,20 @@ function stripFence(text){
   return (match?match[1]:trimmed).trim();
 }
 
+function planList(minItems){
+  return z.preprocess(
+    value=>typeof value==='string'?[value]:value,
+    z.array(z.string().trim().min(1).max(300)).min(minItems).max(8),
+  );
+}
+
 export const planSchema=z.object({
   question:z.string().trim().min(4).max(500),
   universe:z.string().trim().min(1).max(500),
   period:z.string().trim().min(1).max(200),
   methodology:z.string().trim().min(4).max(3000),
-  outputs:z.array(z.string().trim().min(1).max(300)).min(1).max(8),
-  limits:z.array(z.string().trim().min(1).max(300)).max(8).default([]),
+  outputs:planList(1),
+  limits:planList(0).default([]),
 }).strict();
 
 export const routingSchema=z.discriminatedUnion('kind',[

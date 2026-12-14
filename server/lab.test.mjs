@@ -170,6 +170,28 @@ test('对话只追问或给方案，任何一轮都不执行代码',async t=>{
   assert.equal(replayStatus,200);assert.equal(replay.replay,true);assert.equal(calls,2);
 });
 
+test('单段局限和产出按一条保存，保留超过八字的完整内容',async t=>{
+  const limits='当前股票池回溯存在幸存者偏差，样本期较短';
+  const value=JSON.stringify({kind:'plan',plan:{...plan,limits,outputs:'相关系数表'}});
+  const {call,store}=await client(t,{answer:async()=>({value})});
+  const id=await openConversation(call);
+  const [status,body]=await call('POST',`/conversations/${id}/messages`,{message:'研究广度'});
+  assert.equal(status,201,JSON.stringify(body));
+  const saved=store.conversations.get(id).plan;
+  assert.deepEqual(saved.limits,[limits]);
+  assert.deepEqual(saved.outputs,plan.outputs);
+});
+
+test('方案列表兼容单段文字后仍校验数量、长度、类型与代码',()=>{
+  const parse=fields=>parseRouting(JSON.stringify({kind:'plan',plan:{...plan,...fields}})).plan;
+  assert.deepEqual(parse({limits:undefined}).limits,[]);
+  assert.deepEqual(parse({limits:['甲','乙']}).limits,['甲','乙']);
+  for(const limits of [' ','长'.repeat(301),Array(9).fill('甲'),null,{},'output.table(data)']){
+    assert.throws(()=>parse({limits}),error=>error.status===502);
+  }
+  assert.throws(()=>parse({outputs:[]}),error=>error.status===502);
+});
+
 test('模型输出格式错误时整轮失败，不保存任何方案',async t=>{
   const {call,store}=await client(t,{answer:async()=>({value:'我觉得研究广度比较好'})});
   const id=await openConversation(call);
