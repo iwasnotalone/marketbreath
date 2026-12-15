@@ -2,6 +2,16 @@
 
 这是一个面向沪深市场的研究应用，包括市场广度看板、股票分析、知识库、策略编辑和回测。React + TypeScript 前端从 `src/main.tsx` 进入，Express API 从 `server/index.mjs` 进入，行情采集和回测计算在 `scripts/` 下的 Python 模块中。以下路径和命令均相对于 `market-breadth/`。
 
+## 强制多 Agent 开发
+
+本节适用于项目开发。跨模块开发必须遵守以下规则。
+
+1. 主 Agent 必须调用 `spawn_agent` 创建真正的子 Agent。每个子 Agent 有独立上下文、明确的任务目标、文件范围和验收条件。读取角色说明、写入任务队列或在同一会话中切换角色均不能替代实际委派。
+2. 前端、后端、量化计算按涉及的模块分别委派给对应的子 Agent。独立任务优先并行，同一文件同时只允许一个写入者。并发名额不足时分批执行。
+3. 实现完成后，另行创建两个未参与该功能实现的独立子 Agent，分别负责代码审查和 QA 验收。QA 分开报告模拟测试与真实业务全流程测试，写明未执行项、原因和验证缺口。
+4. 主 Agent 负责集成、处理冲突、核对证据、最终验证和 Git 提交推送。交付时列出实际创建的子 Agent 标识、分工及执行结果，按[协作流程](.agents/README.md)记录。
+5. 环境无法创建子 Agent 时必须明确告知用户原因、实际执行方式和缺失的独立检查，禁止把单 Agent 工作描述为多 Agent 协作。
+
 ## 跨会话接手与交付
 
 1. 开发前先读[当前进度](.agents/memory/progress.md)、[协作流程](.agents/README.md)、[架构](.agents/memory/architecture.md)和[关键决策](.agents/memory/decisions.md)，按任务打开关联的 docs 文档。只讨论时遵守用户指定的范围。

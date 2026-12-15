@@ -1,8 +1,15 @@
 # 多 Agent 开发
 
-跨会话先看[当前进度和工作记录](memory/progress.md)，按[根目录接手流程](../AGENTS.md)恢复。单 Agent 开发也要更新共享进度。使用其他工具时可直接提示它“先读根目录 AGENTS.md，按跨会话接手与交付流程继续本次任务”。
+跨会话先看[当前进度和工作记录](memory/progress.md)，按[根目录接手流程](../AGENTS.md)恢复。单模块开发也要更新共享进度。
 
 主 Agent 先读根目录 AGENTS.md、roles/coordinator.md 和 memory/architecture.md。按 protocols/ 拆分和验收，角色职责见 roles/，允许的范围和推荐命令以 roles.json 为准。
+
+## 实际委派与独立验收
+
+1. 跨模块开发必须用 `spawn_agent` 创建具有独立上下文的子 Agent。按前端、后端、量化等实际涉及的模块分别委派，明确任务编号、文件归属、依赖和验收条件。无依赖且写入范围互斥的任务优先并行，受并发限制时分批执行。
+2. 实现完成后，主 Agent 另行创建两名未参与该功能实现的子 Agent，分别担任 reviewer 和 QA。reviewer 核查实际改动与接口契约，QA 按验收条件独立验证，分开记录模拟测试和真实业务流程的结果、跳过项及原因。
+3. 主 Agent 核对交接证据，解决冲突，完成集成、最终验证、提交和推送。交付时列出实际创建的子 Agent 标识、分工、改动文件、审查结论、验证命令与结果、未验证项。
+4. 环境无法创建子 Agent 时，明确告知用户原因、实际执行方式和未完成的独立检查。禁止将读取角色描述、队列记录或单 Agent 自检表述为多 Agent 协作。
 
 ## 建立队列
 
@@ -31,7 +38,7 @@ npm run agents -- brief TASK-001
 
 ready 按编号文本顺序列出本轮可并行的 PLANNED 和 READY 任务，依赖必须全部 DONE。领取时复查文件占用，直到退出 RUNNING、REVIEW、VERIFYING 才释放。并发转换遇到 EEXIST 时重新查看 status 后重试。
 
-主 Agent 按可用并发数领取，将 brief 输出交给对应子 Agent。CLI 只管理声明的范围和状态。启动 Agent、核对实际 diff、执行验证命令、判断证据及提交推送均由主 Agent 负责。交接报告存入 .runtime/agents/reports/，以下备注按实际证据填写。
+主 Agent 按可用并发数领取，将 brief 输出交给对应子 Agent。协调器 CLI 只管理本地任务队列，不会启动 Agent 或执行验证。主 Agent 核对实际 diff 和验收证据。交接报告存入 .runtime/agents/reports/，以下备注按实际证据填写。
 
 ```powershell
 npm run agents -- transition TASK-001 REVIEW "交接报告路径"
