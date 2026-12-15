@@ -1,0 +1,4 @@
+interface:
+  display_name: "市场广度项目开发"
+  short_description: "接手市场广度项目，按模块委派开发并独立验证前后端与量化计算"
+  default_prompt: "使用 $market-breadth-dev 接手当前开发任务，核对后端模式，按范围分工并交付验证结果。"
