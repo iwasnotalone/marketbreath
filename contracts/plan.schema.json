@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:market-breadth:lab:plan:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["question", "universe", "period", "methodology", "outputs", "limits"],
+  "properties": {
+    "question": {"type": "string", "pattern": "\\S", "minLength": 4,"maxLength": 500},
+    "universe": {"type": "string", "pattern": "\\S", "minLength": 1,"maxLength": 500},
+    "period": {"type": "string", "pattern": "\\S", "minLength": 1,"maxLength": 200},
+    "methodology": {"type": "string", "pattern": "\\S", "minLength": 4,"maxLength": 3000},
+    "outputs": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "\\S", "minLength": 1,"maxLength": 300},
+      "maxItems": 8,
+      "minItems": 1
+    },
+    "limits": {"type": "array", "items": {"type": "string", "pattern": "\\S", "minLength": 1,"maxLength": 300},"maxItems": 8},
+    "market": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbols", "start", "end"],
+      "properties": {
+        "symbols": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^(?:(?!000300)(?:00|30|60|68)\\d{4}|000(?:300|985)\\.CSI)$"},
+          "maxItems": 20,
+          "uniqueItems": true
+        },
+        "turnoverTop": {"type": "integer", "minimum": 1,"maximum": 500},
+        "start": {"type": "string", "format": "date"},
+        "end": {"type": "string", "format": "date"}
+      },
+      "if": {"required": ["turnoverTop"]},
+      "then": {"properties": {"symbols": {"type": "array", "items": {"type": "string", "pattern": "\\.CSI$"}}}},
+      "else": {"properties": {"symbols": {"type": "array", "minItems": 1}}}
+    }
+  }
+}

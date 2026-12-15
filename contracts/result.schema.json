@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:market-breadth:lab:result:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tables", "charts", "warnings", "summary", "notes"],
+  "properties": {
+    "tables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "rows", "totalRows"],
+        "properties": {
+          "title": {"type": ["string", "null"]},
+          "rows": {"type": "array", "items": {"type": ["object", "array"]},"maxItems": 1000},
+          "totalRows": {"type": "integer", "minimum": 0}
+        }
+      },
+      "maxItems": 8
+    },
+    "charts": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "chartType", "x", "y"],
+            "properties": {
+              "title": {"type": ["string", "null"]},
+              "chartType": {"type": "string"},
+              "name": {"type": ["string", "null"]},
+              "x": {"type": "array", "items": {"type": ["string", "number", "null"]},"maxItems": 600},
+              "y": {"type": "array", "items": {"type": ["number", "null"]},"maxItems": 600}
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "chartType", "series"],
+            "properties": {
+              "title": {"type": ["string", "null"]},
+              "chartType": {"type": "string"},
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "x", "y"],
+                  "properties": {
+                    "name": {"type": ["string", "null"]},
+                    "x": {"type": "array", "items": {"type": ["string", "number", "null"]},"maxItems": 600},
+                    "y": {"type": "array", "items": {"type": ["number", "null"]},"maxItems": 600}
+                  }
+                },
+                "maxItems": 20
+              }
+            }
+          }
+        ]
+      },
+      "maxItems": 4
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "summary": {"type": "string"},
+    "notes": {"type": "array", "items": {"type": "string"}}
+  }
+}

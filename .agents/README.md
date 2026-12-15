@@ -11,7 +11,35 @@
 3. 主 Agent 核对交接证据，解决冲突，完成集成、最终验证、提交和推送。交付时列出实际创建的子 Agent 标识、分工、改动文件、审查结论、验证命令与结果、未验证项。
 4. 环境无法创建子 Agent 时，明确告知用户原因、实际执行方式和未完成的独立检查。禁止将读取角色描述、队列记录或单 Agent 自检表述为多 Agent 协作。
 
-## 建立队列
+## V3 规格交付
+
+按 [DEV-049 样例](../specs/dev-049.yaml)编写新规格。每项验收条件至少由一个任务覆盖，任务编号全局唯一。导入保存规格摘要和哈希。命令示例中的标识替换成实际子 Agent，交接文字替换成实际证据。CLI 管理状态与验证，主 Agent 负责创建子 Agent、核实身份、检查结果。
+
+```powershell
+npm run agents -- plan specs/dev-049.yaml
+npm run agents -- ready
+npm run agents -- brief TASK-4902
+npm run agents -- assign TASK-4902 /root/backend
+npm run agents -- worktree TASK-4902
+# 在输出的工作树中安装依赖、实施修改。主 Agent 核对范围并在任务分支提交。
+npm run agents -- handoff TASK-4902 "变更说明及验证结果"
+npm run agents -- verify TASK-4902 reviewer /root/review pass "审查范围与结论"
+npm run agents -- verify TASK-4902 qa /root/check pass "复现步骤、结果、未测项"
+npm run agents -- integrate TASK-4902
+npm run agents -- rate TASK-4902 4 "验收反馈" --tokens 1200 --cost-usd 0.12
+npm run agents -- report TASK-4902
+npm run agents -- dashboard
+```
+
+协调命令都在主目录执行。只验证受信任的代码。工作树从 HEAD 创建，未提交内容不会复制。验证子进程注入独立 PORT 和 DATA_DIR，手动启动时根据 workspace.env 设置。共享数据库、外部服务需单独配置。端口只在分配时探空。
+
+审查或 QA 拒绝使用 fail 并附原因。QA pass 触发实际命令，详见 [validationCommand](../scripts/agent-git.mjs)。失败后运行 `npm run agents -- rework TASK-4902 "原因"`，保留工作树和历史事件。目标分支前进时先刷新基线，再在工作树变基、解决冲突、重新交接和验收。集成要求主仓库干净、目标未变且能快进，推送由主 Agent 负责。
+
+评分 1 至 5。费用和 token 按任务累计，手工填报，缺省未知。重新运行 dashboard 更新 .runtime/agents/dashboard.html。报告和任务数据留在本机。
+
+CI 执行 npm run verify（开发工具 ESLint、TypeScript、构建、协调器、契约、[离线评测](../evals/README.md)、Node 和 Python 测试），另跑 npm run test:board。需要 Chromium。npm run verify:ui 还需要本机完整广度缓存。评测报告位于 artifacts/evals/report.json。
+
+## V2 旧队列
 
 运行 `npm run agents -- status` 初始化本地目录。按 templates/task.json 在 .runtime/agents/tasks/ 建立同名 JSON 文件，使用唯一编号，初始状态 PLANNED。例如 TASK-001.json 可以写成
 

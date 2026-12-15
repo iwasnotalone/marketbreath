@@ -1,0 +1,14 @@
+{
+  "prompts": {
+    "routing": "e66ca0d03f0117c473ee13fdfd1b5cec2dc368d732bbd83b591e19a5277301ff",
+    "script": "3476bf16b23c413c72c9b82fce700648a4065c22596cb8c019728213a4170721"
+  },
+  "results": [
+    {"id": "limits", "score": 1},
+    {"id": "plan-echo", "score": 1},
+    {"id": "coverage", "score": 1},
+    {"id": "truncated-script", "score": 1},
+    {"id": "adjusted-return", "score": 1},
+    {"id": "result-truncation", "score": 1}
+  ]
+}

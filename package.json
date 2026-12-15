@@ -29,7 +29,14 @@
     "native:status": "node scripts/native-status.mjs",
     "test:native": "node scripts/test-native.mjs",
     "agents": "node scripts/agent-coordinator.mjs",
-    "test:agents": "node --test scripts/agent-coordinator.test.mjs"
+    "test:agents": "node --test scripts/agent-*.test.mjs",
+    "test:board": "node --test scripts/agent-board.browser.mjs",
+    "test:contracts": "node --test contracts/*.test.mjs evals/*.test.mjs",
+    "evals": "node evals/run.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint \"scripts/agent-*.mjs\" contracts evals",
+    "verify": "npm run lint && npm run build && npm run test:agents && npm run test:contracts && npm run evals -- --report artifacts/evals/report.json && npm test",
+    "verify:ui": "npm run test:board && playwright test e2e/dashboard.spec.ts"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -58,11 +65,15 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@electric-sql/pglite-pgvector": "^0.1.3",
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.2",
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@vitejs/plugin-react": "latest",
+    "ajv": "^8.20.0",
     "concurrently": "latest",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
     "typescript": "latest",
     "vite": "8.4.2",
     "yaml": "^2.9.1"

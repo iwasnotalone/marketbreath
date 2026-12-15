@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:market-breadth:lab:snapshot:1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asOf", "source", "symbols", "coverage"],
+  "properties": {
+    "asOf": {"type": ["string", "null"],"format": "date"},
+    "source": {"type": ["string", "null"]},
+    "symbols": {
+      "type": "object",
+      "propertyNames": {"pattern": "^(?:\\d{6}|000(?:300|985)\\.CSI)$"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "cache", "first", "last", "source"],
+        "properties": {
+          "name": {"type": ["string", "null"]},
+          "cache": {"type": "string", "pattern": "\\S", "minLength": 1},
+          "first": {"type": "string", "format": "date"},
+          "last": {"type": "string", "format": "date"},
+          "dataVersion": {"type": ["string", "number", "null"]},
+          "source": {"type": ["string", "null"]}
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["symbol", "name", "first", "last", "rank", "amount"],
+        "properties": {
+          "symbol": {"type": "string", "pattern": "^\\d{6}$"},
+          "name": {"type": ["string", "null"]},
+          "first": {"type": "string", "format": "date"},
+          "last": {"type": "string", "format": "date"},
+          "rank": {"type": ["integer", "null"],"minimum": 1},
+          "amount": {"type": ["number", "null"],"minimum": 0}
+        }
+      }
+    }
+  }
+}

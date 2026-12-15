@@ -4,7 +4,6 @@ import express from 'express';
 import {mkdtempSync,rmSync,writeFileSync,mkdirSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
 import {checkScriptSyntax,createLab,runLab,loadAuth,parseRouting,parseScript,normaliseResult,dataSnapshot,readSnapshot,codeHash,LAB_LIMITS,ROUTING_PROMPT,SCRIPT_PROMPT} from './lab.mjs';
 
@@ -49,6 +48,8 @@ function memoryStore(){
 // 未分类异常在生产会被收成 503；测试里直接抛出，方便定位真正原因。
 // 未分类异常在生产会被收成 503；测试里直接抛出，方便定位真正原因（避免「静默 503」掩盖 bug）。
 process.env.LAB_STRICT='1';
+// Offline tests inject answer(), but the route checks configuration first.
+if(process.env.LAB_LIVE_MARKET!=='1')process.env.DEEPSEEK_API_KEY='offline-test-only';
 const fakeAuth={requireAuth:(req,_res,next)=>{req.user={id:req.get('user')??'a'};next();},protectWrite:(_req,_res,next)=>next()};
 
 // 默认模型回答与默认沙箱；snapshot 默认返回稳定版本，避免依赖真实 data/ 的缓存抖动。
@@ -739,9 +740,19 @@ test('提示词把安全边界写死：不列选项、方案不含代码、禁�
 // 真实沙箱联调：不替换 run，走 scripts/lab_runner.py，验证「脚本真能取数并返回结果」
 // --------------------------------------------------------------------------- #
 
-const REAL_DIR=fileURLToPath(new URL('../data',import.meta.url));
+function sandboxFixture(t){
+  const dir=mkdtempSync(join(tmpdir(),'lab-offline-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  mkdirSync(join(dir,'research-cache'));
+  const date='2026-01-05';
+  const rows=[{date,open:10,high:11,low:9,close:10,volume:1000,factor:1,signalClose:10,signalHigh:11,signalLow:9}];
+  writeFileSync(join(dir,'research-cache',`000001-${date}-${date}-${date}.json`),JSON.stringify({symbol:'000001',name:'平安银行',rows}));
+  writeFileSync(join(dir,'breadth-year.json'),JSON.stringify({records:[{date,up:1,down:0,total:1,covered:1,excluded:0}]}));
+  return dir;
+}
 
-test('真实沙箱：已确认脚本在 lab_runner 中取到真实行情并返回结构化结果',{timeout:120000},async t=>{
+test('真实沙箱：已确认脚本在 lab_runner 中读取合成行情并返回结构化结果',{timeout:120000},async t=>{
+  const REAL_DIR=sandboxFixture(t);
   const code=[
     'from lab import load_bars, market_breadth, output',
     'bars = load_bars("000001")',
@@ -764,13 +775,14 @@ test('真实沙箱：已确认脚本在 lab_runner 中取到真实行情并返�
   assert.equal(body.run.ok,true);
   // 码哈希在 Node 与 Python 两侧一致；结果里带真实快照与行数。
   assert.equal(body.run.runnerCodeHash,body.run.codeHash);
-  assert.match(body.run.summary,/bars=\d+ breadth=\d+/);
+  assert.equal(body.run.summary,'bars=1 breadth=1');
   assert.ok(body.run.tables[0].rows.length>=1);
   assert.equal(typeof body.run.tables[0].rows[0].date,'string');
   assert.ok(body.run.snapshot?.symbols?.['000001']?.cache,'结果应绑定实际读取的缓存文件');
 });
 
 test('真实沙箱：被静态检查拒绝的脚本如实返回错误，而不是伪造结果',{timeout:120000},async t=>{
+  const REAL_DIR=sandboxFixture(t);
   const {call}=await client(t,{
     dataDir:REAL_DIR,snapshot:()=>({...readSnapshot(REAL_DIR),version:dataSnapshot(REAL_DIR).version}),
     run:(code,options)=>runLab(code,options),

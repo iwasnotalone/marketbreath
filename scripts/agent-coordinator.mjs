@@ -1,6 +1,7 @@
 import {mkdir,readFile,readdir,writeFile,appendFile,rename,rmdir} from 'node:fs/promises';
 import path from 'node:path';
 import {z} from 'zod';
+import {gitCommand,gitCommands} from './agent-git.mjs';
 
 const root=path.resolve(import.meta.dirname,'..');
 const runtime=process.env.AGENT_RUNTIME || path.join(root,'.runtime','agents');
@@ -40,9 +41,12 @@ function checkQueue(tasks,roles){
   for(const [id,t] of tasks){
     visit(id);
     if(!Object.hasOwn(roles,t.role))throw Error(id+' unknown role '+t.role);
+    const paths=new Set();
     for(const file of t.writeScope){
+      if(paths.has(file.toLowerCase()))throw Error(id+' duplicate path '+file);
+      paths.add(file.toLowerCase());
       if(file.split('/').some(part=>!part || /[. ]$/.test(part)) ||
-        /[\\:*?"<>|\[\]{}\x00-\x1f]/.test(file) ||
+        /[\\:*?"<>|[\]{}\x00-\x1f]/.test(file) ||
         !roles[t.role].writeScope.some(pattern=>path.matchesGlob(file,pattern)))
         throw Error(id+' outside role scope or invalid file '+file);
       if(active.includes(t.status)){
@@ -67,6 +71,14 @@ async function run(command,id,next,...words){
     tasks.set(task.id,task);
   }
   const owners=checkQueue(tasks,roles);
+  if(command==='plan'){
+    const {plan}=await import('./agent-plan.mjs');
+    return plan(id,{dir,tasks,schema,roles,checkQueue});
+  }
+  if(['dashboard','report','rate'].includes(command)){
+    const {boardCommand}=await import('./agent-board.mjs');
+    return boardCommand(command,process.argv.slice(3),{runtime,tasks:[...tasks.values()]});
+  }
   if(command==='validate')return console.log('validated '+tasks.size+' task(s)');
   if(command==='status'||command==='ready'){
     for(const t of tasks.values()){
@@ -80,7 +92,7 @@ async function run(command,id,next,...words){
     }
     return;
   }
-  if(!['transition','brief'].includes(command))throw Error('Use validate | status | ready | brief ID | transition ID STATUS [note]');
+  if(!['transition','brief',...gitCommands].includes(command))throw Error('Use validate | status | ready | brief | transition | plan | dashboard | report | rate | '+gitCommands.join(' | '));
   const task=tasks.get(id);
   if(!task)throw Error('unknown task '+id);
   if(command==='brief'){
@@ -90,29 +102,43 @@ async function run(command,id,next,...words){
     console.log(await read(path.join(root,'.agents','templates','handoff.md')));
     return;
   }
-  const from=task.status,note=words.join(' ').trim();
+  const from=task.status;
+  if(gitCommands.includes(command)){
+    const note=await gitCommand(command,task,process.argv.slice(4),{runtime,tasks,root:process.env.AGENT_REPO||root});
+    await save(task,from,note,command);
+    if(task.status==='FAILED')process.exitCode=1;
+    return;
+  }
+  if(task.version===3)throw Error('V3 tasks require dedicated commands');
+  const note=words.join(' ').trim();
   if(!transitions[from].includes(next))throw Error('invalid transition '+from+' -> '+next);
   if(['BLOCKED','FAILED','REVIEW','VERIFYING','DONE'].includes(next)&&!note)throw Error('provide reason or evidence');
   task.status=next;
   task.blockedReason=next==='BLOCKED'?note:null;
   task.lastError=next==='FAILED'?note:null;
   if(next==='RUNNING')task.attempts++;
-  task.updatedAt=new Date().toISOString();
-  task.createdAt ||= task.updatedAt;
-  checkQueue(tasks,roles);
-  const file=path.join(dir,id+'.json');
-  await writeFile(file+'.tmp',JSON.stringify(task,null,2)+'\n');
-  await rename(file+'.tmp',file);
-  await appendFile(path.join(runtime,'events.jsonl'),JSON.stringify({
-    at:task.updatedAt,type:'status_changed',id,from,status:next,attempt:task.attempts,note
-  })+'\n');
-  console.log(id+' -> '+next);
+  await save(task,from,note,'status_changed');
+
+  async function save(task,from,note,type){
+    const next=task.status;
+    task.updatedAt=new Date().toISOString();
+    task.createdAt ||= task.updatedAt;
+    checkQueue(tasks,roles);
+    const file=path.join(dir,id+'.json');
+    await writeFile(file+'.tmp',JSON.stringify(task,null,2)+'\n');
+    await rename(file+'.tmp',file);
+    await appendFile(path.join(runtime,'events.jsonl'),JSON.stringify({
+      at:task.updatedAt,type,id,from,status:next,attempt:task.attempts,note,
+      verification:type==='verify'?task.verification:undefined
+    })+'\n');
+    console.log(id+' -> '+next);
+  }
 }
 
 async function main(){
   const args=process.argv.slice(2);
   await mkdir(dir,{recursive:true});
-  if(args[0]!=='transition')return run(...args);
+  if(!['transition','plan','rate',...gitCommands].includes(args[0]))return run(...args);
   const lock=path.join(runtime,'transition.lock');
   await mkdir(lock);
   try{await run(...args);}finally{await rmdir(lock);}

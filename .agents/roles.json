@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "roles": {
     "coordinator": {
       "displayName": "协调 Agent",
@@ -11,35 +11,35 @@
     "architect": {
       "displayName": "架构 Agent",
       "mission": "定义跨模块方案、接口契约和数据结构",
-      "writeScope": ["docs/decisions/**", "docs/api/**", ".agents/memory/**"],
+      "writeScope": ["docs/decisions/**", "docs/api/**", ".agents/memory/**", "contracts/**", "specs/**"],
       "commands": [],
       "canCommit": false
     },
     "frontend": {
       "displayName": "前端 Agent",
       "mission": "实现 React 和 TypeScript 页面、组件和交互",
-      "writeScope": ["src/pages/**", "src/components/**", "src/**/*.css", "src/**/*.test.*"],
+      "writeScope": ["src/pages/**", "src/components/**", "src/**/*.css", "src/**/*.test.*", "scripts/agent-board*.mjs"],
       "commands": ["npm run build"],
       "canCommit": false
     },
     "backend": {
       "displayName": "后端 Agent",
       "mission": "实现 API、任务队列、认证和持久化逻辑",
-      "writeScope": ["server/**"],
+      "writeScope": ["server/**", "scripts/agent-*.mjs"],
       "commands": ["node --test server/*.test.mjs"],
       "canCommit": false
     },
     "quant": {
       "displayName": "量化 Agent",
       "mission": "实现行情处理、指标计算和回测逻辑并校验金融口径",
-      "writeScope": ["scripts/**"],
+      "writeScope": ["scripts/**", "evals/**"],
       "commands": ["python -m unittest discover -s scripts -p test_*.py"],
       "canCommit": false
     },
     "qa": {
       "displayName": "测试 Agent",
       "mission": "验证用户流程、跨模块契约和回归风险",
-      "writeScope": ["e2e/**", "server/**/*.test.mjs", "scripts/test_*.py"],
+      "writeScope": ["e2e/**", "server/**/*.test.mjs", "scripts/test_*.py", "contracts/*.test.mjs", "evals/*.test.mjs", "scripts/agent-*.test.mjs"],
       "commands": ["npm test"],
       "canCommit": false
     },
@@ -48,6 +48,27 @@
       "mission": "独立发现缺陷、业务风险和测试遗漏",
       "writeScope": [],
       "commands": [],
+      "canCommit": false
+    },
+    "product": {
+      "displayName": "产品 Agent",
+      "mission": "梳理用户需求、边界和验收条件",
+      "writeScope": ["specs/**"],
+      "commands": ["npm run verify"],
+      "canCommit": false
+    },
+    "ux": {
+      "displayName": "UI/UX Agent",
+      "mission": "设计页面、交互状态和可访问性",
+      "writeScope": ["docs/design/**"],
+      "commands": ["npm run verify"],
+      "canCommit": false
+    },
+    "devops": {
+      "displayName": "DevOps Agent",
+      "mission": "维护 CI、环境与运维流程",
+      "writeScope": [".github/workflows/**", "docs/operations/**", "compose*.yaml"],
+      "commands": ["npm run verify"],
       "canCommit": false
     }
   }

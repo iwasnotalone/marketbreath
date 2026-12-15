@@ -1,0 +1,41 @@
+name: DEV-049 AI 辅助开发验收
+requirements:
+  - 规格能导入本地队列并追踪到验收条件
+  - 并行开发时隔离代码与测试，返工后重新验证
+  - 使用历史错误测量模型接口回归，展示任务反馈
+design: 使用受版本控制的 YAML 记录意图，本机队列保存执行证据，CI 从干净检出重跑检查。禁止向生产部署。
+acceptance:
+  AC-01: 缺少覆盖或存在环时不写入任务
+  AC-02: 越界文件或陈旧验收不能集成
+  AC-03: 历史回归低于基线时退出失败
+  AC-04: 看板区分未提供的成本和零成本
+tasks:
+  - id: TASK-4901
+    title: 规格导入
+    objective: 先检查整批任务再落盘
+    role: backend
+    writeScope: [scripts/agent-plan.mjs, scripts/agent-plan.test.mjs]
+    covers: [AC-01]
+    validation: [npm run test:agents]
+  - id: TASK-4902
+    title: 分支验收
+    objective: 用临时 Git 仓库验证工作树和返工
+    role: backend
+    writeScope: [scripts/agent-coordinator.mjs, scripts/agent-git.mjs]
+    covers: [AC-02]
+    validation: [npm run test:agents]
+  - id: TASK-4903
+    title: 研究回归
+    objective: 校验模型契约和量化结果
+    role: quant
+    writeScope: [evals/run.mjs]
+    covers: [AC-03]
+    validation: [npm run test:contracts, npm run evals]
+  - id: TASK-4904
+    title: 协作看板
+    objective: 汇总任务和用户反馈
+    role: frontend
+    dependencies: [TASK-4902]
+    writeScope: [scripts/agent-board.mjs]
+    covers: [AC-04]
+    validation: [npm run test:agents]
