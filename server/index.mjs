@@ -6,11 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { readBreadth, selectRecords } from './data.mjs';
 import { createIntradayHandler } from './intraday.mjs';
 import { createReverseStudy } from './reverse-study.mjs';
+import { createDailyPicks } from './daily-picks.mjs';
 import { createShapePool } from './shape-pool.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const platform=agentStack?await import('./platform/bootstrap.mjs'):null;
-const {default:authRouter,protectWrite,requireAuth,auditUsage}=await import(agentStack?'./platform/auth.mjs':'./auth.mjs');
+const {default:authRouter,protectWrite,requireAuth,requireAdmin,auditUsage}=await import(agentStack?'./platform/auth.mjs':'./auth.mjs');
 const researchRouter=platform?.researchRouter||(await import('./research.mjs')).default;
 const {default:adminRouter}=await import(agentStack?'./platform/admin.mjs':'./admin.mjs');
 const app = express();
@@ -21,6 +22,8 @@ if(platform)app.use(platform.requests);
 app.use(express.json({limit:'512kb'}));
 app.use(auditUsage);
 app.use('/api/auth',authRouter);
+const dailyPicks = createDailyPicks({requireAuth,requireAdmin,protectWrite});
+app.use('/api/daily-picks',dailyPicks.router);
 app.use('/api/admin',adminRouter);
 if(platform)app.use('/api/feedback',(await import('./platform/feedback.mjs')).default);
 if(platform){const {billingRouter,billingAdminRouter}=await import('./platform/billing-routes.mjs');app.use('/api/credits',billingRouter);app.use('/api/admin/billing',billingAdminRouter);}
@@ -106,4 +109,7 @@ if(platform)app.use(platform.errors);
 app.use('/api', (_req,res)=>res.status(404).json({error:'接口不存在'}));
 app.use(express.static(path.join(root,'dist')));
 app.get('/{*path}', (_req,res)=>res.sendFile(path.join(root,'dist','index.html')));
-app.listen(Number(process.env.PORT || 3001),'0.0.0.0',()=>console.log('Market breadth: http://localhost:'+(process.env.PORT || 3001)));
+app.listen(Number(process.env.PORT || 3001),'0.0.0.0',()=>{
+  dailyPicks.start();
+  console.log('Market breadth: http://localhost:'+(process.env.PORT || 3001));
+});
