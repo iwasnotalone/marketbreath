@@ -26,11 +26,13 @@ def load(db, code, end):
     return [dict(zip(FIELDS, row)) for row in rows]
 
 
-def series(db, session, symbol, dates, quote, closed, warnings):
+def series(db, session, symbol, dates, quote, closed, warnings, cache_only):
     code = symbol[2:]
     previous = dates[-2]
     bars = load(db, code, previous)
     if not bars or bars[-1]['date'] != previous or bars[-1]['close'] != quote['prev']:
+        if cache_only:
+            raise ValueError('预热缓存缺失或昨收不一致，14:30跳过补取')
         # A cold, lazy iterator can outlive the trading session. Refuse a
         # different adjustment date or a post-close history for an intraday run.
         def guard():
@@ -59,7 +61,7 @@ def series(db, session, symbol, dates, quote, closed, warnings):
     return bars[-min(n, WINDOW - 1):] + [quote['bar']]
 
 
-def stream(db, symbols, snapshots, benchmark, closed, warnings):
+def stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only):
     dates = [b['date'] for b in benchmark]
     with requests.Session() as session:
         for symbol in symbols:
@@ -67,7 +69,7 @@ def stream(db, symbols, snapshots, benchmark, closed, warnings):
             if not quote:
                 continue
             try:
-                bars = series(db, session, symbol, dates, quote, closed, warnings)
+                bars = series(db, session, symbol, dates, quote, closed, warnings, cache_only)
             except DATA_ERRORS as exc:
                 warnings.append(f'{symbol} 历史行情不可用：{exc}')
                 continue
@@ -78,8 +80,8 @@ def stream(db, symbols, snapshots, benchmark, closed, warnings):
 def check_mode(mode, at):
     if mode not in ('1430', 'manual', 'close', 'warm'):
         raise ValueError('无效行情模式')
-    if mode == '1430' and not 1430 <= at.hour * 100 + at.minute < 1435:
-        raise ValueError('仅允许北京时间14:30至14:35前采样')
+    if mode == '1430' and (at.hour, at.minute) != (14, 30):
+        raise ValueError('仅允许北京时间14:30:00至14:30:59采样')
     if mode == 'close' and at.hour < 15:
         raise ValueError('尚未收盘')
 
@@ -90,7 +92,7 @@ def valid(quote, mode, at):
     if (stamp > at or stamp.date() != at.date() or stamp.weekday() >= 5
             or quote['bar']['date'] != stamp.date().isoformat()):
         return False
-    if mode == '1430' and not 1430 <= minute < 1435:
+    if mode == '1430' and minute != 1430:
         return False
     if at.hour >= 15:
         return minute >= 1500
@@ -139,6 +141,23 @@ def warm_history(db, session, symbols, history, at, warnings):
     return dict(date=end, at=at.isoformat(), total=len(symbols), warnings=warnings, rows=iter(()))
 
 
+def universe(db, session, mode, history, at):
+    if mode == 'manual':
+        return quotes.universe(session)
+    db.execute('CREATE TABLE IF NOT EXISTS feed_pool(symbol TEXT PRIMARY KEY, fetched TEXT)')
+    if mode == '1430':
+        # Last completed session, including weekends and exchange holidays.
+        today = at.date().isoformat()
+        previous = next((b['date'] for b in reversed(history) if b['date'] < today), today)
+        rows = db.execute('SELECT symbol FROM feed_pool WHERE fetched BETWEEN ? AND ? ORDER BY rowid',
+                          (previous + 'T15:00:00', at.isoformat()))
+        return [r[0] for r in rows] or quotes.universe(session)
+    symbols = quotes.universe(session)
+    db.execute('DELETE FROM feed_pool')
+    db.executemany('INSERT INTO feed_pool VALUES (?,?)', ((s, at.isoformat()) for s in symbols))
+    return symbols
+
+
 def prepare(db, mode):
     """Caller owns the transaction. Exhaust rows before reading final warnings.
 
@@ -148,8 +167,8 @@ def prepare(db, mode):
     check_mode(mode, now())
     warnings = []
     with requests.Session() as session:
-        symbols = quotes.universe(session)
         history = quotes.history(session, quotes.INDEX)
+        symbols = universe(db, session, mode, history, now())
         index = quotes.batch(session, [quotes.INDEX], warnings).get(quotes.INDEX)
         if not index or not valid(index, mode, now()):
             if mode == 'warm':
@@ -160,7 +179,6 @@ def prepare(db, mode):
             snapshots.update(quotes.batch(session, symbols[start:start + 100], warnings))
     day = index['bar']['date']
     at = now()
-    check_mode(mode, at)
     if not valid(index, mode, at):
         raise ValueError('指数快照已过期')
     for symbol, quote in list(snapshots.items()):
@@ -173,7 +191,11 @@ def prepare(db, mode):
         raise ValueError('上证指数历史不足或昨收不一致')
     benchmark = prior[-WINDOW + int(closed):] + [index['bar']]
     initialize(db, benchmark if closed else benchmark[:-1])
-    rows = stream(db, symbols, snapshots, benchmark, closed, warnings)
+    cache_only = False
+    if mode == '1430' and len(symbols) >= 100:
+        cached = {r[0] for r in db.execute('SELECT code FROM bars WHERE date=?', (prior[-1]['date'],))}
+        cache_only = sum(s[2:] in cached for s in symbols) >= 100
+    rows = stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only)
     if mode == 'warm':
         if not sum(1 for _ in rows):
             raise ValueError('预热未取得有效历史行情')

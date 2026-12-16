@@ -59,9 +59,9 @@ class FeedTest(unittest.TestCase):
         self.stock: dict = dict(name='平安银行', bar=self.history[-1].copy(), prev=10, cap=200, at=self.now)
         self.index: dict = dict(self.stock, name='上证指数')
         self.start(feed, 'now', side_effect=lambda: self.now)
-        self.start(quotes, 'universe', return_value=[self.symbol])
+        self.pool = self.start(quotes, 'universe', return_value=[self.symbol])
         self.fetch = self.start(quotes, 'history', side_effect=lambda session, sym: self.history)
-        self.start(quotes, 'batch', side_effect=lambda session, syms, warnings: {
+        self.batch = self.start(quotes, 'batch', side_effect=lambda session, syms, warnings: {
             sym: self.index if sym == quotes.INDEX else self.stock for sym in syms})
 
     def start(self, obj, key, **kw):
@@ -87,6 +87,40 @@ class FeedTest(unittest.TestCase):
         self.now = self.now.replace(hour=hour, minute=minute)
         self.stock['at'] = self.index['at'] = self.now
 
+    def test_warm_pool_rechecks_live_name(self):
+        self.clock(8, 0)
+        self.feed.prepare(self.db, 'warm')
+        self.clock(14, 30)
+        self.stock['name'] = '*ST银行'
+        result = self.feed.prepare(self.db, '1430')
+        self.assertEqual(self.pool.call_count, 1)
+        self.assertFalse(list(result['rows']))
+        self.assertIn(self.symbol, str(result['warnings']))
+
+    def test_close_pool_expires_after_next_trading_day(self):
+        list(self.feed.prepare(self.db, 'close')['rows'])
+        for expected in (1, 2):
+            self.now += timedelta(days=1)
+            self.clock(14, 30)
+            bar = dict(self.history[-1], date=self.now.date().isoformat())
+            self.history.append(bar)
+            self.index['bar'] = self.stock['bar'] = bar
+            self.feed.prepare(self.db, '1430')
+            self.assertEqual(self.pool.call_count, expected)
+
+    def test_large_warm_pool_skips_missing_history_only_at_1430(self):
+        self.clock(8, 0)
+        self.pool.return_value = [f'sz{i:06d}' for i in range(1, 102)]
+        self.feed.prepare(self.db, 'warm')
+        self.db.execute("DELETE FROM bars WHERE code='000001'")
+        self.fetch.reset_mock()
+        self.clock(14, 30)
+        result = self.feed.prepare(self.db, '1430')
+        self.assertEqual(sum(1 for _ in result['rows']), 100)
+        self.assertIn(self.symbol, str(result['warnings']))
+        self.assertEqual([c.args[1] for c in self.fetch.call_args_list], [quotes.INDEX])
+        self.assertEqual(next(self.feed.prepare(self.db, 'manual')['rows'])['code'], '000001')
+
     def test_market_clock(self):
         with self.assertRaisesRegex(ValueError, '14:30'):
             self.feed.prepare(self.db, '1430')
@@ -99,11 +133,29 @@ class FeedTest(unittest.TestCase):
 
     def test_stale_or_future_stock_not_consumed(self):
         for delta in (-200, 1800):
-            self.clock(14, 31)
+            self.clock(14, 30)
             self.stock['at'] += timedelta(seconds=delta)
             result = self.feed.prepare(self.db, '1430')
             self.assertEqual(list(result['rows']), [])
             self.assertIn('sz000001', str(result['warnings']))
+
+    def test_1430_checks_quote_minute_not_completion_minute(self):
+        self.clock(14, 30)
+        self.stock['at'] += timedelta(seconds=59)
+        batch = self.batch.side_effect
+
+        def delayed(session, symbols, warnings):
+            if self.symbol in symbols:
+                self.now = self.now.replace(minute=31)
+            return batch(session, symbols, warnings)
+
+        self.batch.side_effect = delayed
+        self.assertEqual(len(list(self.feed.prepare(self.db, '1430')['rows'])), 1)
+        self.stock['at'] = self.now
+        self.now = self.index['at']
+        self.assertEqual(list(self.feed.prepare(self.db, '1430')['rows']), [])
+        with self.assertRaisesRegex(ValueError, '14:30'):
+            self.feed.prepare(self.db, '1430')
 
     def test_intraday_never_persists_today(self):
         self.clock(14, 30)
