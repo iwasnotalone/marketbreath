@@ -54,6 +54,12 @@ for (const width of [1440, 375]) {
     await expect(page.getByRole('heading', { name: '每日选股' })).toBeVisible();
     const names = page.locator('article h2');
     await expect(names).toHaveText(['样本甲', '样本丙', '样本乙']);
+    await expect(page.getByRole('button', {name:'震荡低吸'})).toBeVisible();
+    if (width === 375) {
+      await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+      await expect.poll(()=>page.evaluate(()=>document.querySelector('article:last-child')!.getBoundingClientRect().bottom <= document.querySelector('.app-nav')!.getBoundingClientRect().top)).toBe(true);
+      await page.evaluate(()=>window.scrollTo(0,0));
+    }
     await expect(page.getByText('2 策略共振')).toBeVisible();
     await expect(page.locator('main strong').first()).toHaveText('2025-06-06 14:30:00 · 尾盘');
     await page.getByText(/数据提示/).click();
@@ -71,7 +77,7 @@ for (const width of [1440, 375]) {
     await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
     await sort.selectOption('score');
     await expect(names).toHaveText(['样本甲', '样本丙', '样本乙']);
-    for (const [tab, name] of [['趋势突破', '样本甲'], ['区间突破', '样本甲'], ['回调', '样本乙'], ['反包', '样本丙'], ['共振', '样本甲']]) {
+    for (const [tab, name] of [['主升浪', '样本甲'], ['震荡低吸', '样本甲'], ['突破回踩', '样本乙'], ['小阳反包', '样本丙'], ['共振', '样本甲']]) {
       await page.getByRole('button', { name: tab, exact: true }).click();
       await expect(names).toHaveText([name]);
       await expect(page.locator('article .dp-signal')).toHaveCount(tab === '共振' ? 2 : 1);
