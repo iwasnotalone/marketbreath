@@ -23,9 +23,12 @@ class QuoteTest(unittest.TestCase):
         self.assertEqual(row['bar']['volume'], 114326300)
     def test_only_verified_adjustment(self):
         raw = [['2026-12-16', '10', '11', '12', '9', '123', {}, '1', '12.3']]
-        with self.assertRaises(ValueError):
-            quotes.decode_history('sz000001', {'day': raw})
-        bar, = quotes.decode_history('sz000001', {'qfqday': raw})
+        adjusted = [['2026-12-16', '9', '10', '11', '8.5', '123', {}, '1', '12.3']]
+        # qfqday wins over day whenever both are present
+        bar, = quotes.decode_history('sz000001', {'qfqday': adjusted, 'day': raw})
+        self.assertEqual((bar['open'], bar['close']), (9.0, 10.0))
+        # a qfq request with no 除权 returns only `day`, which is already adjusted
+        bar, = quotes.decode_history('sz000001', {'day': raw})
         self.assertEqual((bar['amount'], bar['volume']), (123000, 12300))
         self.assertEqual(quotes.decode_history(quotes.INDEX, {'day': raw}), [bar])
     def test_batch_missing_and_pool(self):

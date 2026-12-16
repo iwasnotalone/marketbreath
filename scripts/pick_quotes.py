@@ -43,7 +43,13 @@ def parse(symbol, fields):
                 cap=positive(fields[45]) if symbol != INDEX else None)
 
 def decode_history(symbol, data):
-    raw = data.get('day' if symbol == INDEX else 'qfqday')
+    # Tencent's qfq endpoint returns `qfqday` only when the symbol had a
+    # corporate action (分红/拆合) inside the requested range; otherwise it
+    # returns the unadjusted `day` list, which already equals the adjusted
+    # series because no adjustment occurred. Indexes are never adjusted.
+    raw = data.get('qfqday') if symbol != INDEX else data.get('day')
+    if not raw and symbol != INDEX:
+        raw = data.get('day')
     if not raw:
         raise ValueError('指数日线或个股前复权日线缺失')
     bars = [candle(*r[:6], float(r[8]) * 10000) for r in raw]
