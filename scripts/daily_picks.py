@@ -1,0 +1,168 @@
+"""Daily picks CLI. No feed or strategy imports on the read path."""
+import argparse
+from contextlib import closing, contextmanager
+import json
+from pathlib import Path
+import sqlite3
+import sys
+from uuid import uuid4
+import zlib
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+def execute(path, mode, run_id=None):
+    path = Path(path).resolve()
+    if mode == 'list':
+        if not path.exists():
+            return empty(run_id)
+        with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+            db.execute('BEGIN')
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
+                return empty(run_id)
+            return listing(db, run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with writer(path), closing(sqlite3.connect(path, factory=FeedConnection)) as db:
+        initialize(db)
+        with db:
+            import daily_feed
+            import daily_follow
+            if mode == 'warm':
+                db.checkpoint_bars = True
+                data = daily_feed.prepare(db, mode)
+                for _ in data['rows']:
+                    pass
+                db.checkpoint_bars = False
+                daily_follow.refresh(db)
+                return {k: v for k, v in data.items() if k != 'rows'}
+            if mode in ('1430', 'close'):
+                today = daily_feed.now().date().isoformat()
+                existing = db.execute('SELECT id FROM runs WHERE date=? AND mode=?', (today, mode)).fetchone()
+                if existing:
+                    return listing(db, existing[0])
+            selected = scan(db, mode)
+            if mode == 'close':
+                daily_follow.refresh(db)
+            return listing(db, selected)
+
+
+class FeedConnection(sqlite3.Connection):
+    # warm prepares eagerly. Each feed.store() executemany finishes a complete
+    # history replacement or close insert; never checkpoint between DELETE and INSERT.
+    checkpoint_bars = False
+
+    def executemany(self, sql, parameters):
+        result = super().executemany(sql, parameters)
+        if self.checkpoint_bars:
+            self.commit()
+        return result
+
+
+@contextmanager
+def writer(path):
+    # Independent SQLite reservation survives cache commits but not process death.
+    with closing(sqlite3.connect(str(path) + '.lock', timeout=0)) as lock:
+        try:
+            lock.execute('BEGIN IMMEDIATE')
+        except sqlite3.OperationalError as exc:
+            if 'locked' not in str(exc):
+                raise
+            raise RuntimeError('已有选股任务正在运行') from exc
+        yield
+
+
+def initialize(db):
+    db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY,date TEXT,mode TEXT,at TEXT,summary TEXT);
+        CREATE UNIQUE INDEX IF NOT EXISTS automatic_run ON runs(date,mode) WHERE mode IN ('1430','close');
+        CREATE INDEX IF NOT EXISTS runs_mode_date ON runs(mode,date);
+        CREATE TABLE IF NOT EXISTS picks(run_id TEXT,code TEXT,strategy TEXT,payload TEXT,
+                                         PRIMARY KEY(run_id,code,strategy));
+        CREATE TABLE IF NOT EXISTS snapshots(run_id TEXT,code TEXT,payload BLOB,
+                                             PRIMARY KEY(run_id,code));
+        CREATE TABLE IF NOT EXISTS benchmarks(run_id TEXT PRIMARY KEY,payload BLOB);
+    """)
+
+
+def empty(run_id):
+    result: dict = dict(runs=[], run=None, items=[], stats=[], busy=False)
+    if run_id is not None:
+        result['notice'] = '未找到该选股批次'
+    return result
+
+
+def listing(db, run_id):
+    result = empty(run_id)
+    runs = [json.loads(row[0]) for row in db.execute('SELECT summary FROM runs ORDER BY at DESC,rowid DESC')]
+    result['runs'] = runs
+    selected = next((r for r in runs if run_id is None or r['id'] == run_id), None)
+    if selected is None:
+        return result
+    import daily_follow
+    items = [json.loads(row[0]) for row in db.execute(
+        'SELECT payload FROM picks WHERE run_id=? ORDER BY code,strategy', (selected['id'],))]
+    items, stats = daily_follow.enrich(db, selected, items)
+    menu = [dict(r, warnings=[]) if r['id'] != selected['id'] and r['warnings'] else r for r in runs]
+    return dict(runs=menu, run=selected, items=items, stats=stats, busy=False)
+
+
+def pack(data):
+    return zlib.compress(encode(data).encode('utf8'), 1)
+
+
+def scan(db, mode):
+    import daily_feed
+    import daily_rules
+    data = daily_feed.prepare(db, mode)
+    if mode in ('1430', 'close'):
+        existing = db.execute('SELECT id FROM runs WHERE date=? AND mode=?', (data['date'], mode)).fetchone()
+        if existing:
+            db.rollback()
+            return existing[0]
+    run_id = uuid4().hex
+    valid = count = 0
+    # The feed shares one index window across all symbols. Archive it once,
+    # not once per stock. Keep non-matches too, independent of rolling bars.
+    for row in data['rows']:
+        benchmark = row['benchmark']
+        if not valid:
+            db.execute('INSERT INTO benchmarks VALUES (?,?)', (run_id, pack(benchmark)))
+        if row['bars'][-1]['date'] != data['date'] or benchmark[-1]['date'] != data['date']:
+            raise ValueError('行情快照与批次日期不一致')
+        raw = {key: value for key, value in row.items() if key != 'benchmark'}
+        db.execute('INSERT INTO snapshots VALUES (?,?,?)', (run_id, row['code'], pack(raw)))
+        valid += 1
+        for pick in daily_rules.evaluate(row['code'], row['name'], row['cap'], row['bars'], benchmark):
+            pick['quoteAt'] = row.get('quoteAt', data['at'])
+            db.execute('INSERT INTO picks VALUES (?,?,?,?)',
+                       (run_id, row['code'], pick['strategy'], encode(pick)))
+            count += 1
+    if not valid or valid > data['total']:
+        raise ValueError('无有效行情或覆盖异常')
+    summary = dict(id=run_id, date=data['date'], mode=mode, at=data['at'],
+                   total=data['total'], valid=valid, count=count, warnings=data['warnings'])
+    db.execute('INSERT INTO runs VALUES (?,?,?,?,?)',
+               (run_id, data['date'], mode, data['at'], encode(summary)))
+    return run_id
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--db', required=True)
+    parser.add_argument('--mode', required=True, choices=('list', 'manual', '1430', 'close', 'warm'))
+    parser.add_argument('--id')
+    args = parser.parse_args()
+    try:
+        print(encode(execute(args.db, args.mode, args.id)))
+    except Exception as exc:
+        message = ' '.join(str(exc).split())[:180] or type(exc).__name__
+        print(f'每日选股失败：{message}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
