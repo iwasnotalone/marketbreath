@@ -1,5 +1,9 @@
 # Architecture Memory
 
+## 每日选股
+
+DailyPicksPage → server/daily-picks.mjs → scripts/daily_picks.py，行情 daily_feed、规则 daily_rules、回放 daily_follow。两种认证共用，启用方法见 docs/api/daily-picks.md。
+
 ## 开发工具
 
 specs → scripts/agent-plan.mjs → agent-coordinator.mjs → agent-git.mjs。任务、事件、评分和离线看板保存在 AGENT_RUNTIME，默认 .runtime/agents。角色与权限见 .agents/roles.json。contracts 与 evals 调用实际模型输出解析器和 Python 行情运行时，由 .github/workflows/verify.yml 执行离线验证。协调器不参与应用运行时研究。操作见[协作手册](../README.md)。
