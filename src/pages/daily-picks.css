@@ -1,0 +1,67 @@
+.dp-board {
+  max-width: 1440px;
+  margin: auto;
+  padding: 28px 0 44px;
+  color: var(--ink);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  --dp-soft: color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
+.dp-board h1, .dp-board h2 { margin: 0; font-size: 24px; letter-spacing: -.025em; line-height: 1.35 }
+.dp-board h2 { font-size: 17px }
+.dp-board p { margin: 5px 0 0; font-size: 13px; color: var(--secondary) }
+.dp-board .dp-note, .dp-board [role=alert] { color: #a75506 }
+.dp-board button, .dp-board select {
+  min-height: 40px;
+  padding: 7px 12px;
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.dp-board button:hover:not(:disabled) { border-color: var(--secondary) }
+.dp-board .dp-actions button, .dp-board [aria-pressed=true] { color: var(--surface); background: var(--ink) }
+.dp-toolbar, .dp-actions, .dp-line, .dp-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.dp-toolbar { justify-content: space-between; margin: 18px 0 12px }
+.dp-board > .dp-toolbar { margin-top: 0 }
+.dp-actions { max-width: 100% }
+.dp-line { gap: 4px 12px }
+.dp-line span, .dp-board details, .dp-levels span, .dp-returns span { font-size: 13px; color: var(--secondary) }
+.dp-board summary { cursor: pointer; width: fit-content; padding-top: 8px }
+.dp-panel { margin-top: 12px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
+.dp-empty { padding: 48px 12px; text-align: center; color: var(--secondary) }
+.dp-stats, .dp-grid, .dp-returns, .dp-levels { display: grid; gap: 12px; margin-top: 12px }
+.dp-stats { grid-template-columns: repeat(4,minmax(0,1fr)); font-size: 13px }
+.dp-stats > div { border-left: 3px solid var(--line); padding-left: 10px }
+.dp-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,410px),1fr)); align-items: start }
+.dp-grid article { margin: 0; min-width: 0 }
+.dp-signal { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px }
+.dp-levels { grid-template-columns: 1fr 1fr 1.2fr; gap: 4px }
+.dp-returns { grid-template-columns: repeat(5,minmax(0,1fr)); text-align: center; padding: 8px 0; gap: 0; background: var(--dp-soft); border-radius: 10px }
+.dp-levels b, .dp-returns b { display: block; color: var(--ink) }
+.dp-levels b { font-size: 17px }
+.dp-returns .dp-up { color: #c32936 }
+.dp-returns .dp-down { color: #067654 }
+[data-theme=dark] .dp-board .dp-note, [data-theme=dark] .dp-board [role=alert] { color: #ffbd72 }
+[data-theme=dark] .dp-returns .dp-up { color: #ff8188 }
+[data-theme=dark] .dp-returns .dp-down { color: #57d4af }
+@media (max-width: 1120px) {
+  .dp-stats { grid-template-columns: repeat(2,minmax(0,1fr)) }
+}
+@media (max-width: 640px) {
+  .dp-board { padding-top: 16px }
+  .dp-board button, .dp-board select { min-height: 44px; padding: 7px 8px }
+  .dp-actions, .dp-tabs, .dp-toolbar > .dp-line { width: 100%; justify-content: space-between }
+  .dp-actions select { flex: 1; min-width: 0 }
+  .dp-tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: 5px }
+  .dp-panel { padding: 12px }
+  .dp-board summary { padding: 12px 0 6px }
+  .dp-stats { gap: 10px 4px }
+  .dp-stats > div { padding-left: 6px }
+  .dp-returns span { font-size: 12px }
+}

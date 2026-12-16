@@ -20,6 +20,7 @@ export function Header(){
   },[open]);
   const user=auth.data?.user;
   const isAdmin=user?.role==='admin';
+  const picksLink=<NavLink to="/daily-picks" className="is-secondary" onClick={close}><Icon kind="market"/><span>每日选股</span></NavLink>;
   const labLink=<Link to="/analysis?lab=reverse" className={`is-secondary${lab?' active':''}`} aria-current={lab?'page':undefined} onClick={close}>
     <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8m-6 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M7 15h10"/></svg>
     <span>量化研究室</span>
@@ -36,7 +37,7 @@ export function Header(){
       <NavLink to="/backtest"><Icon kind="backtest"/><span>策略回测</span></NavLink>
       <NavLink to="/ai-strategies"><Icon kind="backtest"/><span>AI 策略编写</span></NavLink>
       {/* 二级入口：桌面端仍留在 nav 内（由 CSS 决定显隐），移动端收进上滑面板 */}
-      {labLink}
+      {picksLink}{labLink}
       <NavLink to="/strategies" className="is-secondary"><Icon kind="backtest"/><span>我的策略</span></NavLink>
       <NavLink to="/knowledge" className="is-secondary"><Icon kind="chat"/><span>我的知识库</span></NavLink>
       <NavLink to="/feedback" className="is-secondary"><Icon kind="chat"/><span>用户反馈</span></NavLink>
@@ -47,7 +48,7 @@ export function Header(){
     {open&&<>
       <div className="nav-sheet-backdrop" onClick={close}/>
       <div id="nav-sheet" className="nav-sheet" role="dialog" aria-label="更多导航">
-        {labLink}
+        {picksLink}{labLink}
         <NavLink to="/strategies" className="is-secondary" onClick={close}><Icon kind="backtest"/><span>我的策略</span></NavLink>
         <NavLink to="/knowledge" className="is-secondary" onClick={close}><Icon kind="chat"/><span>我的知识库</span></NavLink>
         <NavLink to="/feedback" className="is-secondary" onClick={close}><Icon kind="chat"/><span>用户反馈</span></NavLink>
