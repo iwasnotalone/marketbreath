@@ -1,0 +1,163 @@
+{
+  "name": "DEV-051 每日选股",
+  "requirements": [
+    "移植四策略、分数及结构风险收益，验证真实历史样本",
+    "真实数据获取、150日滚动日线及盘中时点校验，低内存、复权、一键预热",
+    "鉴权、任务互斥、上海时间调度、通知与失败处理",
+    "每日选股与历史双端、排序筛选、指标解释、真实无数据状态",
+    "同模式跟踪、连续入选与模拟历史胜率，T+1，避免重复",
+    "扫描持久化、CLI、快照与查询",
+    "路由、记录、交付",
+    "双端验证及历史回放"
+  ],
+  "design": "每日选股 /daily-picks。统一排除688、北交、含ST，保留创业板，其他按原策略。只研究不下单。数据源代码参考 C:/Users/Administrator/Desktop/Project/stock/量化策略研究。Python3.9、SQLite单进程批量；无行情不得造数。接口约定：scripts/daily_picks.py --db PATH --mode manual|1430|close|warm|list [--id ID]，stdout单JSON，非零失败stderr简短信息。由协调者实现此入口及持久化。GET /api/daily-picks[?id=ID] 直接返回 list 输出 {runs:Summary[],run:Summary|null,items:Pick[],stats:Stat[],busy:boolean,notice?:string}；POST /api/daily-picks/scan 空JSON异步202。Summary={id:string,date:YYYY-MM-DD,at:ISO带时区,mode:manual|1430|close,total:number,valid:number,count:number,warnings:string[]}。Pick={code:六位,name,strategy:trend|range|pullback|engulf,version,price,amount:元,score:0-100,tradeScore:number|null,stop:number|null,target:number|null,rr:number|null,reasons:string[],streak:number,times20:number,returns:{'1'等字符串键:百分数},exitPct:number|null}；Stat={strategy,n:number,winRate:百分数|null,payoff:number|null,expectancy:百分数|null}仅已闭合、同模式同版本。Python接口 daily_feed.prepare(db,mode) db=sqlite3.Connection，返回dict {date,at,total,warnings,rows:可迭代，每项为dict {code,name,cap:亿元,bars:[日线...含当日],benchmark:[上证日线...]}}。日线均dict {date:YYYY-MM-DD,open,high,low,close,volume:股,amount:元} 同一复权口径，最新为实际价；prepare维护表 bars(code TEXT,date TEXT,open REAL,high REAL,low REAL,close REAL,volume REAL,amount REAL,PRIMARY KEY(code,date))，只含收盘日线，指数代码000001易冲突，另设特殊代码INDEX存上证。daily_rules.evaluate(code,name,cap,bars,benchmark) 返回list[Pick]无streak/times20/returns/exitPct。daily_follow.enrich(db,run,items) 返回(items,stats)；主入口建表 runs(id TEXT PRIMARY KEY,date TEXT,mode TEXT,at TEXT,summary TEXT)与 picks(run_id TEXT,code TEXT,strategy TEXT,payload TEXT) payload为Pick JSON。",
+  "acceptance": {
+    "AC-1": "移植四策略、分数及结构风险收益，验证真实历史样本",
+    "AC-2": "真实数据获取、150日滚动日线及盘中时点校验，低内存、复权、一键预热",
+    "AC-3": "鉴权、任务互斥、上海时间调度、通知与失败处理",
+    "AC-4": "每日选股与历史双端、排序筛选、指标解释、真实无数据状态",
+    "AC-5": "同模式跟踪、连续入选与模拟历史胜率，T+1，避免重复",
+    "AC-6": "扫描持久化、CLI、快照与查询",
+    "AC-7": "路由、记录、交付",
+    "AC-8": "双端验证及历史回放"
+  },
+  "tasks": [
+    {
+      "id": "TASK-5101",
+      "title": "移植四策略、分数及结构风险收益，验证真实历史样本",
+      "objective": "移植四策略、分数及结构风险收益，验证真实历史样本",
+      "role": "quant",
+      "writeScope": [
+        "scripts/daily_rules.py",
+        "scripts/test_daily_rules.py",
+        "scripts/pick_breakout.py",
+        "scripts/pick_base.py",
+        "scripts/pick_range.py"
+      ],
+      "covers": [
+        "AC-1"
+      ],
+      "validation": [
+        "python -m unittest discover -s scripts -p test_daily_rules.py"
+      ]
+    },
+    {
+      "id": "TASK-5102",
+      "title": "真实数据获取、150日滚动日线及盘中时点校验，低内存、复权、一键预热",
+      "objective": "真实数据获取、150日滚动日线及盘中时点校验，低内存、复权、一键预热",
+      "role": "quant",
+      "writeScope": [
+        "scripts/daily_feed.py",
+        "scripts/test_daily_feed.py",
+        "scripts/pick_quotes.py"
+      ],
+      "covers": [
+        "AC-2"
+      ],
+      "validation": [
+        "python -m unittest discover -s scripts -p test_daily_feed.py"
+      ]
+    },
+    {
+      "id": "TASK-5103",
+      "title": "鉴权、任务互斥、上海时间调度、通知与失败处理",
+      "objective": "鉴权、任务互斥、上海时间调度、通知与失败处理",
+      "role": "backend",
+      "writeScope": [
+        "server/index.mjs",
+        "server/daily-picks.mjs",
+        "server/daily-picks.test.mjs"
+      ],
+      "covers": [
+        "AC-3"
+      ],
+      "validation": [
+        "node --test server/daily-picks.test.mjs"
+      ]
+    },
+    {
+      "id": "TASK-5104",
+      "title": "每日选股与历史双端、排序筛选、指标解释、真实无数据状态",
+      "objective": "每日选股与历史双端、排序筛选、指标解释、真实无数据状态",
+      "role": "frontend",
+      "writeScope": [
+        "src/pages/DailyPicksPage.tsx",
+        "src/pages/daily-picks.css",
+        "src/components/Header.tsx"
+      ],
+      "covers": [
+        "AC-4"
+      ],
+      "validation": [
+        "npm run build"
+      ]
+    },
+    {
+      "id": "TASK-5105",
+      "title": "同模式跟踪、连续入选与模拟历史胜率，T+1，避免重复",
+      "objective": "同模式跟踪、连续入选与模拟历史胜率，T+1，避免重复",
+      "role": "quant",
+      "writeScope": [
+        "scripts/daily_follow.py",
+        "scripts/test_daily_follow.py"
+      ],
+      "covers": [
+        "AC-5"
+      ],
+      "validation": [
+        "python -m unittest discover -s scripts -p test_daily_follow.py"
+      ]
+    },
+    {
+      "id": "TASK-5106",
+      "title": "扫描持久化、CLI、快照与查询",
+      "objective": "扫描持久化、CLI、快照与查询",
+      "role": "quant",
+      "writeScope": [
+        "scripts/daily_picks.py",
+        "scripts/test_daily_picks.py"
+      ],
+      "covers": [
+        "AC-6"
+      ],
+      "validation": [
+        "python -m unittest discover -s scripts -p test_daily_picks.py"
+      ]
+    },
+    {
+      "id": "TASK-5107",
+      "title": "路由、记录、交付",
+      "objective": "路由、记录、交付",
+      "role": "coordinator",
+      "writeScope": [
+        "src/main.tsx",
+        "docs/api/daily-picks.md",
+        ".agents/memory/progress.md",
+        ".agents/memory/architecture.md",
+        ".agents/memory/decisions.md",
+        ".agents/memory/history.md"
+      ],
+      "covers": [
+        "AC-7"
+      ],
+      "validation": [
+        "npm run build"
+      ]
+    },
+    {
+      "id": "TASK-5108",
+      "title": "双端验证及历史回放",
+      "objective": "双端验证及历史回放",
+      "role": "qa",
+      "writeScope": [
+        "e2e/daily-picks.spec.ts"
+      ],
+      "covers": [
+        "AC-8"
+      ],
+      "validation": [
+        "npm run build"
+      ]
+    }
+  ]
+}
