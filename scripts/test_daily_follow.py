@@ -50,6 +50,13 @@ class FollowTest(unittest.TestCase):
         self.assertAlmostEqual(item['exitPct'], -5.2)
         self.assertEqual(stat, dict(strategy='range', n=0, winRate=None, payoff=None, expectancy=None))
         self.assertNotIn('returns', signal[1][0])
+
+    def test_open_above_target_precedes_intraday_stop(self):
+        signal = self.pick(18)
+        self.bar(19, 112, 115, 94, 100)
+        self.assertEqual(self.view(signal)[0]['exitPct'], 11.8)
+        self.assertEqual(self.view(self.pick(20))[1]['expectancy'], 11.8)
+
     def test_trend_ma20_next_open_and_expiry(self):
         self.bar(21, 100, 101, 97, 98)
         self.bar(22, 97, 110, 96, 99)
@@ -138,6 +145,32 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(item['returns']['1'], 2)
         self.assertIsNone(item['exitPct'])
         self.assertEqual(self.view(self.pick(20))[1]['n'], 1)
+
+    def test_locked_entry_does_not_block_next_signal_after_rolloff(self):
+        locked = self.pick(18)
+        self.bar(18, 100, 100, 100, 100)
+        valid = self.pick(19)
+        self.bar(20, 100, 111, 99, 102)
+        current = self.pick(21)
+        for archived in (False, True):
+            with self.subTest(archived=archived):
+                if archived:
+                    follow.refresh(self.db)
+                    self.db.execute('DELETE FROM bars')
+                    follow.refresh(self.db)
+                self.assertIsNone(self.view(locked)[0]['exitPct'])
+                item, _ = self.view(valid)
+                self.assertEqual((item['streak'], item['exitPct']), (2, 9.8))
+                stat = self.view(current)[1]
+                self.assertEqual((stat['n'], stat['expectancy']), (1, 9.8))
+
+    def test_unknown_exit_still_reserves_horizon(self):
+        self.pick(17)
+        self.bar(18, 90, 90, 90, 90)
+        overlapping = self.pick(19)
+        self.bar(20, 100, 111, 99, 102)
+        self.assertIsNone(self.view(overlapping)[0]['exitPct'])
+        self.assertEqual(self.view(self.pick(21))[1]['n'], 0)
 
     def test_locked_signal_and_locked_exit_are_not_fills(self):
         signal = self.pick(20)

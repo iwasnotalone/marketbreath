@@ -36,11 +36,12 @@ def _observe(db, day, item, calendar, mode, previous=None):
             or not anchor[1] <= price <= anchor[2]):
         return previous or result
     result['anchor'] = anchor[0]
+    result['entryLocked'] = anchor[1] == anchor[2]
     if not dates:
         return result
     trend = item['strategy'] == 'trend'
     has_target = _positive(target) and target > price
-    eligible = _can_enter(item) and anchor[1] < anchor[2]
+    eligible = _can_enter(item) and not result['entryLocked']
     sell_open = False
     if trend:
         history = calendar[max(0, start-18):start+1]
@@ -63,12 +64,12 @@ def _observe(db, day, item, calendar, mode, previous=None):
         if high == low:  # no evidence of executable liquidity on locked days
             eligible = False
             continue
-        if sell_open:
+        if sell_open or op <= stop or (has_target and op >= target):
             sale = op
-        elif low <= stop:
-            sale = min(op, stop)
+        elif low <= stop:  # Unknown intraday order: assume the stop came first.
+            sale = stop
         elif has_target and high >= target:
-            sale = max(op, target)
+            sale = target
         elif n == 20:
             sale = close
         else:
@@ -169,6 +170,8 @@ def enrich(db, run, items):
             blocked[key] = today
             continue
         obs = _lookup(db, days, run_id, day, mode, item, archived)
+        if obs.get('entryLocked'):
+            continue
         end = obs['exitDay']
         # Unknown paths reserve the whole horizon; never infer an early fill.
         horizon = bisect_left(days, day) + 20
