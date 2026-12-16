@@ -5,7 +5,7 @@ import {useAuth} from '../auth';
 import {api} from '../research';
 import './daily-picks.css';
 
-const strategies = {trend:'趋势突破', range:'区间突破', pullback:'回调', engulf:'反包'};
+const strategies = {trend:'主升浪', range:'震荡低吸', pullback:'突破回踩', engulf:'小阳反包'};
 const tabs = {all:'综合', ...strategies, joint:'共振'};
 const modes = {manual:'手动', '1430':'尾盘', close:'收盘'};
 const horizons = [1,3,5,10,20];
@@ -152,6 +152,8 @@ export default function DailyPicksPage() {
           评分衡量策略匹配度，不是胜率。综合按个股最高分排序，共振指同时入选多个策略。交易分用于评估交易条件。
           风险与空间按参考价到止损、目标的距离计算，RR 为收益风险比。连续和近20日记录入选频次。
           T+N 为后续第 N 个交易日相对参考价的涨跌幅。缺失或未到期显示 —。
+          模拟交易每次往返固定扣除0.20个百分点，持有期最长20个交易日。
+          盘中尚未收盘，日内成交量仅累计至采样时点。14:30窗口按逐股实际报价时间取价，并非所有股票都在同一秒采样。
         </details>
       </section>
       <History stats={data.stats}/>
