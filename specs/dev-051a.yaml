@@ -1,0 +1,42 @@
+{
+  "name": "DEV-051A 策略标签",
+  "requirements": [
+    "主升浪、震荡低吸、突破回踩、小阳反包四标签与规则一致，手机可滚至末卡"
+  ],
+  "design": "不改计算。双端核对。",
+  "acceptance": {
+    "AC-1": "主升浪、震荡低吸、突破回踩、小阳反包四标签与规则一致，手机可滚至末卡"
+  },
+  "tasks": [
+    {
+      "id": "TASK-5110",
+      "role": "qa",
+      "writeScope": [
+        "e2e/daily-picks.spec.ts"
+      ],
+      "title": "校正选股标签qa",
+      "objective": "主升浪、震荡低吸、突破回踩、小阳反包四标签与规则一致，手机可滚至末卡",
+      "covers": [
+        "AC-1"
+      ],
+      "validation": [
+        "npm run build"
+      ]
+    },
+    {
+      "id": "TASK-5111",
+      "role": "frontend",
+      "writeScope": [
+        "src/pages/DailyPicksPage.tsx"
+      ],
+      "title": "校正选股标签frontend",
+      "objective": "主升浪、震荡低吸、突破回踩、小阳反包四标签与规则一致，手机可滚至末卡",
+      "covers": [
+        "AC-1"
+      ],
+      "validation": [
+        "npm run build"
+      ]
+    }
+  ]
+}
