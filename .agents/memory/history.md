@@ -1,5 +1,11 @@
 # 历史工作记录
 
+## 2026-12-15 · DEV-049 · 开发工程 P0/P1
+
+主 Agent 集成规格、十个角色、CI、统一验证、Skill 与[经验记录](lessons-learned.md)。/root/git_v3 实现工作树、提交验收和返工，/root/eval_v3 实现三份契约和六例评测，/root/board_v3 实现离线看板、反馈和成本。/root/independent_review 发现零用例误通过、报告未上传、重复路径和返工历史缺失，已修复。/root/independent_qa 在临时仓库从导入跑到返工、快进合并与依赖解锁。此次实现按文件分工，工作树流程在临时 Git 仓库验收。
+
+干净目录 npm ci 后 npm run verify 通过，协调器 11、契约和评分 5、离线案例 6、Node 148 通过 1 跳过、Python 130 通过 31 跳过。npm run test:board 桌面和移动通过。旧队列 46 项有效，保留 TASK-026 原状态。未调用真实模型或实网行情，未部署。后续按任务追加实网验收。操作见[协作手册](../README.md)。
+
 ## 2026-12-15 · DEV-048 · 项目开发 Skill
 
 主 Agent 新建 `.agents/skills/market-breadth-dev`，skill_review 独立审查，skill_qa 用云端前 500 故障做只读场景验收。格式、界面元数据、14 个相对链接通过检查。未改业务代码，未运行实网测试。新会话可通过 `$market-breadth-dev` 调用，自动发现尚未在新会话验证。

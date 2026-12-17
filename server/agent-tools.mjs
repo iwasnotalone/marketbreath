@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {tool} from '@langchain/core/tools';
 import {calculate} from './platform/python.mjs';
 import {analysisPattern,mainBoardPattern} from './stock-scope.mjs';
 
@@ -14,6 +15,12 @@ const specs={
   backtest_ma:{description:'运行已有单股均线交叉回测：只做多、次日开盘执行、T+1、费用和滑点。遇除权区间拒绝；仅支持沪深主板，不能当作任意策略回测。',schema:z.object({symbol:z.string().regex(mainBoardPattern),...dates,fast:z.number().int().min(2).max(60),slow:z.number().int().min(5).max(120)}).strict()}
 };
 export const toolDefinitions=Object.entries(specs).map(([name,{description,schema}])=>({name,description,parameters:z.toJSONSchema(schema,{target:'draft-7'})}));
+export function createResearchTools(run){
+  return Object.entries(specs).map(([name,{description,schema}])=>tool(
+    async args=>['',await run(name,args)],
+    {name,description,schema,responseFormat:'content_and_artifact'}
+  ));
+}
 export function validateTool(name,args){
   if(!Object.hasOwn(specs,name))throw new Error('工具未开放：'+String(name).slice(0,80));
   const parsed=specs[name].schema.parse(args);

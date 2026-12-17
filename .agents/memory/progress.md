@@ -1,5 +1,9 @@
 # 近期进度
 
+## DEV-052 研究聊天接入 LangChain
+
+/root/model52 完成 DeepSeek bindTools，/root/tools52 完成 tool 和 ToolNode，主 Agent 集成中间件。/root/review52 发现取消时可能丢失已知用量，已修复并补回归。/root/qa52 模拟两轮工具对话等四项通过。Node 研究、图状态、计费测试 46 项通过。未做付费模型与真实行情联调，未部署。后续在平台测试账户核对实际用量。见[研究编排](../../docs/api/research-graph.md)。
+
 ## DEV-051 每日选股
 
 [使用、验收与缺口](../../docs/api/daily-picks.md)。TASK-5101～5108 依次为 sa-0-38f68c4a 规则、sa-1-0e4e0e69 行情、sa-2-82077a82 API、sa-0-68424f96 页面、sa-1-da39c207 跟踪、sa-2-4f5c70e5 CLI、协调者路由与记录、sa-1-7b5444ba 双端QA；sa-0-15f6ad2f 独立审查，sa-0-914a9150 收窄采样分钟，sa-1-ce18f57d 修正开盘顺序和不可入场去重。 远端部署和盘中验证待办。
@@ -9,9 +13,3 @@
 ## 2026-12-15 · DEV-050 · 精简开发流程
 
 单 Agent 更新协作规则与 Skill，按需委派、增量验证、精简输出。仅调整开发指南和记忆，未测业务。DEV-049 远端 CI 已通过。
-
-## 2026-12-15 · DEV-049 · 开发工程 P0/P1
-
-主 Agent 集成规格、十个角色、CI、统一验证、Skill 与[经验记录](lessons-learned.md)。/root/git_v3 实现工作树、提交验收和返工，/root/eval_v3 实现三份契约和六例评测，/root/board_v3 实现离线看板、反馈和成本。/root/independent_review 发现零用例误通过、报告未上传、重复路径和返工历史缺失，已修复。/root/independent_qa 在临时仓库从导入跑到返工、快进合并与依赖解锁。此次实现按文件分工，工作树流程在临时 Git 仓库验收。
-
-干净目录 npm ci 后 npm run verify 通过，协调器 11、契约和评分 5、离线案例 6、Node 148 通过 1 跳过、Python 130 通过 31 跳过。npm run test:board 桌面和移动通过。旧队列 46 项有效，保留 TASK-026 原状态。未调用真实模型或实网行情，未部署。后续按任务追加实网验收。操作见[协作手册](../README.md)。
