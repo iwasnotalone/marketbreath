@@ -49,7 +49,9 @@ export function plan(title = '', files = []) {
     board ||= file.startsWith('scripts/agent-board');
     if (!/^(src|e2e)\//.test(file)) continue;
     ui = true;
-    if (name === 'shared') specs.add('dashboard');
+    const exact = /^e2e\/([\w-]+)\.spec\.ts$/.exec(file);
+    if (exact) specs.add(exact[1]);
+    else if (name === 'shared') specs.add('dashboard');
     else if (/AiBacktestChart|ai-chart/i.test(file)) specs.add('ai-chart');
     else if (/credit|billing/i.test(file)) specs.add('credits');
     else if (/intraday/i.test(file)) specs.add('intraday');

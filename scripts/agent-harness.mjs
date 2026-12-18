@@ -32,6 +32,10 @@ function snapshot(task) {
     git('ls-files', '--others', '--exclude-standard', '-z', '--', '.', ':(exclude).runtime/harness/**')]
   const files = [...new Set(layers.flatMap(layer => layer.split('\0')).filter(Boolean))].sort()
   const impact = plan(task.title, files)
+  if (impact.commands.some(c => c.join(' ') === 'git diff --check HEAD')) {
+    impact.commands = [['git','diff','--check',task.base,current],
+      ['git','diff','--check','--cached',current], ['git','diff','--check']]
+  }
   const hash = createHash('sha256').update(JSON.stringify([current, layers, impact.commands]))
   hash.update(git('ls-files', '--stage', '-z'))
   for (const path of files) {
@@ -42,7 +46,7 @@ function snapshot(task) {
     else if (stat.isFile()) hash.update(readFileSync(path))
     else throw Error(`unsupported file: ${path}`)
   }
-  return { head: current, files, impact, fingerprint: hash.digest('hex') }
+  return { head: current, files, untracked: layers[3].split('\0').filter(Boolean), impact, fingerprint: hash.digest('hex') }
 }
 
 async function verify(command, index) {
@@ -99,6 +103,11 @@ async function main() {
   save(task)
   try {
     if (!before.files.length || !before.impact.commands.length) throw Error('empty changes or verification plan')
+    for (const file of before.untracked) {
+      if (/\.mdx?$/i.test(file) && lstatSync(file).isFile() && /[ \t]+\r?$|^(?:<{7}|={7}|>{7})(?: |$)/m.test(readFileSync(file,'utf8'))) {
+        throw Error(`untracked document whitespace or conflict: ${file}`)
+      }
+    }
     for (const command of before.impact.commands) {
       const result = await verify(command, task.results.length)
       task.results.push(result)

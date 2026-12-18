@@ -32,6 +32,20 @@ function repo(t, fixture = false) {
   return { git, run, write, state, env, cwd }
 }
 
+test('document checks include committed and untracked paths', t => {
+  const {git, write, run} = repo(t)
+  run(true, 'start', 'docs')
+  write('docs/b.md', 'bad  \n')
+  run(false, 'finish')
+  git('add', 'docs/b.md')
+  git('commit', '-qm', 'bad')
+  run(false, 'finish')
+  write('docs/b.md', 'ok\n')
+  git('add', 'docs/b.md')
+  git('commit', '-qm', 'fixed')
+  run(true, 'finish')
+})
+
 test('docs task: isolate active branch and include commits, index, working tree and new paths', t => {
   const { git, run, write, state } = repo(t)
   const base = git('rev-parse', 'HEAD')
@@ -70,7 +84,8 @@ test('finish runs fresh checks and cannot reuse a pass after failure', t => {
   write('docs/a.md', 'bad whitespace  \n')
   assert.match(run(false, 'finish'), /failed/)
   assert.equal(state().status, 'failed')
-  assert.notEqual(state().results[0].code, 0)
+  assert.equal(state().results.length, 3)
+  assert.notEqual(state().results.at(-1).code, 0)
   assert.ok(state().durationMs >= 0)
 })
 

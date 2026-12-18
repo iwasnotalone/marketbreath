@@ -10,6 +10,12 @@ test('documentation changes never run product tests', () => {
 });
 
 const browser = ['node', 'node_modules/@playwright/test/cli.js', 'test'];
+test('changed browser specs are selected directly', () => {
+  for (const name of ['admin','chat','lab']) {
+    const file = `e2e/${name}.spec.ts`;
+    assert.deepEqual(plan('', [file]).commands.filter(c => c[1] === browser[1]), [[...browser, file]]);
+  }
+});
 test('titles guide context but only changed files select tests', () => {
   const result = plan('每日选股', ['scripts/agent-coordinator.mjs']);
   assert.ok(result.context.includes('server/daily-picks.mjs'));
