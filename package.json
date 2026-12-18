@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "harness": "node scripts/agent-harness.mjs",
     "dev": "concurrently -k -n api,web \"node --watch server/index.mjs\" \"vite --host 0.0.0.0\"",
     "build": "tsc --noEmit && vite build",
     "start": "node server/index.mjs",

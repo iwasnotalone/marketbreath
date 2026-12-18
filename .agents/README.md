@@ -1,5 +1,7 @@
 # 多 Agent 开发
 
+默认由 Agent 在干净工作树用 `npm run -s harness -- start "任务"` 获取入口，改完用 `npm run -s harness -- finish` 自动选测。中断用 `resume`，不要求用户操作。只读不启动；复杂任务沿用 V3，已有等价验证时不重复叠加。见 [V4.1 边界](../docs/api/harness.md)。
+
 跨会话先看[当前进度和工作记录](memory/progress.md)，按[根目录接手流程](../AGENTS.md)恢复。单模块开发也要更新共享进度。
 
 简单改动单 Agent 处理。复杂或跨模块任务按根指南分工，按需查阅协调职责和架构。按 protocols/ 拆分和验收，角色职责见 roles/，允许的范围和推荐命令以 roles.json 为准。
