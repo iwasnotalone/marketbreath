@@ -12,8 +12,9 @@ function forbiddenTarget(file, specifier) {
   if (file === 'server/ai-performance.test.mjs' && specifier === '../src/ai-performance.ts') return
   if (file.startsWith('src/') && isBuiltin(specifier)) return 'Node builtin'
   const other = file.startsWith('src/') ? 'server' : 'src'
-  if (!specifier.startsWith('.') && !specifier.startsWith('/')) return
-  const target = path.resolve('/', path.dirname(file), specifier).split('/')[1]
+  const normalized = specifier.replaceAll('\\', '/').split(/[?#]/, 1)[0]
+  if (!normalized.startsWith('.') && !normalized.startsWith('/')) return
+  const target = path.resolve('/', path.dirname(file), normalized).toLowerCase().split('/')[1]
   if (target === other) return other
 }
 

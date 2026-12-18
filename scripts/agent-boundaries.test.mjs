@@ -53,6 +53,14 @@ test('the performance contract test has one exact cross-layer edge, not a direct
   assert.match(violations[1], /server\/ai-performance\.mjs/)
 })
 
+test('mixed-case Windows layer names and separators cannot bypass the rule', () => {
+  const errors = checkBoundaries({
+    'src/a.ts': `import '../Server/index.mjs'`,
+    'server/a.mjs': String.raw`require('..\\SRC\\main.tsx')`,
+  })
+  assert.equal(errors.length, 2)
+})
+
 test('check every JS and TS file under src and server', () => {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const files = {}
