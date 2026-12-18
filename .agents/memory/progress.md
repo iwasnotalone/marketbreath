@@ -2,6 +2,8 @@
 
 ## DEV-055 · Harness V4.3
 
+TASK-5501 追加：sa-0-e9a00c85 直接依赖提示，sa-1-d830b0b0 跨工作树接手；协调者限制检查点字段并补下一步。TASK-5504 更新指南。真实队列识别到已完成检查点的 HEAD 偏差，索引与接手测试 10 通过、1 项符号链接测试因 Windows 权限跳过。仅本地交付。
+
 TASK-5501：sa-0-eb6f1e78 复用与接手、sa-1-370bcc9b 索引、sa-2-77eb31c3 推进。TASK-5502：sa-3-07e327e3 选股 CI。TASK-5503：协调者[接手说明](../../docs/api/dev-055.md)。本地联合验证 lint、build、51/51、模拟选股浏览器 5/5 通过，check → finish 复用一次且 audit 通过。未验证远端 Actions、真实行情和付费模型。
 
 ## DEV-054 · Harness V4.2
