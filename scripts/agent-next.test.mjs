@@ -60,7 +60,7 @@ test('advance locks selection and resumes own work without crossing review gates
 
 test('failed rework is bounded, resets evidence and integration only previews newly ready work',t=>{
   const {root,put,state,run}=fixture(t);
-  const git=(cwd,...args)=>execFileSync('git',args,{cwd,stdio:'pipe'});
+  const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:'pipe'});
   mkdirSync(path.join(root,'server'),{recursive:true});
   git(root,'init','-b','main');
   git(root,'config','user.name','Test');
@@ -92,4 +92,52 @@ test('failed rework is bounded, resets evidence and integration only previews ne
   run('verify','TASK-1','qa','tester','pass','checked');
   assert.match(run('integrate','TASK-1'),/next: assign TASK-2/);
   assert.equal(state(2).status,'PLANNED');
+});
+
+test('handover is read only and reports worktree, checkpoint and branch/head drift without leaking env',t=>{
+  const {root,put,state,run}=fixture(t);
+  const git=(cwd,...args)=>execFileSync('git',args,{cwd,encoding:'utf8',stdio:'pipe'});
+  mkdirSync(path.join(root,'server'),{recursive:true});
+  git(root,'init','-b','main');
+  git(root,'config','user.name','Test');
+  git(root,'config','user.email','test@example.invalid');
+  writeFileSync(path.join(root,'server/check.test.mjs'),'// baseline');
+  git(root,'add','.');git(root,'commit','-m','baseline');
+  put(1,{writeScope:['server/check.test.mjs']});
+  run('advance','dev');
+  run('worktree','TASK-1');
+  const ws=state(1).workspace;
+  assert.ok(ws.path);
+  const ckpt=path.join(ws.path,'.runtime','harness','checkpoint.json');
+  const writeCkpt=obj=>{mkdirSync(path.dirname(ckpt),{recursive:true});writeFileSync(ckpt,JSON.stringify(obj));};
+  // Missing checkpoint reported without creating anything.
+  assert.match(run('next'),/checkpoint=missing/);
+  assert.equal(existsSync(ckpt),false);
+  // Valid checkpoint with current head: no drift.
+  const head=git(ws.path,'rev-parse','HEAD').trim();
+  writeCkpt({status:'active',head});
+  const ok=run('next');
+  assert.match(ok,/checkpoint=active/);
+  assert.match(ok,/action=resume/);
+  writeCkpt({status:'private-value',head:'private-value'});
+  assert.doesNotMatch(run('next'),/private-value/);
+  assert.match(ok,/drift=none/);
+  // Malformed checkpoint.
+  writeFileSync(ckpt,'{broken');
+  assert.match(run('next'),/checkpoint=invalid/);
+  // Branch drift.
+  writeCkpt({status:'active',head});
+  git(ws.path,'checkout','-b','drifted');
+  assert.match(run('next'),/branch=drifted/);
+  git(ws.path,'checkout','agents/TASK-1');
+  // Head drift after a new commit on the task branch.
+  writeFileSync(path.join(ws.path,'server/check.test.mjs'),'import test from "node:test"; test("ok",()=>{});');
+  git(ws.path,'add','.');git(ws.path,'commit','-m','drift');
+  assert.match(run('next'),/head=/);
+  // No secrets leak; next remains read only.
+  const out=run('next');
+  assert.doesNotMatch(out,/PORT/);
+  assert.doesNotMatch(out,/DATA_DIR/);
+  assert.equal(state(1).status,'RUNNING');
+  assert.equal(readFileSync(ckpt,'utf8'),JSON.stringify({status:'active',head}));
 });

@@ -77,12 +77,12 @@ async function run(command,id,next,...words){
     tasks.set(task.id,task);
   }
   const owners=checkQueue(tasks,roles);
-  if(command==='next')return console.log(summary(tasks,owners));
+  if(command==='next')return console.log(summary(tasks,owners,null,runtime));
   const context={runtime,tasks,root:process.env.AGENT_REPO||root};
   if(command==='advance'){
     if(!id||next!==undefined||!/^[\w./:@-]+$/.test(id))throw Error('advance AGENT_ID');
     const choice=pickup(tasks,owners,id);
-    if(!choice)return console.log(summary(tasks,owners,id));
+    if(!choice)return console.log(summary(tasks,owners,id,runtime));
     const {action,task}=choice;
     if(action==='resume')return console.log(`resume ${task.id} ${task.status} ${task.workspace?.path||''}`);
     const from=task.status;
@@ -125,7 +125,7 @@ async function run(command,id,next,...words){
   if(gitCommands.includes(command)){
     const note=await gitCommand(command,task,process.argv.slice(4),context);
     await save(task,from,note,command);
-    if(command==='integrate')console.log(summary(tasks,checkQueue(tasks,roles)));
+    if(command==='integrate')console.log(summary(tasks,checkQueue(tasks,roles),null,runtime));
     if(task.status==='FAILED')process.exitCode=1;
     return;
   }
