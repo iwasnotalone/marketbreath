@@ -1,5 +1,9 @@
 # 近期进度
 
+## 2026-12-18 · 每日选股列表与点击排序
+
+入选股票改为可横向滚动的指标表格，表头点击排序，默认按成交额从高到低；保留策略筛选、共振标记和展开详情。更新 e2e 用例与接口文档。`npm run build` 和 `npx playwright test e2e/daily-picks.spec.ts`（3 项）通过。未做真实行情与模型联调。改动未提交、未推送。
+
 ## DEV-052 研究聊天接入 LangChain
 
 /root/model52 完成 DeepSeek bindTools，/root/tools52 完成 tool 和 ToolNode，主 Agent 集成中间件。/root/review52 发现取消时可能丢失已知用量，已修复并补回归。/root/qa52 模拟两轮工具对话等四项通过。Node 研究、图状态、计费测试 46 项通过。未做付费模型与真实行情联调，未部署。后续在平台测试账户核对实际用量。见[研究编排](../../docs/api/research-graph.md)。

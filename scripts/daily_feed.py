@@ -26,7 +26,7 @@ def load(db, code, end):
     return [dict(zip(FIELDS, row)) for row in rows]
 
 
-def series(db, session, symbol, dates, quote, closed, warnings, cache_only):
+def series(db, session, symbol, dates, quote, closed, warnings, cache_only, mode=None):
     code = symbol[2:]
     previous = dates[-2]
     bars = load(db, code, previous)
@@ -37,7 +37,10 @@ def series(db, session, symbol, dates, quote, closed, warnings, cache_only):
         # different adjustment date or a post-close history for an intraday run.
         def guard():
             at = now()
-            if at.date().isoformat() != dates[-1] or (not closed and at.hour >= 15):
+            # now 模式在收盘后仍按实时快照运行；只取截止昨日的 qfq 历史，
+            # 不写当日 bar，因此不应被"跨交易时段"拦截。
+            if (at.date().isoformat() != dates[-1]
+                    or (not closed and at.hour >= 15 and mode != 'now')):
                 raise ValueError('历史请求已跨交易时段，请提前预热')
 
         guard()
@@ -61,7 +64,7 @@ def series(db, session, symbol, dates, quote, closed, warnings, cache_only):
     return bars[-min(n, WINDOW - 1):] + [quote['bar']]
 
 
-def stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only):
+def stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only, mode=None):
     dates = [b['date'] for b in benchmark]
     with requests.Session() as session:
         for symbol in symbols:
@@ -69,7 +72,7 @@ def stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only):
             if not quote:
                 continue
             try:
-                bars = series(db, session, symbol, dates, quote, closed, warnings, cache_only)
+                bars = series(db, session, symbol, dates, quote, closed, warnings, cache_only, mode)
             except DATA_ERRORS as exc:
                 warnings.append(f'{symbol} 历史行情不可用：{exc}')
                 continue
@@ -78,12 +81,19 @@ def stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only):
 
 
 def check_mode(mode, at):
-    if mode not in ('1430', 'manual', 'close', 'warm'):
+    if mode not in ('1430', 'manual', 'close', 'warm', 'now'):
         raise ValueError('无效行情模式')
     if mode == '1430' and (at.hour, at.minute) != (14, 30):
         raise ValueError('仅允许北京时间14:30:00至14:30:59采样')
     if mode == 'close' and at.hour < 15:
         raise ValueError('尚未收盘')
+    if mode == 'now':
+        minute = at.hour * 100 + at.minute
+        if at.weekday() >= 5:
+            raise ValueError('周末无实时行情')
+        # 交易时段 9:30-11:30、13:00-15:00，以及收盘后当日快照；午休与开盘前拒绝。
+        if not (930 <= minute <= 1130 or minute >= 1300):
+            raise ValueError('非实时交易时段：仅允许9:30-11:30、13:00-15:00或收盘后当日快照')
 
 
 def valid(quote, mode, at):
@@ -185,7 +195,8 @@ def prepare(db, mode):
         if not valid(quote, mode, at) or not quotes.eligible(symbol, quote['name']):
             warnings.append(f'{symbol} 快照过期、时点异常或已不符合股票池')
             del snapshots[symbol]
-    closed = at.hour >= 15
+    # now 模式按实时快照筛选，任何时点都不得把当日 bar 写成收盘历史。
+    closed = at.hour >= 15 and mode != 'now'
     prior = [b for b in history if b['date'] < day]
     if len(prior) < WINDOW or prior[-1]['close'] != index['prev']:
         raise ValueError('上证指数历史不足或昨收不一致')
@@ -195,7 +206,7 @@ def prepare(db, mode):
     if mode == '1430' and len(symbols) >= 100:
         cached = {r[0] for r in db.execute('SELECT code FROM bars WHERE date=?', (prior[-1]['date'],))}
         cache_only = sum(s[2:] in cached for s in symbols) >= 100
-    rows = stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only)
+    rows = stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only, mode)
     if mode == 'warm':
         if not sum(1 for _ in rows):
             raise ValueError('预热未取得有效历史行情')

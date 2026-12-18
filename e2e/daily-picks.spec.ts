@@ -6,6 +6,7 @@ const latest = {
 };
 const previous = { ...latest, id: 'prior', date: '2025-06-05', at: '2025-06-05T07:00:00Z', mode: 'close', count: 1, warnings: [] };
 const manual = { ...latest, id: 'new', mode: 'manual', count: 0, warnings: [] };
+const realtime = { ...latest, id: 'rt', mode: 'now', count: 1, warnings: [] };
 const signal = {
   code: '600001', name: '样本甲', strategy: 'trend', score: 91, amount: 1e8, quoteAt: latest.at,
   price: 10, stop: 9, target: 12, rr: 2, tradeScore: 82, streak: 2, times20: 4,
@@ -16,6 +17,7 @@ const items = [
   { ...signal, strategy: 'range', score: 70 }, signal,
   { ...signal, code: '600003', name: '样本丙', strategy: 'engulf', score: 80, amount: 2e8 },
 ];
+const realtimeItem = { ...signal, code: '600004', name: '实时样本', strategy: 'engulf', score: 88, amount: 5e8, version: 'engulf-yesterday-1.0' };
 
 async function checkWidth(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -30,12 +32,13 @@ for (const width of [1440, 375]) {
     const scans: unknown[] = [];
     let busy = false;
     await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { nickname: '测试', role: 'admin' } } }));
-    await page.route('**/api/daily-picks**', route => {
+    await page.route('**/api/daily-picks**', async route => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.pathname.endsWith('/scan')) {
         scans.push([req.method(), req.headers()['x-app-request'], req.postDataJSON()]);
         busy = true;
+        await new Promise(resolve => setTimeout(resolve, 1000));
         return route.fulfill({ status: 202, json: { busy } });
       }
       const old = url.searchParams.get('id') === previous.id;
@@ -52,36 +55,46 @@ for (const width of [1440, 375]) {
     await page.getByRole('link', { name: '每日选股' }).click();
     await expect(page).toHaveURL(/\/daily-picks$/);
     await expect(page.getByRole('heading', { name: '每日选股' })).toBeVisible();
-    const names = page.locator('article h2');
-    await expect(names).toHaveText(['样本甲', '样本丙', '样本乙']);
+    const rows = page.locator('table.dp-table tbody tr.dp-pick-row');
+    const names = rows.locator('.dp-stock strong');
+    await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
+    await expect(page.locator('th[aria-sort="descending"] button')).toContainText('成交额');
     await expect(page.getByRole('button', {name:'震荡低吸'})).toBeVisible();
     if (width === 375) {
       await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
-      await expect.poll(()=>page.evaluate(()=>document.querySelector('article:last-child')!.getBoundingClientRect().bottom <= document.querySelector('.app-nav')!.getBoundingClientRect().top)).toBe(true);
+      await expect.poll(()=>page.evaluate(()=>document.querySelector('table.dp-table tbody tr:last-child')!.getBoundingClientRect().bottom <= document.querySelector('.app-nav')!.getBoundingClientRect().top)).toBe(true);
       await page.evaluate(()=>window.scrollTo(0,0));
     }
     await expect(page.getByText('2 策略共振')).toBeVisible();
     await expect(page.locator('main strong').first()).toHaveText('2025-06-06 14:30:00 · 尾盘');
     await page.getByText(/数据提示/).click();
     await expect(page.getByText(latest.warnings[0])).toBeVisible();
-    const first = page.getByRole('article').first();
-    await expect(first).toContainText('风险 10.00%');
-    await expect(first).toContainText('空间 20.00%');
-    await expect(first.locator('.dp-returns').first().locator('b')).toHaveText(['3.00%', '-2.00%', '—', '—', '—']);
-    await first.locator('summary').first().click();
-    await expect(first.locator('details').first()).toContainText('突破平台');
+    const first = rows.first();
+    await expect(first).toContainText('3.00 亿');
+    await first.getByRole('button', {name:'展开样本乙详情'}).click();
+    const detail = page.locator('tr.dp-detail-row').first();
+    await expect(detail).toContainText('风险 10.00%');
+    await expect(detail).toContainText('空间 20.00%');
+    await expect(detail.locator('.dp-returns').first().locator('b')).toHaveText(['3.00%', '-2.00%', '—', '—', '—']);
+    await detail.locator('summary').first().click();
+    await expect(detail.locator('details').first()).toContainText('突破平台');
     await checkWidth(page);
     await page.screenshot({ path: info.outputPath('candidates.png'), fullPage: true });
-    const sort = page.getByLabel('排序');
-    await sort.selectOption('amount');
-    await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
-    await sort.selectOption('score');
+    await page.getByRole('button', {name:'按评分排序', exact:true}).click();
     await expect(names).toHaveText(['样本甲', '样本丙', '样本乙']);
+    await page.getByRole('button', {name:'按评分排序', exact:true}).click();
+    await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
+    await page.getByRole('button', {name:'按成交额排序', exact:true}).click();
+    await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
+    await page.getByRole('button', {name:'按成交额排序', exact:true}).click();
+    await expect(names).toHaveText(['样本甲', '样本丙', '样本乙']);
+    await page.getByRole('button', {name:'按成交额排序', exact:true}).click();
     for (const [tab, name] of [['主升浪', '样本甲'], ['震荡低吸', '样本甲'], ['突破回踩', '样本乙'], ['小阳反包', '样本丙'], ['共振', '样本甲']]) {
       await page.getByRole('button', { name: tab, exact: true }).click();
       await expect(names).toHaveText([name]);
-      await expect(page.locator('article .dp-signal')).toHaveCount(tab === '共振' ? 2 : 1);
     }
+    await rows.first().getByRole('button', {name:'展开样本甲详情'}).click();
+    await expect(page.locator('tr.dp-detail-row .dp-signal')).toHaveCount(2);
     await page.getByRole('button', { name: '综合', exact: true }).click();
     const history = page.getByLabel('历史批次');
     await history.selectOption(previous.id);
@@ -90,8 +103,8 @@ for (const width of [1440, 375]) {
     await checkWidth(page);
     const scan = page.getByRole('button', { name: '手动扫描' });
     await scan.click();
-    await expect(history).toHaveValue('');
     await expect(page.getByText(/扫描中/)).toBeVisible();
+    await expect(history).toHaveValue('');
     await expect(scan).toBeDisabled();
     busy = false;
     await expect(page.getByText('本批次无股票入选')).toBeVisible({ timeout: 8000 });
@@ -108,4 +121,61 @@ test('普通用户可查看空记录，不显示扫描入口', async ({ page }) 
   await page.getByRole('link', { name: '每日选股' }).click();
   await expect(page.getByText(/暂无扫描记录/)).toBeVisible();
   await expect(page.getByRole('button', { name: '手动扫描' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '立即获取' })).toBeVisible();
+});
+
+async function mockNowFlow(page: Page, role: 'admin' | 'user') {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const nows: unknown[] = [];
+  let busy = false;
+  await page.route('**/api/auth/me', route => route.fulfill({ json: { user: { nickname: role === 'admin' ? '测试' : '访客', role } } }));
+  await page.route('**/api/daily-picks**', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.pathname.endsWith('/now')) {
+      nows.push([req.method(), req.headers()['x-app-request'], req.postDataJSON()]);
+      busy = true;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      return route.fulfill({ status: 202, json: { busy } });
+    }
+    const done = nows.length > 0 && !busy;
+    return route.fulfill({ json: {
+      runs: done ? [realtime, latest, previous] : [latest, previous],
+      run: done ? realtime : latest,
+      items: done ? [realtimeItem] : items,
+      stats: [], busy,
+    } });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: '每日选股' }).click();
+  await expect(page).toHaveURL(/\/daily-picks$/);
+  await expect(page.getByRole('button', { name: '手动扫描' })).toHaveCount(role === 'admin' ? 1 : 0);
+  const nowBtn = page.getByRole('button', { name: '立即获取' });
+  await expect(nowBtn).toBeVisible();
+  await nowBtn.click();
+  await expect(page.getByText(/正在按当前价格筛选反包昨日的股票/)).toBeVisible();
+  await expect(nowBtn).toBeDisabled();
+  await expect.poll(() => nows).toEqual([['POST', 'stock-web', {}]]);
+  busy = false;
+  await expect(page.locator('main strong').first()).toHaveText('2025-06-06 14:30:00 · 实时', { timeout: 8000 });
+  await expect(page.getByRole('option', { name: /实时/ })).toHaveCount(1);
+  const names = page.locator('table.dp-table tbody tr.dp-pick-row .dp-stock strong');
+  await expect(names).toHaveText(['实时样本'], { timeout: 8000 });
+  const row = page.locator('table.dp-table tbody tr.dp-pick-row').first();
+  await expect(row).toContainText('反包昨日');
+  await page.getByRole('button', { name: '小阳反包', exact: true }).click();
+  await expect(names).toHaveText(['实时样本']);
+  await row.getByRole('button', { name: '展开实时样本详情' }).click();
+  await expect(page.locator('tr.dp-detail-row .dp-signal strong').first()).toHaveText('反包昨日 · 88 分');
+  await expect(nowBtn).toBeEnabled();
+  expect(errors).toEqual([]);
+}
+
+test('管理员立即获取：请求、状态文案与实时批次', async ({ page }) => {
+  await mockNowFlow(page, 'admin');
+});
+
+test('普通用户立即获取：入口可见可用，手动扫描仍隐藏', async ({ page }) => {
+  await mockNowFlow(page, 'user');
 });

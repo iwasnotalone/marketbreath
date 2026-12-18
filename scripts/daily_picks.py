@@ -117,6 +117,7 @@ def scan(db, mode):
     import daily_feed
     import daily_rules
     data = daily_feed.prepare(db, mode)
+    evaluate = daily_rules.evaluate_now if mode == 'now' else daily_rules.evaluate
     if mode in ('1430', 'close'):
         existing = db.execute('SELECT id FROM runs WHERE date=? AND mode=?', (data['date'], mode)).fetchone()
         if existing:
@@ -135,7 +136,7 @@ def scan(db, mode):
         raw = {key: value for key, value in row.items() if key != 'benchmark'}
         db.execute('INSERT INTO snapshots VALUES (?,?,?)', (run_id, row['code'], pack(raw)))
         valid += 1
-        for pick in daily_rules.evaluate(row['code'], row['name'], row['cap'], row['bars'], benchmark):
+        for pick in evaluate(row['code'], row['name'], row['cap'], row['bars'], benchmark):
             pick['quoteAt'] = row.get('quoteAt', data['at'])
             db.execute('INSERT INTO picks VALUES (?,?,?,?)',
                        (run_id, row['code'], pick['strategy'], encode(pick)))
@@ -152,7 +153,7 @@ def scan(db, mode):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--db', required=True)
-    parser.add_argument('--mode', required=True, choices=('list', 'manual', '1430', 'close', 'warm'))
+    parser.add_argument('--mode', required=True, choices=('list', 'manual', '1430', 'close', 'warm', 'now'))
     parser.add_argument('--id')
     args = parser.parse_args()
     try:

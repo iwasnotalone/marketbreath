@@ -71,10 +71,15 @@ export function createDailyPicks({requireAuth, requireAdmin, protectWrite}, {
     let message;
     try {
       const data = await run(mode);
-      message = mode==='warm' ? '每日选股行情预热完成'
-        : `每日选股 ${mode} ${data.run?.date || ''} 完成，入选 ${data.run?.count ?? data.items.length} 条`;
+      const count = data.run?.count ?? data.items.length;
+      message = mode==='now' ? `实时筛选 ${data.run?.date || ''} 完成，入选 ${count} 条`
+        : mode==='warm' ? '每日选股行情预热完成'
+        : `每日选股 ${mode} ${data.run?.date || ''} 完成，入选 ${count} 条`;
+      if (mode==='now') notice = message;
     } catch (err) {
-      notice = `${mode} ${err instanceof WorkerFailure ? err.message : '每日选股执行失败'}`;
+      notice = mode==='now'
+        ? `实时筛选失败：${err instanceof WorkerFailure ? err.message : '请检查行情与服务状态'}`
+        : `${mode} ${err instanceof WorkerFailure ? err.message : '每日选股执行失败'}`;
       message = notice;
     }
     try {
@@ -95,6 +100,22 @@ export function createDailyPicks({requireAuth, requireAdmin, protectWrite}, {
       .status(429).json({error:'扫描过于频繁，请稍后重试'});
     nextManual = time + 60_000;
     void execute('manual');
+    res.status(202).json({busy:true});
+  });
+  let nextNow = 0;
+  router.post('/now', protectWrite, requireAuth, (req,res) => {
+    if (!z.strictObject({}).safeParse(req.body).success || Object.keys(req.query).length) {
+      return res.status(400).json({error:'实时筛选仅接受空 JSON 对象'});
+    }
+    if (busy) return res.status(409).json({error:'已有选股任务运行中'});
+    const time = now();
+    if (time < nextNow) {
+      const retry = Math.ceil((nextNow-time)/1000);
+      return res.set('Retry-After',String(retry))
+        .status(429).json({error:`实时筛选过于频繁，请 ${retry} 秒后重试`});
+    }
+    nextNow = time + 10_000;
+    void execute('now');
     res.status(202).json({busy:true});
   });
   const enabled = env.DAILY_PICKS_SCHEDULE === '1';

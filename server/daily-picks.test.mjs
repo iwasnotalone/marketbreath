@@ -22,7 +22,10 @@ async function fixture(t, options) {
   const post = (role='admin',body={},header='stock-web') => fetch(url+'scan', {
     method:'POST',headers:{role,'Content-Type':'application/json','X-App-Request':header},body:JSON.stringify(body),
   });
-  return {...service,get,post};
+  const postNow = (role='user',body={},header='stock-web',query='') => fetch(url+'now'+query, {
+    method:'POST',headers:{role,'Content-Type':'application/json','X-App-Request':header},body:JSON.stringify(body),
+  });
+  return {...service,get,post,postNow};
 }
 
 test('authenticated list validates id and bounds concurrent readers', async t => {
@@ -54,6 +57,47 @@ test('manual scan requires protected admin write, returns immediately, excludes 
   assert.match(data.notice,/失败/);
   assert.doesNotMatch(data.notice,/private-path/);
   assert.equal((await post()).status,429);
+});
+
+test('now filter allows ordinary users, validates empty input, shares busy lock and cools down', async t => {
+  const pending = Promise.withResolvers();
+  const modes = [];
+  const {postNow,get} = await fixture(t,{
+    now:()=>123_456,
+    run:(mode)=>{ modes.push(mode); return mode==='list' ? empty : pending.promise; },
+  });
+  assert.equal((await postNow('')).status,401);
+  assert.equal((await postNow('user',{},'')).status,403);
+  assert.equal((await postNow('user',{mode:'now'})).status,400);
+  assert.equal((await postNow('user',{},'stock-web','?mode=now')).status,400);
+  const accepted = await postNow('user');
+  assert.equal(accepted.status,202);
+  assert.deepEqual(await accepted.json(),{busy:true});
+  assert.deepEqual(modes,['now']);
+  assert.equal((await postNow('user')).status,409);
+  assert.equal((await (await get()).json()).busy,true);
+  pending.resolve({...empty,run:{date:'2026-12-18',count:9}});
+  await new Promise(resolve => setImmediate(resolve));
+  const done = await (await get()).json();
+  assert.equal(done.busy,false);
+  assert.match(done.notice,/实时筛选.*9 条/);
+  const cooled = await postNow('user');
+  assert.equal(cooled.status,429);
+  assert.equal(cooled.headers.get('retry-after'),'10');
+  assert.match((await cooled.json()).error,/10 秒/);
+  assert.equal(modes.filter(mode => mode==='now').length,1);
+});
+
+test('now filter reports failures clearly without leaking worker details', async t => {
+  const pending = Promise.withResolvers();
+  const {postNow,get} = await fixture(t,{run:mode => mode==='list' ? empty : pending.promise});
+  assert.equal((await postNow()).status,202);
+  pending.reject(new Error('private-check-mode-detail'));
+  await new Promise(resolve => setImmediate(resolve));
+  const data = await (await get()).json();
+  assert.equal(data.busy,false);
+  assert.match(data.notice,/实时筛选失败/);
+  assert.doesNotMatch(data.notice,/private-check-mode-detail/);
 });
 
 test('opt-in Shanghai weekday schedule fires once per slot, never backfills, shares manual lock', async t => {
@@ -93,6 +137,9 @@ test('worker passes literal arguments, bounds output/time and hides stderr on fa
   await assert.rejects(invoke('setInterval(()=>{},1000)',{timeout:80}),/超时/);
   assert.deepEqual(await daily.runDaily('warm',undefined,{env:{PYTHON_BIN:process.execPath},
     args:['-e','console.log(JSON.stringify({total:10}))','--']}),{total:10});
+  const nowArgs = await daily.runDaily('now',undefined,{env:{PYTHON_BIN:process.execPath,
+    DAILY_PICKS_DB:'now.sqlite'},args:['-e',`console.log(JSON.stringify({...${JSON.stringify(empty)},runs:process.argv.slice(1)}))`,'--']});
+  assert.deepEqual(nowArgs.runs,['--db','now.sqlite','--mode','now']);
 });
 
 test('WeCom uses only configured robot, reports scan and delivery failures without secrets', async t => {

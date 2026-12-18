@@ -80,3 +80,28 @@ def engulf(bars):
         return signal("engulf", "small-1.0", t, low / 100, top / 100,
                       f"前高后调整{22-j}日，下半区小阳反包，回调低点防守，参考前高",
                       [("成交额超5亿", t["amount"] > 5e8), ("成交额未放大", t["amount"] <= y["amount"])])
+
+
+def engulf_yesterday(bars):
+    """实时反包昨日：bars[-1] 为今日实时 bar，bars[-2] 为昨日收盘 bar。
+
+    实时 bar 只用于本次快照，不写成收盘历史；止损/目标的下限与上限由 signal()
+    统一裁剪为低于/高于现价，否则记 None。
+    """
+    if len(bars) < 11:
+        return
+    y, t = bars[-2], bars[-1]
+    if not (y["close"] < y["open"]          # 昨日阴线
+            and t["close"] > t["open"]       # 今日阳线
+            and t["open"] <= y["close"]      # 今日开盘不高于昨收
+            and t["close"] >= y["open"]      # 今日收盘收复昨日开盘
+            and t["close"] > y["high"]       # 今日收盘站上昨日最高价
+            and t["amount"] >= 2e8):         # 今日累计成交额不低于2亿元
+        return
+    stop = min(y["low"], t["low"])
+    target = max(b["high"] for b in bars[-11:-1])  # 此前约10日最高价
+    return signal("engulf", "engulf-yesterday-1.0", t, stop, target,
+                  "实时反包昨日：今日阳线收复昨日阴线实体并站上昨日最高价",
+                  [("今日成交额超5亿", t["amount"] > 5e8),
+                   ("今日实体吞没昨日阴线实体",
+                    t["close"] - t["open"] >= y["open"] - y["close"])])
