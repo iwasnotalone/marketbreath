@@ -1,0 +1,31 @@
+name: DEV-055 Harness V4.3
+requirements: [自动索引、复用、接手、队列推进与独立浏览器验证]
+design: 现有入口按需触发，无新增服务，不越过独立验收。
+acceptance:
+  AC-01: 文件新增删除后模块索引重建，接手输出有界
+  AC-02: 仅同一任务未变且证据有效的低风险验证复用
+  AC-03: 选择就绪任务，跳过阻塞冲突，有限重试，不冒充实际委派
+  AC-04: CI 独立端口运行每日选股浏览器回归
+  AC-05: 接手说明和实测范围
+tasks:
+  - id: TASK-5501
+    role: backend
+    title: 轻量接手与推进
+    objective: 索引、验证复用、恢复、调度
+    writeScope: [scripts/agent-harness.mjs, scripts/agent-harness.test.mjs, scripts/agent-index.mjs, scripts/agent-index.test.mjs, scripts/agent-coordinator.mjs, scripts/agent-next.test.mjs, scripts/agent-next.mjs]
+    covers: [AC-01, AC-02, AC-03]
+    validation: ["npm run test:agents"]
+  - id: TASK-5502
+    role: devops
+    title: 选股离线 CI
+    objective: 独立端口只使用当前构建
+    writeScope: [.github/workflows/verify.yml, docs/operations/picks-ci.mjs, docs/operations/picks-static.mjs]
+    covers: [AC-04]
+    validation: ["npm run lint"]
+  - id: TASK-5503
+    role: coordinator
+    title: 接手指南和验收记录
+    objective: 记录新命令、使用限制和结果
+    writeScope: [.agents/README.md, .agents/memory/progress.md, docs/api/harness.md, docs/api/dev-055.md]
+    covers: [AC-05]
+    validation: ["npm run lint"]
