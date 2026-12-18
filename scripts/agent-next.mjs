@@ -60,8 +60,8 @@ export function handover(task,runtime){
   if(branch===null)drift.push('branch=no-worktree');
   else if(branch!==ws.branch)drift.push(`branch=${branch}!=${ws.branch}`);
   if(head!==null&&cpHead&&head!==cpHead)drift.push(`head=${head.slice(0,7)}!=${cpHead.slice(0,7)}`);
-  const action=task.status==='REVIEW'?'independent-review':task.status==='VERIFYING'?
-    (task.verification?.passed?'integrate':'independent-qa'):drift.length?'inspect-drift':
+  const action=drift.length?'inspect-drift':task.status==='REVIEW'?'independent-review':task.status==='VERIFYING'?
+    (task.verification?.passed?'integrate':'independent-qa'):
     ({missing:'start',invalid:'inspect-checkpoint',unknown:'inspect-checkpoint',finished:'audit',failed:'fix',checking:'inspect-lock'})[checkpoint]||'resume';
   return `${task.id} action=${action} checkpoint=${checkpoint} ${drift.length?drift.join(' '):'drift=none'} worktree=${expected}`;
 }

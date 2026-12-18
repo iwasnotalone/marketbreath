@@ -129,6 +129,12 @@ test('handover is read only and reports worktree, checkpoint and branch/head dri
   writeCkpt({status:'active',head});
   git(ws.path,'checkout','-b','drifted');
   assert.match(run('next'),/branch=drifted/);
+  const saved=state(1);
+  for(const status of ['REVIEW','VERIFYING']){
+    put(1,{...saved,status,verification:{passed:true}});
+    assert.match(run('next'),/action=inspect-drift/);
+  }
+  put(1,saved);
   git(ws.path,'checkout','agents/TASK-1');
   // Head drift after a new commit on the task branch.
   writeFileSync(path.join(ws.path,'server/check.test.mjs'),'import test from "node:test"; test("ok",()=>{});');
