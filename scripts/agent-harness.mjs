@@ -2,6 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util'
 import { plan } from './agent-impact.mjs'
 
 const dir = '.runtime/harness'
@@ -32,6 +33,13 @@ function snapshot(task) {
     git('ls-files', '--others', '--exclude-standard', '-z', '--', '.', ':(exclude).runtime/harness/**')]
   const files = [...new Set(layers.flatMap(layer => layer.split('\0')).filter(Boolean))].sort()
   const impact = plan(task.title, files)
+  // Broad checks already run these tests through test:agents.
+  if (!impact.commands.some(c => c[0] === 'npm' && ['test:agents','verify'].includes(c[2]))) {
+    const guards = []
+    if (files.some(f => /^(src|server)\/.*\.[cm]?[jt]sx?$/i.test(f))) guards.push('scripts/agent-boundaries.test.mjs')
+    if (impact.modules.includes('daily-picks') && files.some(f => !/\.mdx?$/i.test(f))) guards.push('scripts/agent-invariants.test.mjs')
+    if (guards.length) impact.commands.unshift(['node','--test',...guards])
+  }
   if (impact.commands.some(c => c.join(' ') === 'git diff --check HEAD')) {
     impact.commands = [['git','diff','--check',task.base,current],
       ['git','diff','--check','--cached',current], ['git','diff','--check']]
@@ -47,6 +55,26 @@ function snapshot(task) {
     else throw Error(`unsupported file: ${path}`)
   }
   return { head: current, files, untracked: layers[3].split('\0').filter(Boolean), impact, fingerprint: hash.digest('hex') }
+}
+
+const digest = tail => createHash('sha256').update(tail).digest('hex')
+
+function executedTests(command, output) {
+  const text = stripVTControlCharacters(output.toString()).replaceAll('\r', '\n')
+  const last = regex => [...text.matchAll(regex)].at(-1)
+  const [exe, first, second] = command
+  if ((exe === 'node' && first === '--test') ||
+      (exe === 'npm' && first === 'run' && second === 'test:agents')) {
+    return Number(last(/^[#ℹ]? *pass +(\d+) *$/gm)?.[1] ?? 0)
+  }
+  if (exe === 'python' && first === '-m' && second === 'unittest') {
+    const summary = last(/^Ran (\d+) tests? in [^\n]+\n+OK(?: \(([^)]*)\))?$/gm)
+    return summary ? Number(summary[1]) - Number(summary[2]?.match(/skipped=(\d+)/)?.[1] ?? 0) : 0
+  }
+  if (exe === 'node' && first.includes('playwright') && second === 'test') {
+    return Number(last(/^ *(\d+) passed\b/gm)?.[1] ?? 0)
+  }
+  return null
 }
 
 async function verify(command, index) {
@@ -66,9 +94,46 @@ async function verify(command, index) {
   const durationMs = Math.round(performance.now() - started)
   const log = `${dir}/check-${index}.log`
   writeFileSync(log, tail)
-  console.log(`${command.join(' ')}: ${code === 0 ? 'pass' : 'failed'} ${durationMs}ms ${log}`)
+  const executed = executedTests(command, tail)
+  const passed = code === 0 && (executed === null || executed > 0)
+  console.log(`${command.join(' ')}: ${passed ? 'pass' : 'failed'} ${durationMs}ms ${log}`)
   if (code !== 0) console.error(tail.toString().slice(-600))
-  return { command, code, durationMs, log }
+  return { command, code, durationMs, log, executed, digest: digest(tail) }
+}
+
+function audit() {
+  if (process.argv.length !== 3) throw Error('usage: audit')
+  if (existsSync(lock)) throw Error('harness busy')
+  if (!existsSync(checkpoint)) throw Error('missing checkpoint')
+  const raw = readFileSync(checkpoint, 'utf8')
+  let task
+  try { task = JSON.parse(raw) } catch { throw Error('invalid checkpoint') }
+  if (task?.status !== 'finished') throw Error('finished checkpoint required')
+  if (!task.title?.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(task.base)) throw Error('invalid checkpoint')
+  if (task.head !== head()) throw Error('stale HEAD')
+  const current = snapshot(task)
+  const commands = current.impact.commands
+  if (!current.files.length || current.fingerprint !== task.fingerprint ||
+      !isDeepStrictEqual(current.files, task.files) || !isDeepStrictEqual(current.untracked, task.untracked) ||
+      !isDeepStrictEqual(current.impact, task.impact)) throw Error('stale checkpoint or plan')
+  if (!commands.length || !Array.isArray(task.results) || commands.length !== task.results.length) {
+    throw Error('incomplete evidence')
+  }
+  commands.forEach((command, i) => {
+    const result = task.results[i]
+    const log = `${dir}/check-${i}.log`
+    const stat = lstatSync(log, { throwIfNoEntry: false })
+    if (result?.code !== 0 || !isDeepStrictEqual(result.command, command) ||
+        !Number.isSafeInteger(result.durationMs) || result.durationMs < 0 ||
+        result.log !== log || !stat?.isFile() || stat.size > 65536) throw Error(`invalid evidence: ${log}`)
+    const tail = readFileSync(log)
+    const executed = executedTests(command, tail)
+    if (result.digest !== digest(tail) || result.executed !== executed || (executed !== null && executed <= 0)) {
+      throw Error(`invalid evidence: ${log}`)
+    }
+  })
+  if (existsSync(lock) || readFileSync(checkpoint, 'utf8') !== raw) throw Error('checkpoint changed during audit')
+  console.log(`audit passed: ${commands.length} checks`)
 }
 
 async function main() {
@@ -83,7 +148,7 @@ async function main() {
   if (args.includes('--tokens')) throw Error('invalid --tokens')
   const title = args.join(' ').trim()
   if (action === 'start' ? !title : args.length || !['resume', 'check', 'finish'].includes(action)) {
-    throw Error('usage: start <title> | resume | check | finish [--tokens N]')
+    throw Error('usage: start <title> | resume | check | finish [--tokens N] | audit')
   }
   let task = existsSync(checkpoint) ? JSON.parse(readFileSync(checkpoint, 'utf8')) : null
   if (action === 'start') {
@@ -111,6 +176,7 @@ async function main() {
     for (const command of before.impact.commands) {
       const result = await verify(command, task.results.length)
       task.results.push(result)
+      if (result.code === 0 && result.executed !== null && result.executed <= 0) throw Error(`no executed tests: ${result.log}`)
       if (result.code !== 0) throw Error(`verification failed: ${result.log}`)
     }
     if (snapshot(task).fingerprint !== before.fingerprint) throw Error('stale: changed during verification')
@@ -129,12 +195,15 @@ async function main() {
 
 try {
   if (git('rev-parse', '--show-prefix').trim()) throw Error('run from repository root')
-  mkdirSync(dir, { recursive: true })
-  try { mkdirSync(lock) } catch (error) {
-    if (error.code === 'EEXIST') throw Error(`harness busy; check ${lock}`)
-    throw error
+  if (process.argv[2] === 'audit') audit()
+  else {
+    mkdirSync(dir, { recursive: true })
+    try { mkdirSync(lock) } catch (error) {
+      if (error.code === 'EEXIST') throw Error(`harness busy; check ${lock}`)
+      throw error
+    }
+    try { await main() } finally { rmSync(lock, { recursive: true }) }
   }
-  try { await main() } finally { rmSync(lock, { recursive: true }) }
 } catch (error) {
   console.error(error.message.slice(0, 600))
   process.exitCode = 1

@@ -93,7 +93,7 @@ test('npm shim changes same-size content during verification; log is bounded', t
   const { cwd, env, run, write, state } = repo(t, true)
   mkdirSync(join(cwd, '.runtime'))
   env.npm_execpath = join(cwd, '.runtime', 'npm shim.cjs')
-  write('.runtime/npm shim.cjs', `require('node:fs').writeFileSync('docs/a.md', 'after!'); console.log('x'.repeat(100000))`)
+  write('.runtime/npm shim.cjs', `require('node:fs').writeFileSync('docs/a.md', 'after!'); console.log('x'.repeat(100000)); console.log('# tests 1\\n# pass 1\\n# skipped 0')`)
   write('.runtime/agent-harness.mjs', readFileSync(new URL('./agent-harness.mjs', import.meta.url)))
   write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'S',commands:[['npm','run','test:agents']]})`)
   write('.git/info/exclude', '.runtime/\n')
@@ -109,4 +109,74 @@ test('reject missing token count and a concurrent writer', t => {
   assert.match(run(false, 'start', 'docs', '--tokens'), /invalid/)
   mkdirSync(join(cwd, '.runtime/harness/lock'), { recursive: true })
   assert.match(run(false, 'start', 'docs'), /busy/)
+})
+function runner(t, command) {
+  const fixture = repo(t, true)
+  const { cwd, write } = fixture
+  mkdirSync(join(cwd, '.runtime'))
+  write('.git/info/exclude', '.runtime/\n')
+  write('.runtime/agent-harness.mjs', readFileSync(new URL('./agent-harness.mjs', import.meta.url)))
+  write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'S',modules:[],commands:[${JSON.stringify(command)}]})`)
+  return fixture
+}
+
+for (const [name, command, file, skipped, passed] of [
+  ['node', ['node','--test','.runtime/test.cjs'], '.runtime/test.cjs',
+    `require('node:test').skip('skip',()=>{})`, `require('node:test')('ok',()=>{})`],
+  ['python', ['python','-m','unittest','discover','-s','.runtime'], '.runtime/test_sample.py',
+    'import unittest\nclass T(unittest.TestCase):\n @unittest.skip("skip")\n def test_a(self): pass',
+    'import unittest\nclass T(unittest.TestCase):\n def test_a(self): pass'],
+  ['playwright', ['node','.runtime/playwright/cli.js','test'], '.runtime/playwright/cli.js',
+    `console.log('  1 skipped')`, `console.log('  1 passed (2s)')`],
+  ['npm', ['npm','run','test:agents'], '.runtime/npm.cjs',
+    `console.log('# tests 1\\r\\n# pass 0\\r\\n# skipped 1')`, `console.log('# tests 1\\r\\n# pass 1\\r\\n# skipped 0')`],
+]) test(`${name}: zero exit requires executed tests`, t => {
+  const { cwd, env, write, run, state } = runner(t, command)
+  if (name === 'npm') env.npm_execpath = join(cwd, file)
+  if (name === 'playwright') mkdirSync(join(cwd, '.runtime/playwright'))
+  run(true, 'start', 'checks')
+  write('docs/a.md', 'change')
+  for (const text of [skipped, ...(name === 'node' ? [] : [''])]) {
+    write(file, text)
+    assert.match(run(false, 'finish'), /no executed tests|NO TESTS RAN/)
+    if (text || name !== 'python') assert.equal(state().results[0].code, 0)
+    assert.equal(state().status, 'failed')
+  }
+  write(file, passed)
+  run(true, 'finish')
+  assert.equal(state().results[0].executed, 1)
+})
+
+test('audit is read-only and requires exact finished evidence', t => {
+  const { run, git, write, state, cwd } = repo(t)
+  const path = '.runtime/harness/checkpoint.json'
+  assert.match(run(false, 'audit'), /checkpoint/)
+  run(true, 'start', 'docs')
+  write('docs/a.md', 'updated')
+  run(true, 'check')
+  assert.match(run(false, 'audit'), /finished/)
+  run(true, 'finish')
+  const saved = state()
+  assert.match(run(true, 'audit'), /audit passed/)
+  assert.deepEqual(state(), saved)
+  for (const mutate of [s => s.results.pop(), s => s.results.reverse(), s => s.results[0].code = 1,
+    s => s.impact.commands.pop(), s => delete s.fingerprint, s => delete s.results]) {
+    const copy = structuredClone(saved)
+    mutate(copy)
+    write(path, JSON.stringify(copy))
+    run(false, 'audit')
+    assert.deepEqual(state(), copy)
+  }
+  write(path, JSON.stringify(saved))
+  git('switch', '-qc', 'other')
+  assert.match(run(false, 'audit'), /branch/)
+  git('switch', '-q', 'main')
+  write('docs/a.md', 'UPDATED')
+  assert.match(run(false, 'audit'), /stale/)
+  write('docs/a.md', 'updated')
+  rmSync(join(cwd, saved.results[0].log))
+  assert.match(run(false, 'audit'), /evidence/)
+  write(saved.results[0].log, '')
+  git('commit', '--allow-empty', '-qm', 'new head')
+  assert.match(run(false, 'audit'), /HEAD/)
 })
