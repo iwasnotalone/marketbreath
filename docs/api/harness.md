@@ -1,4 +1,4 @@
-# Harness V4.1 · 本地开发助手
+# Harness V4.2 · 本地开发助手
 
 在已安装依赖、可信且干净的 Git 工作树根目录运行。只读讨论不启动。每个工作树一次一个任务，未提交的旧修改也会纳入验证；请隔离无关工作。标题不写密钥或用户数据。
 
@@ -6,10 +6,29 @@
 npm run -s harness -- start "调整每日选股展示"
 # 修改代码后直接执行，无需先 check
 npm run -s harness -- finish
+npm run -s harness -- audit   # 只读核对上次 finish 的证据是否仍有效
 ```
 
 中断后用 `npm run -s harness -- resume` 查看标题、分支、状态与当前计划，结合 `git status -sb` 查看文件。`stale` 表示快照已变。可选 `check` 做中途验证；`finish` 总是重新验证。失败后修复再 finish。分支不符先切回，基线必须仍是 HEAD 的祖先。空改动不会完成。强制终止留下 `.runtime/harness/lock` 时先确认无进程运行，再手动移走锁目录；放弃任务先归档检查点。
 
-标题只提示入口与风险，不执行标题中的文本。无文件时预估偏保守；实际按基线以来的提交、暂存、工作区和未跟踪文件重算。S 通常是文档，M 单模块，L 敏感、跨模块或未知，XL 至少三个非文档模块。纯文档检查各层差异和新增文件空白；选股、广度、AI、鉴权计费、协作按映射选测，未知路径用 `npm run verify`，不等于全量浏览器测试。UI 依赖 Playwright 浏览器；平台、真实行情与付费模型需另行独立验收，不主动开启实时开关。仅在可信仓库执行，命令继承本地环境。
+## 验收证据与门禁（V4.2）
+
+`finish` 与 `audit` 要求每项验证命令真正执行了测试，零执行的「绿」会被拒绝：
+
+- Node `--test` / `npm run test:agents` 从 TAP 的 `pass` 计数判定，空或全跳过不通过。
+- Python `unittest` 从 `Ran N tests … OK` 减去 `skipped=` 判定，空发现不通过。
+- Playwright 从 `N passed` 判定。
+- `audit` 只读核对：已完成状态、分支、HEAD、文件与指纹、命令结果与日志摘要完全一致；finish 后再有提交、改文件、删日志或篡改检查点都会报错，必须重新 finish。旧检查点没有日志摘要时需重新验证。
+
+自动门禁按真实改动注入，不增加命令：改动 `src/` 或 `server/` 的 JS/TS 时运行依赖边界检查；涉及每日选股时运行交易不变量。`npm run verify` 已包含这两类时不再重复。
+
+- 依赖边界（`scripts/agent-boundaries.mjs`）：`src/` 不得引用 `server/` 或 Node 内置模块，`server/` 不得引用 `src/`；覆盖相对嵌套、重导出、动态 import、`require`、`import =` 与 `import type`，路径和层名大小写、反斜杠均归一化。现有 `server/ai-performance.test.mjs → ../src/ai-performance.ts` 是唯一精确豁免。
+- 交易不变量（`scripts/agent-invariants.test.mjs`）：每日选股拒绝未来报价、14:30 校验报价分钟、T+1 双触点、盘中不可见当日收盘价。逐条断言，空跑或跳过不成立。
+
+## 范围与限制
+
+标题只提示入口与风险，不执行标题中的文本。无文件时预估偏保守；实际按基线以来的提交、暂存、工作区和未跟踪文件重算。S 通常是文档，M 单模块，L 敏感、跨模块或未知，XL 至少三个非文档模块。纯文档检查各层差异和新增文件空白；选股、广度、AI、鉴权计费、协作按映射选测，未知路径用 `npm run verify`，不等于全量浏览器测试。
 
 `.runtime/harness/checkpoint.json` 保存当前任务、指纹、命令结果、验证耗时 durationMs 和含等待的 elapsedMs；日志只留每条命令末尾 64 KiB。下一任务会覆盖，需比较时先归档。有实际统计才给 finish 追加 `--tokens 数字`，未知为 null，不估算节省率。仅本机恢复，不自动提交、推送、部署或替代 V3 独立审查及队列。验证期间文件变化会拒绝完成。
+
+边界与不变量门禁随 `npm run test:agents` 进入 `npm run verify`，已在 CI 生效。每日选股浏览器流程（`e2e/daily-picks.spec.ts`）在本地用模拟接口验证，尚未接入 CI 的浏览器步骤——CI 目前仅跑离线任务看板 `test:board`，业务 E2E 接入属于 DevOps 角色范围（`.github/workflows/**`），需单独任务。真实行情与付费模型不在此列，另行独立验收。
