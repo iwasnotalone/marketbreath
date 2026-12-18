@@ -1,5 +1,9 @@
 # 近期进度
 
+## DEV-055 · Harness V4.3
+
+TASK-5501：sa-0-eb6f1e78 复用与接手、sa-1-370bcc9b 索引、sa-2-77eb31c3 推进。TASK-5502：sa-3-07e327e3 选股 CI。TASK-5503：协调者[接手说明](../../docs/api/dev-055.md)。本地联合验证 lint、build、51/51、模拟选股浏览器 5/5 通过，check → finish 复用一次且 audit 通过。未验证远端 Actions、真实行情和付费模型。
+
 ## DEV-054 · Harness V4.2
 
 TASK-5401：sa-0-c2e333e9 证据门禁、sa-1-285a486b 依赖边界，协调者补交易不变量并整合；sa-0-55c43530 审查发现 Windows 大小写/反斜杠绕过边界检查，修复后 sa-0-2238c6fa 与 sa-1-8c6b00be 复验通过。075a9e8 门禁 38/38，126 文件依赖扫描 0 违规。TASK-5402：协调者接入 audit 与门禁说明。零执行或全跳过的「绿」会被拒绝；边界与不变量门禁随 test:agents 进入 CI。每日选股浏览器流程本地验证 5/5 通过但未接入 CI（.github/workflows 属 DevOps 范围），需单独任务。未做真实行情与付费模型联调、未部署。

@@ -1,4 +1,6 @@
-# Harness V4.2 · 本地开发助手
+# Harness V4.3 · 本地开发助手
+
+见 [V4.3 自动接手、复用和队列推进](dev-055.md)。检查点终态后不能直接再次 finish；要绑定最终提交，请在 start 之后、finish 之前提交。若已结束才发现证据过期，应走独立队列重新验证目标提交，不能复用旧结果。
 
 在已安装依赖、可信且干净的 Git 工作树根目录运行。只读讨论不启动。每个工作树一次一个任务，未提交的旧修改也会纳入验证；请隔离无关工作。标题不写密钥或用户数据。
 
@@ -9,7 +11,7 @@ npm run -s harness -- finish
 npm run -s harness -- audit   # 只读核对上次 finish 的证据是否仍有效
 ```
 
-中断后用 `npm run -s harness -- resume` 查看标题、分支、状态与当前计划，结合 `git status -sb` 查看文件。`stale` 表示快照已变。可选 `check` 做中途验证；`finish` 总是重新验证。失败后修复再 finish。分支不符先切回，基线必须仍是 HEAD 的祖先。空改动不会完成。强制终止留下 `.runtime/harness/lock` 时先确认无进程运行，再手动移走锁目录；放弃任务先归档检查点。
+中断后用 `npm run -s harness -- resume` 查看标题、分支、状态与当前计划，结合 `git status -sb` 查看文件。`stale` 表示快照已变。可选 `check` 做中途验证；`finish` 仅在满足 V4.3 复用条件时省去重复验证，`finish --fresh` 总是重新验证。失败后修复再 finish。分支不符先切回，基线必须仍是 HEAD 的祖先。空改动不会完成。强制终止留下 `.runtime/harness/lock` 时先确认无进程运行，再手动移走锁目录；放弃任务先归档检查点。
 
 ## 验收证据与门禁（V4.2）
 
@@ -31,4 +33,4 @@ npm run -s harness -- audit   # 只读核对上次 finish 的证据是否仍有�
 
 `.runtime/harness/checkpoint.json` 保存当前任务、指纹、命令结果、验证耗时 durationMs 和含等待的 elapsedMs；日志只留每条命令末尾 64 KiB。下一任务会覆盖，需比较时先归档。有实际统计才给 finish 追加 `--tokens 数字`，未知为 null，不估算节省率。仅本机恢复，不自动提交、推送、部署或替代 V3 独立审查及队列。验证期间文件变化会拒绝完成。
 
-边界与不变量门禁随 `npm run test:agents` 进入 `npm run verify`，已在 CI 生效。每日选股浏览器流程（`e2e/daily-picks.spec.ts`）在本地用模拟接口验证，尚未接入 CI 的浏览器步骤——CI 目前仅跑离线任务看板 `test:board`，业务 E2E 接入属于 DevOps 角色范围（`.github/workflows/**`），需单独任务。真实行情与付费模型不在此列，另行独立验收。
+边界与不变量随 `npm run test:agents` 进入 `npm run verify`。CI 配置在安装 Chromium 后运行每日选股模拟接口浏览器回归及离线任务看板。真实行情与付费模型另行验收。
