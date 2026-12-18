@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util'
 import { plan } from './agent-impact.mjs'
@@ -93,7 +93,8 @@ async function verify(command, index) {
   const code = await new Promise(resolve => child.on('close', resolve))
   const durationMs = Math.round(performance.now() - started)
   const log = `${dir}/check-${index}.log`
-  writeFileSync(log, tail)
+  rmSync(log, { force: true })
+  writeFileSync(log, tail, { flag: 'wx' })
   const executed = executedTests(command, tail)
   const passed = code === 0 && (executed === null || executed > 0)
   console.log(`${command.join(' ')}: ${passed ? 'pass' : 'failed'} ${durationMs}ms ${log}`)
@@ -112,6 +113,12 @@ function audit() {
   if (!task.title?.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(task.base)) throw Error('invalid checkpoint')
   if (task.head !== head()) throw Error('stale HEAD')
   const current = snapshot(task)
+  validateEvidence(task, current)
+  if (existsSync(lock) || readFileSync(checkpoint, 'utf8') !== raw) throw Error('checkpoint changed during audit')
+  console.log(`audit passed: ${current.impact.commands.length} checks`)
+}
+
+function validateEvidence(task, current) {
   const commands = current.impact.commands
   if (!current.files.length || current.fingerprint !== task.fingerprint ||
       !isDeepStrictEqual(current.files, task.files) || !isDeepStrictEqual(current.untracked, task.untracked) ||
@@ -132,12 +139,52 @@ function audit() {
       throw Error(`invalid evidence: ${log}`)
     }
   })
-  if (existsSync(lock) || readFileSync(checkpoint, 'utf8') !== raw) throw Error('checkpoint changed during audit')
-  console.log(`audit passed: ${commands.length} checks`)
+}
+
+const ttlMs = 15 * 60 * 1000
+
+function offline({ level, modules, commands }) {
+  if (!['S', 'M'].includes(level) || modules?.some(m => ['auth-billing', 'shared'].includes(m))) return false
+  if (Object.entries(env).some(([key, value]) => /(?:^|_)LIVE(?:_|$)/i.test(key) && value && !/^(0|false|no|off)$/i.test(value))) return false
+  return commands.every(([exe, first, ...rest]) => {
+    if (/playwright|browser|live|e2e/i.test([exe, first, ...rest].join(' '))) return false
+    return (exe === 'git' && first === 'diff' && rest[0] === '--check') ||
+      (exe === 'node' && first === '--test') ||
+      (exe === 'python' && first === '-m' && rest[0] === 'unittest') ||
+      (exe === 'npm' && first === 'run' && rest.length === 1 && rest[0] === 'test:agents')
+  })
+}
+
+// Never persist environment values. Unreadable optional inputs disable reuse only.
+function runtimeHash() {
+  try {
+    const configs = readdirSync('.').filter(f => /^\.env(?:\.|$)/i.test(f)).sort()
+    const inputs = [...configs, 'package.json', 'package-lock.json', 'node_modules/.package-lock.json']
+    return digest(JSON.stringify([process.cwd(), process.execPath, process.execArgv, process.versions,
+      process.platform, process.arch, Object.keys(env).sort().map(k => [k, env[k]]),
+      inputs.map(f => [f, existsSync(f) ? digest(readFileSync(f)) : null])]))
+  } catch { return null }
+}
+
+function evidenceKey(task, runtime) {
+  return digest(JSON.stringify([task.title, task.base, task.branch, task.startedAt, task.head,
+    task.fingerprint, task.results, task.checkedAt, runtime]))
+}
+
+function reusable(task, current) {
+  const age = Date.now() - task.checkedAt
+  if (task.status !== 'passed' || task.head !== current.head || !offline(current.impact) ||
+      !Number.isSafeInteger(task.checkedAt) || age < 0 || age > ttlMs) return false
+  const runtime = runtimeHash()
+  if (!runtime || task.evidenceKey !== evidenceKey(task, runtime)) return false
+  try { validateEvidence(task, current) } catch { return false }
+  return true
 }
 
 async function main() {
-  const [action, ...args] = process.argv.slice(2)
+  let [action = 'resume', ...args] = process.argv.slice(2)
+  const fresh = action === 'finish' && args.includes('--fresh')
+  if (fresh) args.splice(args.indexOf('--fresh'), 1)
   let tokens
   if (args.at(-2) === '--tokens') {
     const value = args.pop()
@@ -148,9 +195,10 @@ async function main() {
   if (args.includes('--tokens')) throw Error('invalid --tokens')
   const title = args.join(' ').trim()
   if (action === 'start' ? !title : args.length || !['resume', 'check', 'finish'].includes(action)) {
-    throw Error('usage: start <title> | resume | check | finish [--tokens N] | audit')
+    throw Error('usage: start <title> | resume | check | finish [--fresh] [--tokens N] | audit')
   }
   let task = existsSync(checkpoint) ? JSON.parse(readFileSync(checkpoint, 'utf8')) : null
+  if (action === 'start' && task?.title === title && task.status !== 'finished') action = 'resume'
   if (action === 'start') {
     if (task && task.status !== 'finished') throw Error('active task; use resume')
     task = { title, base: head(), branch: branch(), startedAt: Date.now(), status: 'active', tokens: null }
@@ -159,11 +207,27 @@ async function main() {
   const stale = task.fingerprint && task.fingerprint !== before.fingerprint
   console.log(`${task.title} | ${task.branch} ${before.head.slice(0, 10)} | ${task.status}${stale ? ' (stale)' : ''} | ${before.files.length} files | ${before.impact.level}`.slice(0, 400))
   if (action === 'resume' || action === 'start') {
+    const { moduleContext } = await import('./agent-index.mjs')
     console.log(JSON.stringify(before.impact).slice(0, 1200))
+    console.log(JSON.stringify(moduleContext(task.title, before.files)).slice(0, 600))
+    if (task.status === 'failed') console.log(`error: ${String(task.error ?? 'verification failed').slice(0, 240)}`)
+    const next = !before.files.length ? 'edit files' : task.status === 'failed' && !stale ? 'fix failure, then check' : 'finish'
+    console.log(`next: ${next}`)
     if (action === 'start') save({ ...task, ...before, tokens: tokens ?? null })
     return
   }
   const started = performance.now()
+  if (action === 'finish' && !fresh && reusable(task, before)) {
+    const updatedAt = Date.now()
+    save({ ...task, status: 'finished', tokens: tokens ?? task.tokens, reused: true,
+      updatedAt, elapsedMs: updatedAt - task.startedAt })
+    console.log(`finished: reused ${task.results.length} checks`)
+    return
+  }
+  const runtime = action === 'check' && offline(before.impact) ? runtimeHash() : null
+  delete task.error
+  delete task.evidenceKey
+  delete task.checkedAt
   Object.assign(task, before, { status: 'checking', results: [], tokens: tokens ?? task.tokens })
   save(task)
   try {
@@ -183,10 +247,15 @@ async function main() {
     task.status = action === 'finish' ? 'finished' : 'passed'
   } catch (error) {
     task.status = 'failed'
+    task.error = error.message.slice(0, 240)
     throw error
   } finally {
     task.durationMs = Math.round(performance.now() - started)
     task.updatedAt = Date.now()
+    if (task.status === 'passed' && runtime && runtime === runtimeHash()) {
+      task.checkedAt = task.updatedAt
+      task.evidenceKey = evidenceKey(task, runtime)
+    }
     task.elapsedMs = task.updatedAt - task.startedAt
     save(task)
   }

@@ -3,6 +3,8 @@ import path from 'node:path';
 import {z} from 'zod';
 import {gitCommand,gitCommands} from './agent-git.mjs';
 
+import {pickup,summary} from './agent-next.mjs';
+
 const root=path.resolve(import.meta.dirname,'..');
 const runtime=process.env.AGENT_RUNTIME || path.join(root,'.runtime','agents');
 const dir=path.join(runtime,'tasks');
@@ -64,13 +66,30 @@ function checkQueue(tasks,roles){
 async function run(command,id,next,...words){
   const {roles}=await json(path.join(root,'.agents','roles.json'));
   const tasks=new Map();
-  for(const name of (await readdir(dir)).sort()){
+  const names=await readdir(dir).catch(error=>{
+    if(command==='next'&&error.code==='ENOENT')return [];
+    throw error;
+  });
+  for(const name of names.sort()){
     if(!name.endsWith('.json'))continue;
     const task=schema.parse(await json(path.join(dir,name)));
     if(name!==task.id+'.json')throw Error('filename mismatch '+name);
     tasks.set(task.id,task);
   }
   const owners=checkQueue(tasks,roles);
+  if(command==='next')return console.log(summary(tasks,owners));
+  const context={runtime,tasks,root:process.env.AGENT_REPO||root};
+  if(command==='advance'){
+    if(!id||next!==undefined||!/^[\w./:@-]+$/.test(id))throw Error('advance AGENT_ID');
+    const choice=pickup(tasks,owners,id);
+    if(!choice)return console.log(summary(tasks,owners,id));
+    const {action,task}=choice;
+    if(action==='resume')return console.log(`resume ${task.id} ${task.status} ${task.workspace?.path||''}`);
+    const from=task.status;
+    const args=action==='assign'?[id]:[task.lastError||'retry failed validation'];
+    const note=await gitCommand(action,task,args,context);
+    return save(task,from,note,action);
+  }
   if(command==='plan'){
     const {plan}=await import('./agent-plan.mjs');
     return plan(id,{dir,tasks,schema,roles,checkQueue});
@@ -92,7 +111,7 @@ async function run(command,id,next,...words){
     }
     return;
   }
-  if(!['transition','brief',...gitCommands].includes(command))throw Error('Use validate | status | ready | brief | transition | plan | dashboard | report | rate | '+gitCommands.join(' | '));
+  if(!['transition','brief',...gitCommands].includes(command))throw Error('Use next | advance AGENT_ID | validate | status | ready | brief | transition | plan | dashboard | report | rate | '+gitCommands.join(' | '));
   const task=tasks.get(id);
   if(!task)throw Error('unknown task '+id);
   if(command==='brief'){
@@ -104,8 +123,9 @@ async function run(command,id,next,...words){
   }
   const from=task.status;
   if(gitCommands.includes(command)){
-    const note=await gitCommand(command,task,process.argv.slice(4),{runtime,tasks,root:process.env.AGENT_REPO||root});
+    const note=await gitCommand(command,task,process.argv.slice(4),context);
     await save(task,from,note,command);
+    if(command==='integrate')console.log(summary(tasks,checkQueue(tasks,roles)));
     if(task.status==='FAILED')process.exitCode=1;
     return;
   }
@@ -120,7 +140,7 @@ async function run(command,id,next,...words){
   await save(task,from,note,'status_changed');
 
   async function save(task,from,note,type){
-    const next=task.status;
+    const {id,status:next}=task;
     task.updatedAt=new Date().toISOString();
     task.createdAt ||= task.updatedAt;
     checkQueue(tasks,roles);
@@ -137,8 +157,9 @@ async function run(command,id,next,...words){
 
 async function main(){
   const args=process.argv.slice(2);
+  if(args[0]==='next')return run(...args);
   await mkdir(dir,{recursive:true});
-  if(!['transition','plan','rate',...gitCommands].includes(args[0]))return run(...args);
+  if(!['advance','transition','plan','rate',...gitCommands].includes(args[0]))return run(...args);
   const lock=path.join(runtime,'transition.lock');
   await mkdir(lock);
   try{await run(...args);}finally{await rmdir(lock);}

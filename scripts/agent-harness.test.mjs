@@ -50,7 +50,7 @@ test('docs task: isolate active branch and include commits, index, working tree 
   const { git, run, write, state } = repo(t)
   const base = git('rev-parse', 'HEAD')
   run(true, 'start', 'docs')
-  assert.match(run(false, 'start', 'docs'), /active/)
+  assert.match(run(false, 'start', 'other'), /active/)
   assert.match(run(false, 'finish'), /empty/)
   write('docs/b.md', 'commit\n')
   git('add', 'docs/b.md')
@@ -84,6 +84,7 @@ test('finish runs fresh checks and cannot reuse a pass after failure', t => {
   write('docs/a.md', 'bad whitespace  \n')
   assert.match(run(false, 'finish'), /failed/)
   assert.equal(state().status, 'failed')
+  assert.match(run(true), /error: verification failed: .*check-2.log\s+next: fix failure/)
   assert.equal(state().results.length, 3)
   assert.notEqual(state().results.at(-1).code, 0)
   assert.ok(state().durationMs >= 0)
@@ -94,6 +95,7 @@ test('npm shim changes same-size content during verification; log is bounded', t
   mkdirSync(join(cwd, '.runtime'))
   env.npm_execpath = join(cwd, '.runtime', 'npm shim.cjs')
   write('.runtime/npm shim.cjs', `require('node:fs').writeFileSync('docs/a.md', 'after!'); console.log('x'.repeat(100000)); console.log('# tests 1\\n# pass 1\\n# skipped 0')`)
+  write('.runtime/agent-index.mjs', `export const moduleContext = (title, files) => ['INDEX:' + title + ':' + files.join(',')]`)
   write('.runtime/agent-harness.mjs', readFileSync(new URL('./agent-harness.mjs', import.meta.url)))
   write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'S',commands:[['npm','run','test:agents']]})`)
   write('.git/info/exclude', '.runtime/\n')
@@ -115,8 +117,9 @@ function runner(t, command) {
   const { cwd, write } = fixture
   mkdirSync(join(cwd, '.runtime'))
   write('.git/info/exclude', '.runtime/\n')
+  write('.runtime/agent-index.mjs', `export const moduleContext = (title, files) => ['INDEX:' + title + ':' + files.join(',')]`)
   write('.runtime/agent-harness.mjs', readFileSync(new URL('./agent-harness.mjs', import.meta.url)))
-  write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'S',modules:[],commands:[${JSON.stringify(command)}]})`)
+  write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'M',modules:[],commands:[${JSON.stringify(command)}]})`)
   return fixture
 }
 
@@ -143,7 +146,8 @@ for (const [name, command, file, skipped, passed] of [
     assert.equal(state().status, 'failed')
   }
   write(file, passed)
-  run(true, 'finish')
+  if (name === 'playwright') run(true, 'check')
+  assert.doesNotMatch(run(true, 'finish'), /reused/)
   assert.equal(state().results[0].executed, 1)
 })
 
@@ -180,3 +184,41 @@ test('audit is read-only and requires exact finished evidence', t => {
   git('commit', '--allow-empty', '-qm', 'new head')
   assert.match(run(false, 'audit'), /HEAD/)
 })
+
+test('pickup is read-only and finish reuses audited check evidence', t => {
+  const { run, state, write } = runner(t, ['git','diff','--check'])
+  assert.match(run(true, 'start', 'docs'), /INDEX:docs/)
+  write('docs/a.md', 'edited')
+  run(true, 'check')
+  const saved = state()
+  for (const args of [[], ['start', 'docs']]) {
+    const output = run(true, ...args)
+    assert.match(output, /next: .*finish/)
+    assert.match(output, /INDEX:docs:docs\/a.md/)
+    assert.deepEqual(state(), saved)
+  }
+  assert.match(run(true, 'finish', '--tokens', '12'), /reused/)
+  assert.deepEqual(state().results, saved.results)
+  assert.equal(state().tokens, 12)
+  run(true, 'audit')
+})
+
+for (const reason of ['--fresh', 'environment', 'log', 'expired', 'title', 'live', 'risk']) {
+  test(`finish reruns checks: ${reason}`, t => {
+    const { run, write, env, state } = repo(t)
+    if (reason === 'live') env.AI_LIVE_TEST = '1'
+    run(true, 'start', reason === 'risk' ? 'migration' : 'docs')
+    write('docs/a.md', 'updated')
+    run(true, 'check')
+    const saved = state()
+    if (reason === 'environment') env.HARNESS_SAMPLE = 'changed'
+    if (reason === 'log') write(saved.results[0].log, 'invalid')
+    if (reason === 'expired') saved.checkedAt -= 3600000
+    if (reason === 'title') saved.title = 'different'
+    write('.runtime/harness/checkpoint.json', JSON.stringify(saved))
+    const output = run(true, 'finish', ...(reason === '--fresh' ? ['--fresh'] : []))
+    assert.match(output, /git diff --check .*: pass/)
+    assert.doesNotMatch(output, /reused/)
+    run(true, 'audit')
+  })
+}
