@@ -1,0 +1,23 @@
+name: DEV-053 Harness V4.1
+requirements: [按任务裁剪上下文，按真实差异验证，跨会话恢复]
+design: 复用 V3，零新依赖。start/finish 两步；check 和 resume 可选。未测不得报绿。
+acceptance:
+  AC-01: 模块索引与风险分级，未知路径扩大验证
+  AC-02: 本机状态恢复，验证失败阻止完成，摘要与耗时可查
+  AC-03: 接入脚本、交付说明和工作记录
+tasks:
+  - id: TASK-5301
+    title: 实现轻量工作流
+    objective: 本地 CLI、模块路由及临时 Git 回归
+    role: backend
+    writeScope: [scripts/agent-impact.mjs, scripts/agent-impact.test.mjs, scripts/agent-harness.mjs, scripts/agent-harness.test.mjs]
+    covers: [AC-01, AC-02]
+    validation: ["npm run test:agents"]
+  - id: TASK-5302
+    title: 协调接入
+    objective: 提供入口并记录验证与边界
+    role: coordinator
+    dependencies: [TASK-5301]
+    writeScope: [package.json, .agents/README.md, .agents/memory/progress.md, docs/api/harness.md]
+    covers: [AC-03]
+    validation: ["npm run test:agents"]
