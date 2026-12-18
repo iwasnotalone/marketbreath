@@ -1,0 +1,24 @@
+name: DEV-054 Harness V4.2
+requirements: [复用现有入口防止空测与过期证据、约束模块依赖、覆盖关键业务]
+design: 纯本地门禁，按提交复核，CI 复用 Chromium。不增加用户命令，不部署。
+acceptance:
+  AC-01: 拒绝空验收并可只读核查当前分支、提交、内容及任务状态
+  AC-02: 前后端依赖边界自动检查，覆盖违规和合法案例
+  AC-03: 锁定选股报价时点、T+1 和盘中不可见收盘价
+  AC-04: 复用 CI 浏览器步骤覆盖选股双端，记录限制
+tasks:
+  - id: TASK-5401
+    title: 验收与架构门禁
+    role: backend
+    objective: 证据检查、架构规则和选股不变量
+    writeScope: [scripts/agent-harness.mjs, scripts/agent-harness.test.mjs, scripts/agent-boundaries.mjs, scripts/agent-boundaries.test.mjs, scripts/agent-invariants.test.mjs]
+    covers: [AC-01, AC-02, AC-03]
+    validation: ["npm run test:agents"]
+  - id: TASK-5402
+    title: 关键浏览器流程与接入
+    role: coordinator
+    objective: 复用现有 CI 和记录交付证据
+    dependencies: [TASK-5401]
+    writeScope: [package.json, .agents/README.md, .agents/memory/progress.md, docs/api/harness.md]
+    covers: [AC-04]
+    validation: ["npm run test:agents"]
