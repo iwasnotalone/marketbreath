@@ -7,25 +7,41 @@ import {store} from './store.mjs';
 import {Models} from './models.mjs';
 import {emit} from './redis.mjs';
 import {chunks,tokens,checkConstraints} from './text.mjs';
-import {assert,tokenizerVersion,chunkVersion} from './config.mjs';
+import {assert,tokenizerVersion,chunkVersion,rerankMethod} from './config.mjs';
+import {rerank as embedRerank,loadExtractor} from './embed-rerank.mjs';
 import {calculate} from './python.mjs';
 import {span} from './telemetry.mjs';
 import {chatSystemPrompt} from '../chat-context.mjs';
 import {runAgent} from '../research-agent.mjs';
 import {modelConfig} from '../chat-models.mjs';
-export async function retrieve(task,version,models,signal,db=pool,{rerank=process.env.RERANK_ENABLED==='true'}={}) {
+// Singleton cache for the local embedding extractor so the ~10s model load happens
+// once per process, not per request. Remains null until first use; a failed load is
+// not cached, so the next request retries. `__setEmbeddingExtractor` exists for tests.
+let embeddingExtractor=null;
+export function __setEmbeddingExtractor(extractor){embeddingExtractor=extractor;}
+async function getEmbeddingExtractor(){
+  if(!embeddingExtractor)embeddingExtractor=await loadExtractor({model:process.env.EMBEDDING_MODEL,endpoint:process.env.HF_ENDPOINT,cacheDir:process.env.EMBEDDING_CACHE_DIR});
+  return embeddingExtractor;
+}
+export async function retrieve(task,version,models,signal,db=pool,{method=rerankMethod}={}) {
   signal.throwIfAborted();
   const accessible=await db.query("SELECT 1 FROM knowledge_versions v JOIN knowledge_bases b ON b.id=v.base_id WHERE v.id=$1 AND b.id=$2 AND b.owner_id=$3 AND v.status='ready'",[version.id,task.input.baseId,task.owner_id]);
   assert(accessible.rowCount,'规则版本不存在或尚未就绪',404);
   const start=Date.now(),question=task.input.question;
   const queryTokens=[...new Set(tokens(question))].slice(0,64);
-  const query=queryTokens.map(t=>"'"+t.replaceAll('\\','\\\\').replaceAll("'","''")+"'").join(' | ');
-  const filter='FROM knowledge_chunks c JOIN knowledge_versions v ON v.id=c.version_id JOIN knowledge_bases b ON b.id=v.base_id WHERE b.owner_id=$1 AND v.id=$2 AND b.id=$3 AND v.status=\'ready\'';
+  const query=queryTokens.map(t=>"'" +t.replaceAll('\\','\\\\').replaceAll("'","''")+"'").join(' | ');
+  const filter="FROM knowledge_chunks c JOIN knowledge_versions v ON v.id=c.version_id JOIN knowledge_bases b ON b.id=v.base_id WHERE b.owner_id=$1 AND v.id=$2 AND b.id=$3 AND v.status='ready'";
   const lexical=query?(await db.query(`SELECT c.id,c.content,c.ordinal,ts_rank_cd(c.search,to_tsquery('simple',$4),32) AS score ${filter} AND c.search @@ to_tsquery('simple',$4) ORDER BY score DESC,c.ordinal,c.id LIMIT 20`,[task.owner_id,version.id,task.input.baseId,query])).rows:[];
   let ranking=lexical.slice(0,8).map((_,index)=>({index,relevance_score:null})),degraded=null,rankingMethod='postgres';
-  if(rerank&&lexical.length){
-    try{ranking=await models.rerank(task,question,lexical,signal);rankingMethod='reranker';}
-    catch(error){if(signal.aborted||process.env.RERANK_ALLOW_FALLBACK!=='true')throw error;degraded='重排序不可用，采用关键词相关性排序';}
+  if(method!=='keyword'&&lexical.length){
+    if(method==='embedding'){
+      try{ranking=await embedRerank(question,lexical,await getEmbeddingExtractor());rankingMethod='embedding';}
+      catch(error){if(signal.aborted)throw error;degraded='嵌入重排序不可用，采用关键词相关性排序';}
+    }
+    else if(method==='reranker'){
+      try{ranking=await models.rerank(task,question,lexical,signal);rankingMethod='reranker';}
+      catch(error){if(signal.aborted||process.env.RERANK_ALLOW_FALLBACK!=='true')throw error;degraded='重排序不可用，采用关键词相关性排序';}
+    }
   }
   let budget=0;const selected=[];
   for(const rank of ranking){const item=lexical[rank.index];if(budget+item.content.length>6000)continue;selected.push({...item,rerankScore:rank.relevance_score});budget+=item.content.length;}

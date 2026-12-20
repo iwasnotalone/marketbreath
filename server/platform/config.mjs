@@ -2,6 +2,7 @@ import 'dotenv/config';
 export const enabled = process.env.AGENT_STACK === 'postgres';
 export const queues = {index:'knowledge.index',analysis:'agent.analysis',backtest:'quant.backtest'};
 export const retrievalMethod = 'keyword';
+export const rerankMethod = process.env.RERANK_METHOD || 'keyword';
 export const tokenizerVersion = 'intl-zh-word-v1';
 export const chunkVersion = 'paragraph-800-v1';
 export const terminal = status => ['completed','failed','cancelled','needs_review'].includes(status);
