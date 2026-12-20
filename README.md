@@ -114,9 +114,11 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 
 测试涵盖信号/成交时序、T+1、费用影响、未来价格不影响之前成交、涨停不成交、除权区间拒绝、过时分析禁止给出数量、任务重启恢复。浏览器测试会用真实 AKShare 数据完成分析与回测，并验证桌面、手机和刷新恢复。
 
-当前只使用 AKShare，展示最近一个月沪深 A 股的日级回溯统计。React + TypeScript + Vite + TanStack Query + ECharts 前端，Node.js / Express 只读 API，Python 采集与汇总。
+历史日线使用 AKShare，当日可由恢恢量化快照临时补充。React + TypeScript + Vite + TanStack Query + ECharts 前端，Node.js / Express 只读 API，Python 采集与汇总。
 
 ## 数据如何得到
+
+每日涨跌家数图、统计卡和明细在当日日线尚未采集时，共用分时图每分钟刷新的有效快照。午休与盘后显示实际采样时间，盘后采用 14:57 起的最后有效样本，不视为正式日线。快照剔除 ST、只计有成交股票，剔除数未知，涨跌合计不含平盘。失效或跨日撤下，同日 AKShare 到达后优先展示日线。快照不写入历史、不参与市场状态计算。
 
 1. `ak.stock_info_a_code_name()`：取得当前股票列表，保留沪深 A 股代码范围，包含 ST，排除北交所与 B 股。
 2. `ak.stock_zh_a_daily(adjust='')`：取得未复权日线。

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import BreadthChart, {type Candle} from './components/BreadthChart';
-import IntradayBreadth from './components/IntradayBreadth';
+import IntradayBreadth, {useDailySnapshot} from './components/IntradayBreadth';
 import MarketRegime from './components/MarketRegime';
 import './styles.css';
 import './apple-theme.css';
@@ -56,22 +56,30 @@ function App(){
     if(!response.ok)throw new Error((await response.json()).error || '服务暂时不可用');
     return response.json();
   },refetchInterval:60_000,retry:1});
-  const all=query.data?.records ?? [];const meta=query.data?.metadata;
+  const history=query.data?.records ?? [];const meta=query.data?.metadata;
+  const {point,refetch:refreshSnapshot}=useDailySnapshot();
+  // Display only: never pass a different universe to the regime calculation.
+  const snapshot=point && point.date>(history.at(-1)?.date??'') && point.up+point.down>0
+    ? {...point,total:point.up+point.down,covered:point.sample,excluded:null} : null;
+  const all=snapshot?[...history,snapshot]:history;
   const cutoff=range.endsWith('m')&&all.length?monthsBefore(all.at(-1)!.date,parseInt(range)):null;
   const records=custom?all.filter(row=>row.date>=custom[0]&&row.date<=custom[1]):cutoff?all.filter(row=>row.date>=cutoff):all.slice(-Number(range));const latest=records.at(-1);
   const rangeLabel=custom?'自定义时间':ranges.find(([value])=>value===range)?.[1];
   const partial=!custom&&!!(cutoff&&meta&&meta.start>cutoff);
   const ratio=latest?latest.up/latest.total*100:0;
+  const visibleSnapshot=snapshot && latest===snapshot?snapshot:null;
+  const historicalRows=records.filter((row):row is Row=>row.excluded!==null);
   return <div className="shell">
     <Header/>
-    <main><div className="intro"><div><div className="eyebrow">DAILY MARKET BREADTH / {rangeLabel}</div><h1>看见每天的市场涨跌。</h1><p>每日上涨与下跌家数，来自真实历史汇总数据。</p></div><button className="refresh" disabled={query.isFetching} onClick={()=>{void query.refetch();void indexQuery.refetch();}}>{query.isFetching?'读取中…':'↻ 刷新已采集数据'}</button></div>
-      {records.length>0&&latest&&<MarketRegime records={records} candles={indexQuery.data?.records??[]} universeSize={meta?.universeSize}/>}
+    <main><div className="intro"><div><div className="eyebrow">DAILY MARKET BREADTH / {rangeLabel}</div><h1>看见每天的市场涨跌。</h1><p>历史日线与当日涨跌家数，每分钟刷新。</p></div><button className="refresh" disabled={query.isFetching} onClick={()=>{void query.refetch();void indexQuery.refetch();void refreshSnapshot();}}>{query.isFetching?'读取中…':'↻ 刷新已采集数据'}</button></div>
+      {historicalRows.length>0&&<MarketRegime records={historicalRows} candles={indexQuery.data?.records??[]} universeSize={meta?.universeSize}/>}
       <IntradayBreadth/>
       <div className="status"><span className="status-dot"/>{latest?`${records[0].date} — ${latest.date}`:'等待数据'}<span className="divider">/</span>{records.length} 个交易日<span className="badge">历史仅 AKShare 数据</span></div>
       {partial&&<div className="notice coverage" role="status">{rangeLabel}数据尚未覆盖完整区间：目前已采集 {all[0].date} 至 {all.at(-1)!.date}，仅展示已有交易日，不补零。</div>}
       {meta&&<div className="notice coverage">当前沪深股票池 {format(meta.universeSize)} 只的历史回溯统计。每日有效覆盖及剔除数量见明细；不含北交所、已退市股票及无法可靠判断的记录，不等同于官方全市场家数。</div>}
       {query.isError&&<div className="notice error" role="alert">读取失败：{query.error.message}<button onClick={()=>{void query.refetch();void indexQuery.refetch();}}>重试</button></div>}
       {query.isPending?<div className="empty">正在读取历史统计…</div>:!latest?<div className="empty"><h2>暂无通过校验的历史数据</h2><p>未采集、未通过校验或只含测试样本的数据不会用于绘制市场走势。</p></div>:<>
+        {visibleSnapshot&&<p className="linked-range">{visibleSnapshot.date} · {visibleSnapshot.label} {visibleSnapshot.time}（北京时间） · 恢恢量化，剔除 ST、仅计有成交股票，正式日线到达后替换。</p>}
         <section className="cards" aria-label="最新交易日统计">{[
           {label:'上涨家数',value:format(latest.up),kind:'up',hint:latest.date,icon:'↗'},
           {label:'下跌家数',value:format(latest.down),kind:'down',hint:latest.date,icon:'↘'},
@@ -80,13 +88,14 @@ function App(){
         ].map(card=><article className={`card ${card.kind}`} key={card.kind}><div className="card-title">{card.label}<span>{card.icon}</span></div><div className="metric">{card.value}<small>{card.kind==='ratio'?'%':'家'}</small></div><div className="card-hint">{card.hint}</div></article>)}</section>
         <section className="panel"><div className="panel-heading breadth-heading"><div><h2>每日涨跌家数走势</h2><p>沪深 A 股 · 当前展示 {records.length} 个交易日 · 非交易日不补零</p></div><div className="ranges" aria-label="记录范围">{ranges.map(([value,label])=><button key={value} aria-pressed={!custom&&range===value} className={!custom&&range===value?'active':''} onClick={()=>{setRange(value);setCustom(null);}}>{label}</button>)}</div></div><p className="linked-range">同步时间：{records[0].date} — {latest.date} · 拖动底部滑块两端调整区间，拖动选中区域平移</p>
           {indexQuery.isError&&<div className="notice error" role="alert">{indexQuery.error.message}<button onClick={()=>indexQuery.refetch()}>重试指数行情</button></div>}
+          {visibleSnapshot&&<p className="linked-range">末点：{visibleSnapshot.label} {visibleSnapshot.time} · 与历史日线口径不同</p>}
           {indexQuery.isPending&&<p role="status">正在读取中证全指行情…</p>}
           <BreadthChart records={all} candles={indexQuery.data?.records??EMPTY_CANDLES} start={records[0].date} end={latest.date} onRange={(start,end)=>setCustom([start,end])}/>
           {indexQuery.data&&<p className="linked-range">指数来源：{indexQuery.data.metadata.source} · 日 K 线 · 红涨绿跌</p>}</section>
         {meta?.verification.snapshotCompared&&<div className="notice coverage">最新日对照（{meta.verification.date}）：AKShare / 乐咕乐股快照上涨 {format(meta.verification.snapshotUp!)}、下跌 {format(meta.verification.snapshotDown!)} 家。{meta.verification.latestMatched?'本次日线汇总与快照一致。':`本次日线汇总差异：上涨 ${meta.verification.upDifference}、下跌 ${meta.verification.downDifference} 家；保留差异，不用快照覆盖历史统计。`}{meta.verification.calendarMatched?'交易日期集合已核对。':''}</div>}
-        <section className="panel details"><div className="panel-heading"><div><h2>每日数据明细</h2><p>有效覆盖包含平盘；剔除项包括除权日、停牌、无参考价和缺失数据</p></div><span className="badge">{records.length} 条记录</span></div><div className="table-scroll"><table><thead><tr>{['日期','上涨家数','下跌家数','涨跌合计','有效覆盖','剔除数量','上涨占比'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{[...records].reverse().map(row=><tr key={row.date}><td>{row.date}</td><td className="up-text">{format(row.up)}</td><td className="down-text">{format(row.down)}</td><td>{format(row.total)}</td><td>{format(row.covered)}</td><td>{format(row.excluded)}</td><td>{(row.up/row.total*100).toFixed(1)}%</td></tr>)}</tbody></table></div></section>
+        <section className="panel details"><div className="panel-heading"><div><h2>每日数据明细</h2><p>有效覆盖包含平盘；剔除项包括除权日、停牌、无参考价和缺失数据</p></div><span className="badge">{records.length} 条记录</span></div><div className="table-scroll"><table><thead><tr>{['日期','上涨家数','下跌家数','涨跌合计','有效覆盖','剔除数量','上涨占比'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{[...records].reverse().map(row=><tr key={row.date}><td>{row.date}{row===snapshot&&` · ${snapshot.label}`}</td><td className="up-text">{format(row.up)}</td><td className="down-text">{format(row.down)}</td><td>{format(row.total)}</td><td>{format(row.covered)}</td><td>{row.excluded===null?'—':format(row.excluded)}</td><td>{(row.up/row.total*100).toFixed(1)}%</td></tr>)}</tbody></table></div></section>
       </>}
-      <section className="source"><h3>数据来源与统计口径</h3><p>{meta?.scope}</p><p>{meta?.methodology}</p><p>{meta?.historyNote}</p><p>历史数据来源：{meta?<a href={meta.sourceUrl} target="_blank" rel="noreferrer">{meta.source} ↗</a>:'等待导入'}{meta&&` · 导入时间 ${new Date(meta.collectedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}（北京时间）`}</p><p>本页刷新只读取已导入数据。采集更新失败会保留旧记录，并继续显示原日期范围。</p></section>
+      <section className="source"><h3>数据来源与统计口径</h3><p>{meta?.scope}</p><p>{meta?.methodology}</p><p>{meta?.historyNote}</p><p>历史数据来源：{meta?<a href={meta.sourceUrl} target="_blank" rel="noreferrer">{meta.source} ↗</a>:'等待导入'}{meta&&` · 导入时间 ${new Date(meta.collectedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}（北京时间）`}</p><p>刷新会读取已导入日线及当日分时快照。快照失效后仅展示已采集的日线。</p></section>
     </main><footer><span>复盘啦 · 用数据记录市场</span><span>DAILY BREADTH / V0.2</span></footer>
   </div>;
 }
