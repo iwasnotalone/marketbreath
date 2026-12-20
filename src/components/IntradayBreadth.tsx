@@ -35,6 +35,60 @@ async function load({signal}:{signal:AbortSignal}):Promise<Snapshot> {
   return data;
 }
 
+function snapshotTime(value:string) {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)) return NaN;
+  const ms = Date.parse(value);
+  const day = value.slice(0,10);
+  return Number.isFinite(ms) && new Date(day).toISOString().startsWith(day) ? ms : NaN;
+}
+
+function dailySnapshot(data:Snapshot, now:number) {
+  const {date,status,records} = data;
+  if (date !== shanghaiDate(now) || [0,6].includes(new Date(date).getUTCDay())) return;
+  const observed = snapshotTime(data.asOf);
+  const until = snapshotTime(data.validUntil);
+  if (!(observed <= now && until > observed) || shanghaiDate(observed) !== date) return;
+  if (!Array.isArray(records) || !records.every(r => typeof r?.time === 'string' && validTick(r) &&
+    r.sample > 0 && r.up + r.down + r.flat === r.sample)) return;
+  const last = records.at(-1);
+  if (!last) return;
+  const at = (time:string) => Date.parse(`${date}T${time}+08:00`);
+  const sampled = at(last.time);
+  if (sampled > observed) return;
+
+  // Lunch and closing snapshots outlive the live feed's validUntil.
+  let expiry:number, label:string;
+  if (now >= at('15:00:00')) {
+    if (status !== 'closed' || sampled < at('14:57:00')) return;
+    expiry = at('00:00:00') + 86400000;
+    label = '盘后快照';
+  } else if (now >= at('11:30:00') && now < at('13:00:00')) {
+    if (status !== 'break' || sampled < at('11:27:00')) return;
+    expiry = at('13:00:00');
+    label = '午休快照';
+  } else {
+    if (status !== 'live') return;
+    expiry = Math.min(until, sampled + 180000, now < at('11:30:00') ? at('11:30:00') : at('15:00:00'));
+    if (now >= expiry) return;
+    label = '盘中快照';
+  }
+  return {point:{...last,date,label},expiry};
+}
+
+export function useDailySnapshot() {
+  // IntradayBreadth owns polling; this observer only reads or manually refreshes the same query.
+  const {data,error,refetch} = useQuery({queryKey:['breadth-intraday'],queryFn:load,retry:false,enabled:false});
+  const [,setClock] = useState(0);
+  const snapshot = data && !error ? dailySnapshot(data,Date.now()) : undefined;
+  const expiry = snapshot?.expiry;
+  useEffect(() => {
+    if (!expiry) return;
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.max(0,expiry - Date.now()));
+    return () => clearTimeout(timer);
+  },[expiry]);
+  return {point:snapshot?.point,refetch};
+}
+
 // Reserve a small visual gap between the two 120-minute sessions.
 function x(row:Tick) {
   const m = minute(row.time);
