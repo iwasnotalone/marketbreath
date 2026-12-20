@@ -1,0 +1,21 @@
+name: DEV-059 移除市场环境卡片
+requirements: [市场广度不再展示市场环境]
+design: 移除页面挂载，保留分时和每日图表
+acceptance:
+  AC-01: 无市场环境卡且保留当日补点
+  AC-02: 浏览器确认卡片不存在及区间切换正常
+tasks:
+  - id: TASK-5901
+    title: 移除市场环境
+    role: coordinator
+    objective: 取消挂载并记录
+    writeScope: [src/main.tsx, .agents/memory/progress.md]
+    covers: [AC-01]
+    validation: ["npm run build"]
+  - id: TASK-5902
+    title: 更新卡片回归测试
+    role: qa
+    objective: 验证不再显示且区间切换正常
+    writeScope: [e2e/p1.spec.ts]
+    covers: [AC-02]
+    validation: ["npm run lint"]
