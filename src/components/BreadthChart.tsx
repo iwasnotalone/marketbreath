@@ -20,12 +20,12 @@ export default function BreadthChart({records,candles,start,end,onRange}:Props){
     const byDate=new Map(candles.map(row=>[row.date,row]));
     const ink=theme==='dark'?'#d2d2d7':'#515159';
     chart.setOption({animation:false,color:['#d74745','#168565'],
-      title:[{text:'中证全指 · 000985',left:12,top:8,textStyle:{fontSize:16,color:ink}},
-        {text:'每日涨跌家数',left:12,top:'48%',textStyle:{fontSize:16,color:ink}}],
+      title:[{text:'中证全指 · 000985',left:12,top:'48%',textStyle:{fontSize:16,color:ink}},
+        {text:'每日涨跌家数',left:12,top:8,textStyle:{fontSize:16,color:ink}}],
       tooltip:{trigger:'axis',confine:true,axisPointer:{type:'cross'}},
       axisPointer:{link:[{xAxisIndex:[0,1]}]},
-      legend:{data:['上涨','下跌'],top:'48%',right:12,textStyle:{color:ink}},
-      grid:[{left:68,right:24,top:48,height:'34%'},{left:68,right:24,top:'55%',bottom:88}],
+      legend:{data:['上涨','下跌'],top:8,right:12,textStyle:{color:ink}},
+      grid:[{left:68,right:24,top:'55%',bottom:88},{left:68,right:24,top:48,height:'34%'}],
       xAxis:[0,1].map(gridIndex=>({gridIndex,type:'category',data:dates,boundaryGap:true,axisLabel:{color:ink,formatter:(date:string)=>date.slice(5)},axisLine:{lineStyle:{color:'#86868b'}}})),
       yAxis:[{gridIndex:0,scale:true,name:'点'},{gridIndex:1,min:0,name:'家'}].map(axis=>({...axis,type:'value',axisLabel:{color:ink},nameTextStyle:{color:ink},splitLine:{lineStyle:{color:theme==='dark'?'#353538':'#e8e8ed'}}})),
       dataZoom:[{type:'slider',xAxisIndex:[0,1],left:68,right:24,bottom:12,height:28,filterMode:'filter',showDataShadow:false},
