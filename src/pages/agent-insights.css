@@ -31,3 +31,30 @@
   .agent-summary article{padding:10px;font-size:12px}
   .agent-summary strong{font-size:18px}
 }
+.effectiveness{margin-bottom:32px;padding-bottom:28px;border-bottom:1px solid var(--line);color:var(--ink);line-height:1.6}
+.effectiveness h1{margin:0 0 4px}
+.effectiveness [role=group]{display:flex;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface);max-width:100%}
+.effectiveness button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;padding:6px 12px;min-height:38px;cursor:pointer}
+.effectiveness button:hover,.effectiveness summary:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.effectiveness button[aria-pressed=true],.effectiveness [role=alert] button{background:#ad2335;color:white}
+.effectiveness .agent-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.effectiveness article,.effect-box{background:var(--surface)}
+.effectiveness article:first-child{background:color-mix(in srgb,#d73a49 7%,var(--surface))}
+.effect-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+.effect-box{min-width:0;border:1px solid var(--line);padding:16px;border-radius:14px;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.effect-scroll{overflow:auto;margin-top:14px}
+.effectiveness table{width:100%;min-width:0;border-collapse:collapse}
+.effectiveness :is(td,th){padding:10px 7px;text-align:right;white-space:nowrap;font-size:13px;border-bottom:1px solid var(--line)}
+.effectiveness :is(td,th):first-child{text-align:left;min-width:90px;white-space:normal}
+.effectiveness summary{cursor:pointer;padding:12px 4px;border-top:1px solid var(--line)}
+.effectiveness summary span{display:block;margin-left:16px;color:var(--secondary)}
+.effect-path{background:color-mix(in srgb,var(--ink) 4%,transparent);border-radius:10px;padding:12px}
+.effect-path ol{padding-left:22px;margin:8px 0 0}
+@media(max-width:960px){.effect-columns{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){
+  .knowledge-layout:has(>.effectiveness){padding:18px 12px;min-width:0}
+  .effectiveness .agent-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .effectiveness [role=group]{width:100%}
+  .effectiveness button{flex:1;padding:6px 2px;min-height:42px}
+  .effect-box{padding:12px}
+}

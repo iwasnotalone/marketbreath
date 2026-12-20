@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
+import RecallPanel from './RecallPanel';
+import {useIsMutating,useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import '../pages/agent-insights.css';
 
 type Memory={text:string;updatedAt:string|null};
@@ -15,7 +16,7 @@ async function request(method:'GET'|'PUT'|'DELETE',text?:string,signal?:AbortSig
   return data;
 }
 
-export default function ResearchMemory({userId}:{userId:string}){
+export default function ResearchMemory({userId,recall}:{userId:string;recall?:boolean}){
   const dialog=useRef<HTMLDialogElement>(null);
   const client=useQueryClient();
   const queryKey=['research-memory',userId];
@@ -29,7 +30,8 @@ export default function ResearchMemory({userId}:{userId:string}){
   });
   const text=draft??memory.data?.text??'';
   const count=Array.from(text).length;
-  const busy=update.isPending;
+  const savingRecall=useIsMutating({mutationKey:['research-recall',userId]});
+  const busy=update.isPending||savingRecall>0;
   useEffect(()=>{if(open)dialog.current?.showModal();},[open]);
   return <>
     <button className="memory-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}>研究记忆</button>
@@ -47,6 +49,7 @@ export default function ResearchMemory({userId}:{userId:string}){
           <button className="primary" disabled={busy||!text.trim()||count>500||text.trim()===memory.data.text} onClick={()=>update.mutate(text.trim())}>保存记忆</button>
         </div>
       </>)}
+      {recall&&<RecallPanel userId={userId}/>}
     </dialog>}
   </>;
 }

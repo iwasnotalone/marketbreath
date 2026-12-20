@@ -1,0 +1,13 @@
+.memory-editor:has(.recall-panel){max-height:90dvh;overflow-y:auto;overscroll-behavior:contain}
+.recall-panel,.recall-item{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;overflow-wrap:anywhere}
+.recall-panel label,.recall-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.recall-panel input[type=checkbox]{width:20px;height:20px;cursor:pointer}
+.recall-item{margin-bottom:12px}
+.recall-item textarea{height:96px;margin:8px 0;box-sizing:border-box}
+.answer-rating{margin-top:6px;font-size:14px;overflow-wrap:anywhere;white-space:normal}
+.rating-editor{display:grid;gap:10px;padding:12px 0}
+.answer-rating button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+@media(max-width:720px){
+  .recall-panel button,.recall-panel label,.answer-rating button{min-height:44px}
+  .memory-editor:has(.recall-panel){padding:14px}
+}
