@@ -58,8 +58,8 @@ const breadthPayload = {
   },
 };
 
-test.describe('P1 仪表盘市场环境', () => {
-  test('最近历史市场环境随区间重算，不读取区间外或未来数据', async ({page}) => {
+test.describe('P1 仪表盘广度看板', () => {
+  test('移除市场环境卡片，保留分时、日线图和区间明细', async ({page}) => {
     await page.setViewportSize(desktop);
     await mockAuth(page, userA);
     await page.route(/\/api\/breadth\/year$/, route => route.fulfill({json: breadthPayload}));
@@ -70,36 +70,17 @@ test.describe('P1 仪表盘市场环境', () => {
 
     await page.goto('/');
     const regime = page.locator('section[aria-label="市场环境"]');
-    await expect(regime).toBeVisible();
     await expect(page.getByRole('button', {name: '最近一个月', exact: true})).toHaveAttribute('aria-pressed', 'true');
 
     // Default 最近一个月 keeps only 2026-02-20, 2026-03-02 and 2026-03-10.
     await expect(page.locator('tbody tr')).toHaveCount(3);
-    await expect(regime.locator('.p1-row').first().locator('time')).toHaveText('2026-03-10');
-    await expect(regime.locator('.p1-tag')).toHaveText('分化');
-    const trend = regime.locator('.p1-metrics > div').filter({hasText: '近 5 日趋势'});
-    await expect(trend.locator('strong')).toHaveText('—');
-    await expect(regime.getByText('近 5 日有效广度不足，不判断修复。')).toBeVisible();
-    await expect(regime).toContainText('上涨 / 下跌');
-    await expect(regime.locator('.p1-metrics > div').filter({hasText: '上涨 / 下跌'}).locator('strong')).toHaveText('55.00% / 45.00%');
-    await expect(regime.locator('.p1-metrics > div').filter({hasText: '中证全指'}).locator('strong')).toHaveText('0.45%');
-    await expect(regime).toContainText('较 2026-03-02 收盘');
-    const recent = regime.locator('details').filter({hasText: '近期状态'});
-    await expect(recent.locator('summary')).toHaveText('近期状态 · 最近 3 个交易日');
-    await recent.locator('summary').click();
-    await expect(recent.locator('.p1-item')).toHaveCount(3);
-    expect(await recent.locator('.p1-item time').allTextContents()).toEqual(['2026-03-10', '2026-03-02', '2026-02-20']);
-    await expect(regime).not.toContainText('2025-12-15');
-    await expect(regime).not.toContainText('2026-03-11');
+    await expect(page.locator('section.intraday-panel')).toBeVisible();
+    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.locator('tbody tr').first()).toBeVisible();
+    await expect(regime).toHaveCount(0);
 
-    // Expanding to 近三个月 includes older sessions, so the 4-day baseline and 修复 state become available.
     await page.getByRole('button', {name: '近三个月', exact: true}).click();
     await expect(page.locator('tbody tr')).toHaveCount(23);
-    await expect(regime.locator('.p1-tag')).toHaveText('修复');
-    await expect(trend.locator('strong')).toHaveText('30.00% → 55.00%');
-    await expect(regime.getByText('近 5 日有效广度不足，不判断修复。')).toHaveCount(0);
-    await expect(recent.locator('summary')).toHaveText('近期状态 · 最近 5 个交易日');
-    await expect(recent.locator('.p1-item')).toHaveCount(5);
 
     // Shrinking back to 近 7 日 must keep only the last seven sessions and never show older/future dates.
     await page.getByRole('button', {name: '近 7 日', exact: true}).click();
@@ -107,11 +88,8 @@ test.describe('P1 仪表盘市场环境', () => {
     const lastSeven = await page.locator('tbody tr td:first-child').allTextContents();
     expect(lastSeven).toHaveLength(7);
     expect(lastSeven).not.toContain('2025-12-15');
-    await expect(recent.locator('.p1-item')).toHaveCount(5);
-    const shownDates = await recent.locator('.p1-item time').allTextContents();
-    for (const date of shownDates) expect(lastSeven).toContain(date);
-    await expect(regime.locator('.p1-row').first().locator('time')).toHaveText('2026-03-10');
-    await expect(regime).not.toContainText('2026-03-11');
+    expect(lastSeven).toContain('2026-03-10');
+    expect(lastSeven).not.toContain('2026-03-11');
 
     await page.getByRole('button', {name: '最近一个月', exact: true}).click();
     await expect(page.locator('tbody tr')).toHaveCount(3);
@@ -120,7 +98,7 @@ test.describe('P1 仪表盘市场环境', () => {
 
     await page.setViewportSize(mobile);
     await expectNoHorizontalOverflow(page);
-    await expect(regime.getByText('近 5 日有效广度不足，不判断修复。')).toBeVisible();
+    await expect(regime).toHaveCount(0);
     await page.screenshot({path: 'artifacts/p1-regime-390.png', fullPage: true});
   });
 });
