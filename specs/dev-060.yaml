@@ -1,0 +1,21 @@
+name: DEV-060 广度图上下顺序
+requirements: [中证全指放到下方]
+design: 对调网格位置和标题图例，保持坐标和联动
+acceptance:
+  AC-01: 涨跌家数在上，中证全指在下，时间联动正常
+  AC-02: 记录验收
+tasks:
+  - id: TASK-6001
+    role: frontend
+    title: 交换上下图
+    objective: 调整联动图布局
+    writeScope: [src/components/BreadthChart.tsx]
+    covers: [AC-01]
+    validation: ["npm run build"]
+  - id: TASK-6002
+    role: coordinator
+    title: 验收记录
+    objective: 记录布局和验证
+    writeScope: [.agents/memory/progress.md]
+    covers: [AC-02]
+    validation: ["npm run lint"]
