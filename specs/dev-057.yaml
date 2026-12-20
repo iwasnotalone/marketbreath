@@ -1,0 +1,32 @@
+name: DEV-057 知识库语义重排
+requirements: [本地 bge 重排 keyword 召回，环境开关，失败回退，不落库向量]
+design: keyword 召回 top20 不变，本地小模型只做语义排序；模型走 hf-mirror 懒加载并本地缓存；不新增向量列。Spike 已验证 bge-small-zh-v1.5 加载约 10s、内存约 170MB。
+acceptance:
+  AC-01: 本地 bge 语义重排，keyword 召回不变，embedding 只排序
+  AC-02: RERANK_METHOD keyword|embedding|reranker 三分支，embedding 失败回退 keyword 且不中断
+  AC-03: 懒加载、模型本地缓存、不落库向量、不动选股规则
+  AC-04: capabilities 暴露与文档
+tasks:
+  - id: TASK-5701
+    title: 本地重排模块
+    role: backend
+    objective: 可注入的本地 bge 重排与单测
+    writeScope: [server/platform/embed-rerank.mjs, server/embed-rerank.test.mjs]
+    covers: [AC-01, AC-03]
+    validation: ["node --test server/embed-rerank.test.mjs"]
+  - id: TASK-5702
+    title: 检索接入
+    role: backend
+    objective: 三分支与回退
+    dependencies: [TASK-5701]
+    writeScope: [server/platform/pipeline.mjs, server/platform/config.mjs, server/platform/routes.mjs, server/retrieve.test.mjs]
+    covers: [AC-02, AC-04]
+    validation: ["node --test server/retrieve.test.mjs"]
+  - id: TASK-5703
+    title: 依赖与环境说明
+    role: coordinator
+    objective: 依赖、环境变量与文档
+    dependencies: [TASK-5701, TASK-5702]
+    writeScope: [package.json, package-lock.json, docs/api/dev-057.md, .agents/memory/progress.md, .agents/memory/decisions.md]
+    covers: [AC-04]
+    validation: ["npm run lint"]
