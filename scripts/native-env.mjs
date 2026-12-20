@@ -9,7 +9,7 @@ const secretFile=path.join(runtime,'credentials.json');
 const credentials=fs.existsSync(secretFile)?JSON.parse(fs.readFileSync(secretFile,'utf8')):{postgres:randomBytes(24).toString('hex'),rabbit:randomBytes(24).toString('hex'),cookie:randomBytes(24).toString('hex')};
 if(!fs.existsSync(secretFile))fs.writeFileSync(secretFile,JSON.stringify(credentials),{flag:'wx'});
 const env=fs.existsSync(path.join(root,'.env'))?dotenv.parse(fs.readFileSync(path.join(root,'.env'))):{};
-Object.assign(env,{AGENT_STACK:'postgres',DATABASE_URL:`postgresql://stock:${credentials.postgres}@127.0.0.1:5432/stock`,REDIS_URL:'redis://127.0.0.1:6379',RABBITMQ_URL:`amqp://stock:${credentials.rabbit}@127.0.0.1:5672`,RERANK_ENABLED:'false',DATA_DIR:path.join(root,'data'),OTP_MODE:'mock'});
+Object.assign(env,{AGENT_STACK:'postgres',DATABASE_URL:`postgresql://stock:${credentials.postgres}@127.0.0.1:5432/stock`,REDIS_URL:'redis://127.0.0.1:6379',RABBITMQ_URL:`amqp://stock:${credentials.rabbit}@127.0.0.1:5672`,RERANK_METHOD:'keyword',DATA_DIR:path.join(root,'data'),OTP_MODE:'mock'});
 fs.writeFileSync(path.join(root,'.env.native.local'),Object.entries(env).map(([k,v])=>`${k}=${JSON.stringify(v)}`).join('\n')+'\n');
 for(const dir of ['logs','rabbitmq-data','redis-data'])fs.mkdirSync(path.join(runtime,dir),{recursive:true});
 fs.writeFileSync(path.join(runtime,'pg-password.txt'),credentials.postgres);

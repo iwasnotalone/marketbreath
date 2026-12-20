@@ -9,7 +9,7 @@ Windows 无 Docker 的本机真实联调可使用 [Windows 原生开发环境](n
 要求 Docker Compose v2.24+；托管模型需要自己的服务端密钥。推荐开发机 16 GB 总内存，容器预留数 GB；实际容量需压测。
 
 1. 在项目目录将 `.env.example` 复制为 `.env`；已有 `.env` 时补充字段，不覆盖密钥。
-2. 配置 `DEEPSEEK_API_KEY` 用于回答。关键词索引及召回不需要任何模型 Key。默认 `RERANK_ENABLED=false`，直接使用 PostgreSQL 相关性排序；如需重排序，设置为 `true` 并配置 `RERANK_API_KEY`、`RERANK_URL`，核对服务区域和支持参数。API Key 不得放入 `VITE_*`。
+2. 配置 `DEEPSEEK_API_KEY` 用于回答。关键词索引及召回不需要任何模型 Key。默认 `RERANK_METHOD=keyword` 直接使用 PostgreSQL 相关性排序；设为 `embedding` 用本地 `bge-small-zh-v1.5`（经 `HF_ENDPOINT` 下载，懒加载约 10 秒、约 170MB）；设为 `reranker` 需配置 `RERANK_API_KEY`、`RERANK_URL`，核对服务区域和支持参数。API Key 不得放入 `VITE_*`。
 3. 执行 `docker compose up -d --build`。`migrate` 成功退出后 API / Worker 才会启动。
 4. 打开 `http://localhost:3001`，本地 `OTP_MODE=mock` 使用验证码 `111111` 登录。
 5. 打开“我的交易规则”，填写文字或导入 UTF-8 `.txt` / `.md`，明确勾选约束，保存并等待“可用于分析”。
