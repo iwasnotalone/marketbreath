@@ -1,3 +1,4 @@
+import {registerRecall} from './recall.mjs';
 import {assert} from './config.mjs';
 
 const empty={text:'',updatedAt:null};
@@ -6,6 +7,7 @@ export async function readMemory(db,owner){
 }
 
 export function registerMemory(router,db){
+  registerRecall(router,db);
   router.use('/memory',(_req,res,next)=>{res.set('Cache-Control','no-store');next();});
   router.get('/memory',async(req,res)=>res.json(await readMemory(db,req.user.id)));
   router.put('/memory',async(req,res)=>{

@@ -3,8 +3,14 @@ import {pool} from './db.mjs';
 import {requireAuth,requireAdmin} from './auth.mjs';
 import {uuid} from './schemas.mjs';
 import {assert} from './config.mjs';
+import {agentEffectiveness} from './effectiveness.mjs';
 import {agentMetrics} from './observability.mjs';
 const router=Router();router.use(requireAuth,requireAdmin);
+router.get('/agent-effectiveness',async(req,res)=>{
+  const {days='7',...extra}=req.query;
+  assert(!Object.keys(extra).length && ['1','7','30'].includes(days),'仅支持 days=1、7 或 30');
+  res.json(await agentEffectiveness(pool,Number(days)));
+});
 router.get('/agent-metrics',async(req,res)=>{
   const {days='7',...extra}=req.query;
   assert(!Object.keys(extra).length && ['1','7','30'].includes(days),'仅支持 days=1、7 或 30');

@@ -69,6 +69,23 @@ CREATE TABLE IF NOT EXISTS retrieval_runs (
  version_id uuid NOT NULL REFERENCES knowledge_versions(id), detail jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS app_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS recall_settings (
+ owner_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+ enabled boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS recall_items (
+ id uuid PRIMARY KEY, owner_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+ slot text NOT NULL, kind text NOT NULL CHECK(kind IN ('preference','episode')),
+ body text NOT NULL CHECK(char_length(body) BETWEEN 1 AND 160),
+ updated_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL,
+ UNIQUE(owner_id,slot)
+);
+CREATE INDEX IF NOT EXISTS recall_owner_time ON recall_items(owner_id,updated_at DESC);
+CREATE TABLE IF NOT EXISTS answer_ratings (
+ task_id uuid PRIMARY KEY REFERENCES agent_tasks(id) ON DELETE CASCADE,
+ owner_id uuid NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+ useful boolean NOT NULL, tools_ok boolean, updated_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS research_memory (
  owner_id uuid PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
  body text NOT NULL CHECK(char_length(body) BETWEEN 1 AND 500), updated_at timestamptz NOT NULL DEFAULT now()

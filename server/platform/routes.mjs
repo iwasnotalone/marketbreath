@@ -16,7 +16,7 @@ export const researchRouter=Router();export const knowledgeRouter=Router();
 for(const router of [researchRouter,knowledgeRouter]){router.use(requireAuth,protectWrite);router.use(async(req,_res,next)=>{if(req.method==='POST'&&!await rateLimit('write:'+req.user.id,30,60))throw new AppError('提交过于频繁，请稍后重试',429);next();});}
 import {registerMemory} from './research-memory.mjs';
 registerMemory(researchRouter,pool);
-researchRouter.get('/capabilities',(_req,res)=>res.json({researchMemory:true,models:modelOptions(),stack:'postgres',knowledge:true,knowledgeIndexing:true,retrievalMethod:'keyword',rerankerEnabled:process.env.RERANK_ENABLED==='true',modelConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:modelConfig().model,provider:'DeepSeek',dataSource:'AKShare',mode:'after-close'}));
+researchRouter.get('/capabilities',(_req,res)=>res.json({researchMemory:true,recall:true,answerRating:true,models:modelOptions(),stack:'postgres',knowledge:true,knowledgeIndexing:true,retrievalMethod:'keyword',rerankerEnabled:process.env.RERANK_ENABLED==='true',modelConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:modelConfig().model,provider:'DeepSeek',dataSource:'AKShare',mode:'after-close'}));
 researchRouter.get('/stats',async(req,res)=>{const {rows}=await pool.query("SELECT (SELECT count(*)::int FROM app_conversations WHERE owner_id=$1) AS conversations,count(*) FILTER(WHERE kind='analysis')::int AS analysis,count(*) FILTER(WHERE kind='backtest')::int AS backtests FROM agent_tasks WHERE owner_id=$1 AND deleted_at IS NULL",[req.user.id]);res.json(rows[0]);});
 const conversationView=c=>c?{id:c.id,title:c.title,context:c.context,createdAt:c.created_at,updatedAt:c.updated_at}:null;
 researchRouter.get('/conversations',async(req,res)=>res.json({conversations:(await pool.query('SELECT * FROM app_conversations WHERE owner_id=$1 ORDER BY updated_at DESC LIMIT 100',[req.user.id])).rows.map(conversationView)}));
@@ -24,6 +24,34 @@ researchRouter.get('/conversations/:id',async(req,res)=>{uuid.parse(req.params.i
 researchRouter.get('/jobs',async(req,res)=>{assert(['analysis','backtest','index'].includes(req.query.kind),'任务类型无效');res.json({jobs:(await pool.query('SELECT * FROM agent_tasks WHERE owner_id=$1 AND kind=$2 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 50',[req.user.id,req.query.kind])).rows.map(jobView)});});
 researchRouter.use('/jobs/:id',async(req,_res,next)=>{uuid.parse(req.params.id);req.task=await store.get(req.params.id,req.user.id);assert(req.task,'任务不存在',404);next();});
 researchRouter.get('/jobs/:id',async(req,res)=>res.json(jobView(req.task)));
+// The parent /jobs/:id middleware has already checked ownership and deletion.
+researchRouter.route('/jobs/:id/rating')
+  .all((req,res,next)=>{
+    res.set('Cache-Control','private, no-store');
+    assert(req.task.kind==='analysis'&&req.task.status==='completed','只能评价已完成的研究回答',409);
+    next();
+  })
+  .get(async(req,res)=>{
+    const {rows}=await pool.query('SELECT useful,tools_ok AS "toolsOk" FROM answer_ratings WHERE task_id=$1 AND owner_id=$2',[req.task.id,req.user.id]);
+    res.json({rating:rows[0]??null});
+  })
+  .put(async(req,res)=>{
+    const {useful,toolsOk=null}=req.body??{};
+    assert(typeof useful==='boolean' && (toolsOk===null||typeof toolsOk==='boolean') &&
+      Object.keys(req.body).every(k=>['useful','toolsOk'].includes(k)),'无效评价');
+    const calls=req.task.result?.toolCalls;
+    assert(toolsOk===null||(Array.isArray(calls)&&calls.length>0),'本次没有工具调用');
+    const {rows}=await pool.query(`INSERT INTO answer_ratings(task_id,owner_id,useful,tools_ok) VALUES($1,$2,$3,$4)
+      ON CONFLICT(task_id) DO UPDATE SET useful=excluded.useful,tools_ok=excluded.tools_ok,updated_at=now()
+      WHERE answer_ratings.owner_id=excluded.owner_id RETURNING useful,tools_ok AS "toolsOk"`,
+      [req.task.id,req.user.id,useful,toolsOk]);
+    assert(rows.length,'回答不存在',404);
+    res.json({rating:rows[0]});
+  })
+  .delete(async(req,res)=>{
+    await pool.query('DELETE FROM answer_ratings WHERE task_id=$1 AND owner_id=$2',[req.task.id,req.user.id]);
+    res.json({rating:null});
+  });
 researchRouter.post('/jobs/:id/delete',async(req,res)=>{await store.deleteBacktest(req.task.id,req.user.id);res.json({ok:true});});
 researchRouter.get('/jobs/:id/market-data',async(req,res)=>res.json(await marketDataForJob(req.task)));
 researchRouter.get('/jobs/:id/debug',async(req,res)=>{
