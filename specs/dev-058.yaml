@@ -1,0 +1,30 @@
+name: DEV-058 每日涨跌家数当日补点
+requirements: [盘中更新今日家数，盘后补当日数据]
+design: 复用分时查询，仅展示层按北京时间合并，历史日线优先
+acceptance:
+  AC-01: 盘中午休盘后按时间校验，同日去重，不展示过期快照
+  AC-02: 图表卡片明细同步并标注来源，不污染历史及市场状态
+  AC-03: 浏览器验证盘中盘后和正式日线替换
+tasks:
+  - id: TASK-5801
+    title: 共享快照及校验
+    role: frontend
+    objective: 提供今日有效快照
+    writeScope: [src/components/IntradayBreadth.tsx]
+    covers: [AC-01]
+    validation: ["npm run build"]
+  - id: TASK-5802
+    title: 每日家数接入
+    role: coordinator
+    objective: 接入当日数据并说明口径
+    dependencies: [TASK-5801]
+    writeScope: [src/main.tsx, README.md, .agents/memory/progress.md]
+    covers: [AC-02]
+    validation: ["npm run build"]
+  - id: TASK-5803
+    title: 每日家数回归
+    role: qa
+    objective: 验证同日更新与盘后补点
+    writeScope: [e2e/daily-breadth.spec.ts]
+    covers: [AC-03]
+    validation: ["npm run lint"]
