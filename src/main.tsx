@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import BreadthChart, {type Candle} from './components/BreadthChart';
 import IntradayBreadth, {useDailySnapshot} from './components/IntradayBreadth';
-import MarketRegime from './components/MarketRegime';
+
 import './styles.css';
 import './apple-theme.css';
 import './account.css';
@@ -58,7 +58,7 @@ function App(){
   },refetchInterval:60_000,retry:1});
   const history=query.data?.records ?? [];const meta=query.data?.metadata;
   const {point,refetch:refreshSnapshot}=useDailySnapshot();
-  // Display only: never pass a different universe to the regime calculation.
+
   const snapshot=point && point.date>(history.at(-1)?.date??'') && point.up+point.down>0
     ? {...point,total:point.up+point.down,covered:point.sample,excluded:null} : null;
   const all=snapshot?[...history,snapshot]:history;
@@ -68,11 +68,11 @@ function App(){
   const partial=!custom&&!!(cutoff&&meta&&meta.start>cutoff);
   const ratio=latest?latest.up/latest.total*100:0;
   const visibleSnapshot=snapshot && latest===snapshot?snapshot:null;
-  const historicalRows=records.filter((row):row is Row=>row.excluded!==null);
+
   return <div className="shell">
     <Header/>
     <main><div className="intro"><div><div className="eyebrow">DAILY MARKET BREADTH / {rangeLabel}</div><h1>看见每天的市场涨跌。</h1><p>历史日线与当日涨跌家数，每分钟刷新。</p></div><button className="refresh" disabled={query.isFetching} onClick={()=>{void query.refetch();void indexQuery.refetch();void refreshSnapshot();}}>{query.isFetching?'读取中…':'↻ 刷新已采集数据'}</button></div>
-      {historicalRows.length>0&&<MarketRegime records={historicalRows} candles={indexQuery.data?.records??[]} universeSize={meta?.universeSize}/>}
+
       <IntradayBreadth/>
       <div className="status"><span className="status-dot"/>{latest?`${records[0].date} — ${latest.date}`:'等待数据'}<span className="divider">/</span>{records.length} 个交易日<span className="badge">历史仅 AKShare 数据</span></div>
       {partial&&<div className="notice coverage" role="status">{rangeLabel}数据尚未覆盖完整区间：目前已采集 {all[0].date} 至 {all.at(-1)!.date}，仅展示已有交易日，不补零。</div>}
