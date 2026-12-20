@@ -1,0 +1,37 @@
+name: DEV-056 研究记忆与效果监控
+requirements: [跨会话偏好和情景检索，管理员观察模型用户工具成本，用户可评价研究回答]
+design: PostgreSQL 平台增量建表；自动记忆需主动开启；按账号隔离；只展示可验证的聚合；不调付费模型不部署。
+acceptance:
+  AC-01: 默认关闭的受控记忆，冲突淘汰、可修改删除、跨会话注入
+  AC-02: 用户评价归属验证，管理员汇总分组及成本，不泄漏原文
+  AC-03: 研究对话、记忆设置和运维面板可操作
+  AC-04: 浏览器验证与验收说明
+tasks:
+  - id: TASK-5601
+    title: 平台能力
+    objective: 记忆召回、评价与观测统计
+    role: backend
+    writeScope: [server/platform/schema.sql, server/platform/research-memory.mjs, server/platform/recall.mjs, server/platform/pipeline.mjs, server/platform/admin.mjs, server/platform/routes.mjs, server/platform/effectiveness.mjs, server/recall.test.mjs, server/effectiveness.test.mjs]
+    covers: [AC-01, AC-02]
+    validation: ["node --test server/recall.test.mjs", "node --test server/effectiveness.test.mjs"]
+  - id: TASK-5602
+    title: 研究记忆与效果面板
+    objective: 研究偏好、反馈及管理员指标可用
+    role: frontend
+    writeScope: [src/components/AgentMetrics.tsx, src/components/ResearchMemory.tsx, src/components/RecallPanel.tsx, src/components/AnswerRating.tsx, src/components/Effectiveness.tsx, src/pages/RuntimePage.tsx, src/pages/AnalysisPage.tsx, src/pages/agent-insights.css, src/pages/recall.css]
+    covers: [AC-03]
+    validation: ["npm run build"]
+  - id: TASK-5603
+    title: 独立业务回归
+    objective: 模拟接口浏览器回归
+    role: qa
+    writeScope: [e2e/effectiveness.spec.ts]
+    covers: [AC-04]
+    validation: ["npm run build"]
+  - id: TASK-5604
+    title: 接入和限制说明
+    objective: 记录指标、迁移与验收边界
+    role: coordinator
+    writeScope: [docs/api/dev-056.md, .agents/memory/progress.md, .agents/memory/decisions.md]
+    covers: [AC-04]
+    validation: ["npm run lint"]
