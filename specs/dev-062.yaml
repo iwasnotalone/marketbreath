@@ -1,0 +1,21 @@
+name: DEV-062 盘中广度连接回退
+requirements: [恢复盘中分时数据]
+design: 直连网络异常时仅分时请求走指定本机代理
+acceptance:
+  AC-01: 仅网络失败回退，保持时效与格式校验
+  AC-02: 回退及运行记录
+tasks:
+  - id: TASK-6201
+    title: 分时代理回退
+    role: backend
+    objective: 网络异常走本地备用连接并测试
+    writeScope: [server/intraday.mjs, server/intraday.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/intraday.test.mjs"]
+  - id: TASK-6202
+    title: 广度运行记录
+    role: coordinator
+    objective: 记录配置与验证
+    writeScope: [.agents/memory/progress.md, docs/api/dev-062.md]
+    covers: [AC-02]
+    validation: ["npm run lint"]
