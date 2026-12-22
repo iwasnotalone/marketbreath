@@ -14,7 +14,7 @@ export function collectionDate(now=new Date()){
 async function read(name){try{return JSON.parse(await readFile(path.join(data,name),'utf8'));}catch{return null;}}
 async function status(value){await mkdir(data,{recursive:true});const file=path.join(data,'breadth-update-status.json');await writeFile(file+'.tmp',JSON.stringify({...value,updatedAt:new Date().toISOString()},null,2));await rename(file+'.tmp',file);}
 function run(script,args=[]){return new Promise((resolve,reject)=>{
-  const child=spawn(process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3'),[path.join(root,'scripts',script),...args],{cwd:root,windowsHide:true,stdio:'inherit',env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+  const child=spawn(process.env.BREADTH_PYTHON_BIN||process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3'),[path.join(root,'scripts',script),...args],{cwd:root,windowsHide:true,stdio:'inherit',env:{...process.env,PYTHONIOENCODING:'utf-8'}});
   child.on('error',reject);child.on('exit',code=>code===0?resolve():reject(Error(`${script} exited ${code}`)));
 });}
 export async function updateBreadth(date){
