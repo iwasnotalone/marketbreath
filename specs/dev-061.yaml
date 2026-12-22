@@ -1,0 +1,29 @@
+name: DEV-061 修复广度滑块及采集环境
+requirements: [连续拖动不中断，修复日线采集解释器]
+design: 保持单个图表实例，扩大手柄，独立指定采集 Python
+acceptance:
+  AC-01: 连续拖动且同步日线分时更新
+  AC-02: 采集解释器可独立配置
+  AC-03: 浏览器验证与工作记录
+tasks:
+  - id: TASK-6101
+    role: frontend
+    title: 滑块交互
+    objective: 拖动稳定且易抓取
+    writeScope: [src/components/BreadthChart.tsx]
+    covers: [AC-01]
+    validation: ["npm run build"]
+  - id: TASK-6102
+    role: quant
+    title: 广度采集解释器
+    objective: 独立配置解释器
+    writeScope: [scripts/breadth-scheduler.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/breadth-scheduler.test.mjs"]
+  - id: TASK-6103
+    role: coordinator
+    title: 记录与验证
+    objective: 验证交互和配置
+    writeScope: [.agents/memory/progress.md, docs/api/dev-061.md]
+    covers: [AC-03]
+    validation: ["npm run lint"]
