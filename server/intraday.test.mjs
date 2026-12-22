@@ -48,13 +48,48 @@ test('timeout, HTTP and malformed responses return 503 without poisoning retries
     () => new Response('private', { status: 500 }), () => new Response('{'),
     () => Response.json({ ...frame(), rows: [] }), () => Response.json(frame()),
   ];
-  const get = await endpoint(t, { timeoutMs: 20, now: () => at('11:29:59'),
+  const get = await endpoint(t, { proxy: '', timeoutMs: 20, now: () => at('11:29:59'),
     fetchImpl: (_, { signal }) => attempts.shift()(signal) });
   for (let i = 0; i < 4; i++) {
     const res = await get();
     assert.equal(res.status, 503);
     assert.deepEqual(await res.json(), { error: '盘中快照暂不可用' });
   }
+  assert.equal((await get()).status, 200);
+});
+
+const proxy = 'http://127.0.0.1:7890';
+const offline = async () => { throw new TypeError('fetch failed'); };
+
+test('only an opted-in network rejection retries once and normalizes the proxy frame', async t => {
+  const calls = [];
+  const options = { now: () => at('11:29:59'), fetchImpl: offline,
+    fallback: async (address, signal) => { calls.push([address, signal]); return frame(); } };
+  const disabled = await endpoint(t, { ...options, proxy: '' });
+  assert.equal((await disabled()).status, 503);
+  assert.equal(calls.length, 0);
+  const enabled = await endpoint(t, { ...options, proxy });
+  assert.deepEqual(await (await enabled()).json(), normalizeIntraday(frame(), options.now()));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], proxy);
+  assert.ok(calls[0][1] instanceof AbortSignal);
+});
+
+test('direct success, redirects, HTTP errors, bad JSON and invalid frames never use proxy', async t => {
+  const responses = [Response.redirect('https://example.org'), new Response('', { status: 500 }),
+    new Response('{'), Response.json({ rows: [] }), Response.json(frame())];
+  let retries = 0;
+  const get = await endpoint(t, { proxy, now: () => at('11:29:59'), fetchImpl: () => responses.shift(),
+    fallback: async () => { retries++; return frame(); } });
+  for (const status of [503, 503, 503, 503, 200]) assert.equal((await get()).status, status);
+  assert.equal(retries, 0);
+});
+
+test('invalid proxy data returns 503 and is not cached', async t => {
+  let retries = 0;
+  const get = await endpoint(t, { proxy, now: () => at('11:29:59'), fetchImpl: offline,
+    fallback: async () => ++retries === 1 ? { ...frame(), rows: [] } : frame() });
+  assert.equal((await get()).status, 503);
   assert.equal((await get()).status, 200);
 });
 

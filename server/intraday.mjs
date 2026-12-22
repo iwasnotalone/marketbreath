@@ -1,4 +1,6 @@
 // 恢恢量化：剔除 ST、只计有成交的股票。独立快照，不补帧、不拼接历史广度。
+import https from 'node:https';
+
 const source = 'https://query.yzzt.top:2087/rt/public/market_trend.json';
 const beijing = ms => new Date(ms + 8 * 3600_000).toISOString();
 
@@ -57,14 +59,59 @@ export function normalizeIntraday({ trade_date, as_of, valid_until, status, colu
   return { ...snapshot, status: sessionStatus(snapshot, now) };
 }
 
-export function createIntradayHandler({ fetchImpl = fetch, now = Date.now, timeoutMs = 5000 } = {}) {
+async function readFrame(body) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of body) {
+    bytes += chunk.byteLength;
+    if (bytes > 1024 * 1024) throw new Error('盘中快照过大');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function proxyFrame(proxy, signal) {
+  const agent = new https.Agent({ proxyEnv: { HTTPS_PROXY: proxy } });
+  try {
+    const response = await new Promise((resolve, reject) => {
+      https.get(source, { agent, signal, rejectUnauthorized: true }, resolve).on('error', reject);
+    });
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      response.destroy();
+      throw new Error('盘中快照请求失败');
+    }
+    return await readFrame(response);
+  } finally {
+    agent.destroy();
+  }
+}
+
+export function createIntradayHandler({
+  fetchImpl = fetch, now = Date.now, timeoutMs = 5000,
+  proxy = process.env.INTRADAY_PROXY, fallback = proxyFrame,
+} = {}) {
   let cached, pending;
   let refreshAt = 0;
 
+  async function loadFrame() {
+    let response;
+    // Manual redirects keep 3xx responses out of the network rejection path.
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      response = await fetchImpl(source, { signal, redirect: 'manual' });
+    } catch (error) {
+      if (!proxy?.trim()) throw error;
+      return fallback(proxy, AbortSignal.timeout(timeoutMs));
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('盘中快照请求失败');
+    }
+    return readFrame(response.body);
+  }
+
   async function refresh() {
-    const response = await fetchImpl(source, { signal: AbortSignal.timeout(timeoutMs), redirect: 'error' });
-    if (!response.ok) throw new Error('盘中快照请求失败');
-    cached = normalizeIntraday(await response.json(), now());
+    cached = normalizeIntraday(await loadFrame(), now());
     refreshAt = now() + 15_000;
     return cached;
   }
