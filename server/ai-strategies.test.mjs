@@ -46,8 +46,8 @@ test('AI version routes use model billing, isolate owners and pin server compile
   const {pool,migrate}=await import('./platform/db.mjs');
   const lite=new PGlite();await lite.waitReady;const db=new pg.Pool({...createPgConfig(lite),max:1});
   const originalQuery=pool.query,originalConnect=pool.connect;pool.query=db.query.bind(db);pool.connect=db.connect.bind(db);
-  const upstream=express();upstream.use(express.json());let calls=0;
-  upstream.post('/responses',(req,res)=>{calls++;assert.match(req.body.input[0].content,/unresolved/);res.type('text/event-stream').end('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(spec)}]}]}})+'\n\n');});
+  const upstream=express();upstream.use(express.json());let calls=0,reply=spec,input;
+  upstream.post('/responses',(req,res)=>{calls++;input=req.body.input;assert.match(req.body.input[0].content,/unresolved/);res.type('text/event-stream').end('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(reply)}]}]}})+'\n\n');});
   const provider=upstream.listen(0,'127.0.0.1');await once(provider,'listening');process.env.CODEXCN_BASE_URL=`http://127.0.0.1:${provider.address().port}`;
   let server;
   try{
@@ -61,6 +61,28 @@ test('AI version routes use model billing, isolate owners and pin server compile
     assert.equal((await request('/api/ai-strategies',null,2)).status,401);
     const draft=await request('/api/ai-strategies/draft',{description:'000001 breakout',modelProvider:'chatgpt'});assert.equal(draft.status,200);assert.equal((await draft.json()).spec.name,spec.name);assert.equal(calls,1);
     assert.equal((await db.query('SELECT count(*)::int AS n FROM ai_budgets')).rows[0].n,1);
+    const chat={description:'突破',modelProvider:'chatgpt',chat:true};
+    reply={reason:'缺少标的',questions:['交易哪只股票？']};
+    const sendChat=async()=>{
+      // Advance the fixture past the per-user submission cooldown.
+      await db.query("UPDATE ai_budgets SET created_at=now()-interval '5 seconds'");
+      return request('/api/ai-strategies/draft',chat);
+    };
+    const ask=await sendChat();
+    assert.equal(ask.status,200);
+    assert.deepEqual(await ask.json(),{guidance:reply});
+    assert.match(input[0].content,/questions/);
+    assert.deepEqual(JSON.parse(input[1].content),{description:'突破',modelProvider:'chatgpt'});
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM ai_budgets')).rows[0].n,2);
+    reply={...spec,unresolved:['分钟线']};
+    const blocked=await (await sendChat()).json();
+    assert.deepEqual(blocked.spec.unresolved,reply.unresolved);
+    assert.ok(!blocked.code);
+    reply=spec;
+    const ready=await (await sendChat()).json();
+    assert.equal(ready.spec.name,spec.name);
+    assert.ok(ready.code);
+
     assert.equal((await request('/api/ai-strategies/versions',{spec:{...spec,unresolved:['unsupported']},description:'test',modelProvider:'chatgpt'})).status,400);
     const saved=await request('/api/ai-strategies/versions',{spec,description:'test',modelProvider:'chatgpt'});assert.equal(saved.status,201);const version=await saved.json();
     assert.equal((await request('/api/ai-strategies',null,1)).status,200);assert.equal((await (await request('/api/ai-strategies',null,1)).json()).versions.length,0);

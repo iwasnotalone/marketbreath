@@ -9,6 +9,8 @@ import {modelConfig} from './chat-models.mjs';
 import {aiSpecSchema,aiRunConfigSchema,aiStrategyPrompt} from './ai-strategy-spec.mjs';
 import {compileStrategy} from './ai-strategy-compiler.mjs';
 
+import {chatStrategyPrompt,parseChatDraft} from './strategy-guidance.mjs';
+
 const auth=await import(enabled?'./platform/auth.mjs':'./auth.mjs');
 const pg=enabled?(await import('./platform/db.mjs')).pool:null;
 const sqlite=enabled?null:auth.authDb;
@@ -23,13 +25,18 @@ const busy=new Set();
 router.post('/preview',(req,res)=>{const spec=aiSpecSchema.parse(req.body);res.json({spec,...(!spec.unresolved.length?compileStrategy(spec):{})});});
 router.get('/',async(req,res)=>res.json({versions:(await rows('SELECT * FROM ai_strategy_versions WHERE owner_id=? ORDER BY created_at DESC LIMIT 100',[req.user.id])).map(view)}));
 router.post('/draft',async(req,res)=>{
-  const body=z.object({description:z.string().trim().min(5).max(6000),modelProvider:z.enum(['deepseek','chatgpt']),previousSpec:aiSpecSchema.optional()}).strict().parse(req.body);
+  const {chat,...body}=z.object({chat:z.boolean().optional(),description:z.string().trim().min(req.body?.chat===true?1:5).max(6000),modelProvider:z.enum(['deepseek','chatgpt']),previousSpec:aiSpecSchema.optional()}).strict().parse(req.body);
   if(busy.has(req.user.id))return res.status(409).json({error:'策略正在生成，请稍候'});
   busy.add(req.user.id);const controller=new AbortController();
   const close=()=>{if(!res.writableEnded)controller.abort();};res.on('close',close);
   try{
-    const response=await meteredAnswer(req.user.id,'strategy',body.modelProvider,[{role:'system',content:aiStrategyPrompt},{role:'user',content:JSON.stringify(body)}],AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]),async()=>{});
-    let spec;try{spec=aiSpecSchema.parse(JSON.parse(response.value.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'')));}
+    const response=await meteredAnswer(req.user.id,'strategy',body.modelProvider,[{role:'system',content:chat?chatStrategyPrompt:aiStrategyPrompt},{role:'user',content:JSON.stringify(body)}],AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]),async()=>{});
+    let spec;
+    if(chat){
+      const draft=parseChatDraft(response.value);
+      if(draft.guidance)return res.json(draft);
+      spec=draft.spec;
+    }else try{spec=aiSpecSchema.parse(JSON.parse(response.value.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'')));}
     catch(error){const detail=error instanceof z.ZodError?'：'+error.issues.slice(0,4).map(x=>`${x.path.join('.')||'spec'} ${x.message}`).join('；'):'';throw Object.assign(new Error('模型返回的规则格式无效，请重试；未保存或运行任何代码'+detail),{status:502});}
     res.json({spec,model:modelConfig(body.modelProvider).model,...(!spec.unresolved.length?compileStrategy(spec):{})});
   }finally{busy.delete(req.user.id);res.off('close',close);}
