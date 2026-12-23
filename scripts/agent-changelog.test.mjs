@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,writeFileSync,mkdirSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+test('changelog: completion, range, pages, screenshots, evidence and replay',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'changes-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
+  const commit=()=>{git('add','.');git('-c','user.name=QA','-c','user.email=q@example.invalid','commit','-qm','test');return git('rev-parse','HEAD');};
+  git('init','-q');
+  const file=join(root,'CHANGELOG.md');
+  writeFileSync(file,'# 变更日志\n\n## DEV-001 旧记录\n');
+  const base=commit();
+  for(const dir of ['specs','src/pages','docs/api'])mkdirSync(join(root,dir),{recursive:true});
+  writeFileSync(join(root,'specs/dev-002.yaml'),'name: DEV-002 UI');
+  const start=commit();
+  writeFileSync(join(root,'src/pages/AccountPage.tsx'),'// test');
+  writeFileSync(join(root,'docs/api/old-before.png'),'test');
+  const head=commit();
+  const task={id:'TASK-200',spec:{name:'DEV-002 UI',hash:'abc',file:'specs/dev-002.yaml',requirements:['统一控件']},title:'账户界面',workspace:{base:start},integratedHead:head,status:'DONE',verification:{passed:true,results:[{command:'npm run lint',exitCode:0}]},qa:{verdict:'pass',note:'never publish private notes'}};
+  const tasks=new Map([[task.id,task],['TASK-201',{...task,status:'RUNNING'}]]);
+  const {record}=await import('./agent-changelog.mjs');
+  assert.equal(record(root,tasks,'DEV-002'),false);
+  tasks.delete('TASK-201');
+  assert.equal(record(root,tasks,'DEV-002'),true);
+  const text=readFileSync(file,'utf8');
+  for(const part of ['统一控件','账户界面','AccountPage','old-before.png',base.slice(0,7),head.slice(0,7),'npm run lint','旧记录'])assert.ok(text.includes(part),part);
+  assert.ok(!text.includes('private notes'));
+  assert.equal(record(root,tasks,'DEV-002'),false);
+  assert.equal(readFileSync(file,'utf8'),text);
+  assert.throws(()=>record(root,tasks,'DEV-404'));
+});

@@ -79,6 +79,11 @@ async function run(command,id,next,...words){
   const owners=checkQueue(tasks,roles);
   if(command==='next')return console.log(summary(tasks,owners,null,runtime));
   const context={runtime,tasks,root:process.env.AGENT_REPO||root};
+  async function changelog(version){
+    const {record}=await import('./agent-changelog.mjs');
+    console.log(record(context.root,tasks,version)?'CHANGELOG.md updated; review and commit separately':'changelog: pending or already recorded');
+  }
+  if(command==='changelog')return changelog(id);
   if(command==='advance'){
     if(!id||next!==undefined||!/^[\w./:@-]+$/.test(id))throw Error('advance AGENT_ID');
     const choice=pickup(tasks,owners,id);
@@ -125,6 +130,13 @@ async function run(command,id,next,...words){
   if(gitCommands.includes(command)){
     const note=await gitCommand(command,task,process.argv.slice(4),context);
     await save(task,from,note,command);
+    const version=task.spec?.name?.match(/^DEV-\d+(?=\s|$)/)?.[0];
+    if(command==='integrate'&&version){
+      try{await changelog(version);}catch(error){
+        console.error(`Integration saved; retry changelog ${version}: ${error.message}`);
+        process.exitCode=1;
+      }
+    }
     if(command==='integrate')console.log(summary(tasks,checkQueue(tasks,roles),null,runtime));
     if(task.status==='FAILED')process.exitCode=1;
     return;
@@ -159,7 +171,7 @@ async function main(){
   const args=process.argv.slice(2);
   if(args[0]==='next')return run(...args);
   await mkdir(dir,{recursive:true});
-  if(!['advance','transition','plan','rate',...gitCommands].includes(args[0]))return run(...args);
+  if(!['changelog','advance','transition','plan','rate',...gitCommands].includes(args[0]))return run(...args);
   const lock=path.join(runtime,'transition.lock');
   await mkdir(lock);
   try{await run(...args);}finally{await rmdir(lock);}
