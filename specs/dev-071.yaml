@@ -1,0 +1,29 @@
+name: DEV-071 全站输入焦点
+requirements: [统一普通和组合输入框的单层焦点，保留键盘提示]
+design: 公共组件处理，检查实际点击状态
+acceptance:
+  AC-01: 公共样式
+  AC-02: 浏览器回归
+  AC-03: 记录验证
+tasks:
+  - id: TASK-7101
+    role: frontend
+    title: 统一表单和组合框单层焦点
+    objective: 拆除重复样式
+    writeScope: [src/components/ui/design.css, src/components/surfaces.css, src/experience.css]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-7102
+    role: qa
+    title: 聚焦交互回归
+    objective: 验证普通和组合输入
+    writeScope: [e2e/input-focus.spec.ts]
+    covers: [AC-02]
+    validation: ["npm run lint"]
+  - id: TASK-7103
+    role: coordinator
+    title: 记录全站输入框焦点测试
+    objective: 验收留痕
+    writeScope: [.agents/memory/progress.md, docs/api/dev-071.md, docs/api/ui71-before.png, docs/api/ui71-after.png]
+    covers: [AC-03]
+    validation: ["npm run lint"]
