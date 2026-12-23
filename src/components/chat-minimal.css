@@ -1,0 +1,59 @@
+/* Scope overrides to the conversation workspace, not the reverse Lab. */
+.analysis-shell .chat-layout.minimal-chat {
+  position:relative; display:flex; flex-direction:column; gap:0; min-height:0;
+  width:100%; max-width:1200px; margin:16px auto; height:calc(100dvh - 32px);
+}
+.analysis-shell .minimal-chat .chat-main {
+  display:flex; flex:1; flex-direction:column; min-height:0; height:auto;
+  margin:0; padding:0; border:0; background:transparent; box-shadow:none; overflow:hidden;
+}
+.minimal-chat .chat-nav,.minimal-chat .composer-tools,.minimal-chat .reply-tools {
+  display:flex; align-items:center; gap:4px;
+}
+.analysis-shell .minimal-chat .chat-sidebar.is-open {
+  display:flex; position:absolute; top:46px; left:0; z-index:20; flex-direction:column;
+  width:min(310px,100%); max-height:calc(100% - 54px); height:auto; gap:10px;
+  background:var(--surface,#fff); border:1px solid var(--line); box-shadow:0 10px 30px #0002;
+}
+.minimal-chat .chat-main.is-empty {justify-content:center; padding-bottom:min(10vh,90px); overflow-y:auto}
+.minimal-chat .chat-main h1 {text-align:center; font-size:clamp(23px,3vw,32px); font-weight:550; margin:0 0 26px}
+.minimal-chat .chat-flow {position:relative; flex:1; min-height:0; overflow:hidden}
+.minimal-chat .chat-feed {max-width:780px; width:100%; margin:auto; padding:16px 10px 44px; overflow-wrap:anywhere}
+.minimal-chat .chat-turn {min-width:0; margin-bottom:30px}
+.minimal-chat .reply-tools {flex-wrap:wrap; margin-top:8px}
+.minimal-chat .reply-more[open] {flex-basis:100%}
+.minimal-chat .reply-more summary {list-style:none; cursor:pointer}
+.minimal-chat .chat-utilities {position:absolute; right:0; top:0; display:flex; align-items:center; gap:6px}
+.analysis-shell .minimal-chat .minimal-composer.composer-row {
+  display:block;
+  width:min(760px,calc(100% - 12px)); margin:8px auto; padding:10px; flex:none;
+  background:var(--surface,#fff); border:1px solid var(--line); border-radius:24px; box-shadow:0 3px 14px #00000009;
+}
+.analysis-shell .minimal-chat .minimal-composer.composer-row:focus-within {border-color:var(--action);box-shadow:none}
+.minimal-chat .minimal-composer textarea,.minimal-chat .minimal-composer textarea:focus {
+  width:100%; display:block; resize:none; min-height:44px; max-height:120px; font-size:16px;
+  padding:9px; border:none; outline:none; box-shadow:none; background:transparent;
+}
+.minimal-chat #model-choice {width:auto; max-width:40vw; border:0; background-color:transparent; font-size:13px; box-shadow:none}
+.analysis-shell .minimal-chat button.chat-icon,.minimal-chat .reply-more>summary {
+  display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; padding:0;
+  border:0; border-radius:50%; background:transparent; color:inherit; box-shadow:none;
+}
+.minimal-chat .chat-icon svg,.minimal-chat .reply-more>summary svg {width:18px; height:18px}
+.analysis-shell .minimal-chat button.chat-icon:hover,.minimal-chat .reply-more>summary:hover,.chat-options [data-highlighted] {background:color-mix(in srgb,currentColor 8%,transparent)}
+.analysis-shell .minimal-chat button.chat-icon.chat-send {margin-left:auto; background:var(--action,#bc302e); color:white}
+.minimal-chat .chat-icon:focus-visible,.minimal-chat summary:focus-visible,.minimal-chat #model-choice:focus-visible {outline:2px solid var(--action)}
+.chat-options {z-index:100; padding:6px; background:var(--surface,#fff); border:1px solid var(--line); border-radius:14px; box-shadow:0 6px 22px #0002}
+.chat-options [role=menuitem] {display:flex; gap:8px; align-items:center; padding:10px 16px; border-radius:10px; cursor:pointer}
+.chat-options [data-disabled] {opacity:.5}
+@media(max-width:720px){
+  .analysis-shell .chat-layout.minimal-chat {height:auto; margin:4px auto max(6px,env(safe-area-inset-bottom))}
+  .minimal-chat .chat-icon,.minimal-chat .reply-more>summary {min-height:42px; min-width:42px}
+  .minimal-chat .chat-utilities {max-width:calc(100% - 94px)}
+  .minimal-chat .chat-main.is-empty {padding-bottom:4vh}
+}
+
+.minimal-chat details.chat-utilities {display:block; z-index:10}
+.minimal-chat .chat-utilities>summary {display:grid; place-items:center; width:42px; height:42px; cursor:pointer; margin-left:auto; list-style:none}
+.minimal-chat .chat-utilities>.chat-options {position:absolute; right:0; width:min(320px,88vw); padding:12px}
+.minimal-chat .chat-utilities .knowledge-capture-actions {display:flex; flex-wrap:wrap; gap:6px}

@@ -1,8 +1,12 @@
-import { Button, Card, Input, NativeSelect, Textarea } from '../components/ui/controls';
+import { Button, Input, NativeSelect, Textarea } from '../components/ui/controls';
 import AnswerRating from '../components/AnswerRating';
 import ResearchMemory from '../components/ResearchMemory';
-import CreditBalance from '../components/CreditBalance';
-import {Link,useLocation} from 'react-router-dom';
+import {ArrowUp,Check,Copy,Ellipsis,PanelLeft,Plus,RotateCcw,Square,SquarePen,WandSparkles,X} from 'lucide-react';
+import {DropdownMenu} from 'radix-ui';
+import {Conversation,ConversationContent,ConversationScrollButton} from '../components/ai-elements/conversation';
+import {useChatStrategy} from '../components/ChatStrategy';
+import '../components/chat-minimal.css';
+import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {lazy,useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import Markdown from 'react-markdown';
@@ -15,8 +19,8 @@ import SaveConversationKnowledge from '../components/SaveConversationKnowledge';
 import {api,useJob,today,number,type Analysis,type Job} from '../research';
 
 type Reply=(Analysis|{type:'message';aiMode:'rules'|'deepseek'|'chatgpt';narrative:string})&{toolCalls?:{callId:string;name:string;status:string;arguments?:Record<string,unknown>;result?:{source?:string;actualEnd?:string;asOf?:string};error?:string}[]};
-type Conversation={id:string;title:string;context:Record<string,unknown>};
-type Thread={conversation:Conversation|null;jobs:Job<Reply>[]};
+type HistoryItem={id:string;title:string;context:Record<string,unknown>};
+type Thread={conversation:HistoryItem|null;jobs:Job<Reply>[]};
 const pending=(j:Job<Reply>)=>['queued','running','cancel_requested'].includes(j.status);
 const LabPage=lazy(()=>import('./LabPage'));
 export default function AnalysisPage(){
@@ -34,17 +38,36 @@ function AnalysisChat(){
   const [id,setId]=useState(()=>{const saved=localStorage.getItem(storageKey);return saved&&/^[\da-f-]{36}$/i.test(saved)?saved:crypto.randomUUID();});
   const [showHistory,setShowHistory]=useState(false);
   const [historySearch,setHistorySearch]=useState('');
-  const list=useQuery({queryKey:['research-conversations'],queryFn:()=>api<{conversations:Conversation[]}>('/api/research/conversations')});
+  const list=useQuery({queryKey:['research-conversations'],queryFn:()=>api<{conversations:HistoryItem[]}>('/api/research/conversations')});
   useEffect(()=>{if(!showHistory)return;function outside(event:PointerEvent){if(!(event.target instanceof Element)||event.target.closest('#chat-history,[aria-controls="chat-history"]'))return;setShowHistory(false);}function escape(event:KeyboardEvent){if(event.key==='Escape'){setShowHistory(false);document.querySelector<HTMLButtonElement>('[aria-controls="chat-history"]')?.focus();}}document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};},[showHistory]);
   useEffect(()=>localStorage.setItem(storageKey,id),[id,storageKey]);
-  const select=(next:string)=>{setId(next);setShowHistory(false);};
-  return <div className="shell analysis-shell"><Header/><main className="chat-layout">
-
-    <aside id="chat-history" className={`chat-sidebar ${showHistory?'is-open':''}`}><Button className="primary" onClick={()=>select(crypto.randomUUID())}>＋ 新对话</Button><p className="muted">你的研究记录</p><Input className="history-search" aria-label="搜索历史对话" placeholder="搜索对话…" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/><div className="history-list">{list.data?.conversations.filter(c=>c.title.toLowerCase().includes(historySearch.toLowerCase())).map(c=><Button key={c.id} title={c.title} aria-current={id===c.id?'true':undefined} className={id===c.id?'selected':''} onClick={()=>select(c.id)}>{c.title}</Button>)}</div>{list.data&&!list.data.conversations.length&&<p className="muted">开始对话后，记录会保存在这里。</p>}{list.error&&<p role="alert">历史对话加载失败</p>}</aside>
-    <ConversationView key={id} id={id} historyOpen={showHistory} toggleHistory={()=>setShowHistory(!showHistory)}/>
+  const navigate=useNavigate();
+  const {search}=useLocation();
+  const select=(next:string)=>{
+    const params=new URLSearchParams(search);
+    params.delete('sourceJobId');params.delete('strategy');
+    if(search)void navigate({search:params.toString()},{replace:true});
+    setId(next);setShowHistory(false);};
+  const newChat=()=>select(crypto.randomUUID());
+  return <div className="shell analysis-shell"><Header/><main className="chat-layout minimal-chat">
+    <div className="chat-nav">
+      <Button className="chat-icon" title="历史对话" aria-label="历史对话" aria-expanded={showHistory} aria-controls="chat-history" onClick={()=>setShowHistory(!showHistory)}><PanelLeft/></Button>
+      <Button className="chat-icon" title="新对话" aria-label="新对话" onClick={newChat}><SquarePen/></Button>
+    </div>
+    {showHistory&&<aside id="chat-history" className="chat-sidebar is-open" aria-label="历史对话">
+      <Input autoFocus className="history-search" aria-label="搜索历史对话" placeholder="搜索对话…" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/>
+      <div className="history-list">{list.data?.conversations.filter(c=>c.title.toLowerCase().includes(historySearch.toLowerCase())).map(c=><Button key={c.id} title={c.title} aria-current={id===c.id?'true':undefined} className={id===c.id?'selected':''} onClick={()=>select(c.id)}>{c.title}</Button>)}</div>{list.data&&!list.data.conversations.length&&<p className="muted">开始对话后，记录会保存在这里。</p>}{list.error&&<p role="alert">历史对话加载失败</p>}</aside>}
+    <ConversationView key={id} id={id}/>
   </main></div>;
 }
-function ConversationView({id,historyOpen,toggleHistory}: {id:string;historyOpen:boolean;toggleHistory:()=>void}){
+function requestsStrategy(text:string){
+  if(/[?？]|怎么|如何|为什么|是否|能否|什么|可否|吗|呢|不|无需|别|禁止|为何|怎样|能不能|可不可以/.test(text))return false;
+  return /(?:^|[，。；,;\s]|帮我|给我|为我|请|我要|我想)(?:帮我|给我|为我)?(?:生成|编写|写|制定|创建|设计|做)(?:一?[个套份条])?[^，。；,;]{0,36}策略/.test(text);
+}
+function sourceText(job:Job<Reply>){
+  return `请根据以下分析提取策略。股票代码：${job.input.symbol||'待确定'}。\n${job.result?.narrative||job.input.question||''}`.slice(0,6000);
+}
+function ConversationView({id}:{id:string}){
   const client=useQueryClient();
   const [modelProvider,setModelProvider]=useState('deepseek');
   const userId=useAuth().data!.user!.id;
@@ -58,44 +81,98 @@ function ConversationView({id,historyOpen,toggleHistory}: {id:string;historyOpen
   const turns=[...jobs];if(localJob&&!turns.some(j=>j.id===localJob.id))turns.push(localJob);
   const displayed=turns.map(j=>live.job?.id===j.id?live.job:j);
   const busy=displayed.some(pending);
-  const [question,setQuestion]=useState(()=>sessionStorage.getItem(`chat-draft-${id}`)||'');const [sending,setSending]=useState(false);const [error,setError]=useState('');const [showLatest,setShowLatest]=useState(false);
+  const [question,setQuestion]=useState(()=>sessionStorage.getItem(`chat-draft-${id}`)||'');const [sending,setSending]=useState(false);const [error,setError]=useState('');
   const [symbol,setSymbol]=useState('');const [asOf,setAsOf]=useState(today());const [capital,setCapital]=useState(100000);const [risk,setRisk]=useState(0.5);
-  const hydrated=useRef(false);const scroll=useRef<HTMLDivElement>(null);const nearBottom=useRef(true);const composer=useRef<HTMLTextAreaElement>(null);
+  const hydrated=useRef(false);const composer=useRef<HTMLTextAreaElement>(null);
   useEffect(()=>{if(question)sessionStorage.setItem(`chat-draft-${id}`,question);else sessionStorage.removeItem(`chat-draft-${id}`);},[question,id]);
   useEffect(()=>{
     const box=composer.current;
     if(box?.value)box.style.height=`${Math.min(box.scrollHeight,120)}px`;
   },[]);
-  function prompt(text:string){setQuestion(text);composer.current?.focus();}
   useEffect(()=>{if(thread.data&&!hydrated.current){const c=thread.data.conversation?.context;setModelProvider(String(c?.modelProvider||'deepseek'));setSymbol(String(c?.symbol||''));setAsOf(String(c?.asOf||today()));setCapital(Number(c?.capital||100000));setRisk(Number(c?.riskPct||0.5));hydrated.current=true;}},[thread.data]);
-  useEffect(()=>{if(nearBottom.current&&scroll.current)scroll.current.scrollTop=scroll.current.scrollHeight;},[thread.data,localJob,live.stream,live.job]);
+  const strategy=useChatStrategy({userId,conversationId:id,modelProvider,context:turns.map(j=>String(j.input.question)).join('\n')});
+  const {search}=useLocation();
+  const params=new URLSearchParams(search);
+  const source=params.get('sourceJobId');
+  const draft=params.get('strategy')==='1';
+  const sourceJob=useQuery({queryKey:['strategy-source',userId,source],enabled:Boolean(source),retry:false,
+    queryFn:()=>api<Job<Reply>>(`/api/research/jobs/${encodeURIComponent(source!)}`)});
+  const opened=useRef('');
+  useEffect(()=>{
+    if(!thread.data||opened.current===search||(!draft&&!source)||(source&&!sourceJob.data))return;
+    opened.current=search;
+    strategy.start(source&&sourceJob.data?sourceText(sourceJob.data):undefined);
+  },[thread.data,search,draft,source,sourceJob.data,strategy]);
+  const empty=!turns.length&&!strategy.active&&!thread.error&&!sourceJob.error;
+  const locked=busy||sending||strategy.busy||!thread.data||Boolean(source&&sourceJob.isLoading);
   async function send(text=question){
-    if(!text.trim()||busy||sending)return;setSending(true);setError('');nearBottom.current=true;
-    try{const job=await api<Job<Reply>>('/api/research/chat',{question:text.trim(),conversationId:id,modelProvider,symbol,asOf,capital,riskPct:risk});setLocalJob(job);setQuestion('');if(job.input.symbol)setSymbol(String(job.input.symbol));void client.invalidateQueries({queryKey:['research-conversation',id]});void client.invalidateQueries({queryKey:['research-conversations']});if(composer.current)composer.current.style.height='auto';composer.current?.focus();}catch(e){setError((e as Error).message);}finally{setSending(false);}
+    if(!text.trim()||locked)return;
+    setSending(true);setError('');
+    try{
+      if(strategy.active||requestsStrategy(text.trim()))await strategy.submit(text.trim());
+      else{
+        const job=await api<Job<Reply>>('/api/research/chat',{question:text.trim(),conversationId:id,modelProvider,symbol,asOf,capital,riskPct:risk});
+        setLocalJob(job);
+        if(job.input.symbol)setSymbol(String(job.input.symbol));
+        void client.invalidateQueries({queryKey:['research-conversation',id]});
+        void client.invalidateQueries({queryKey:['research-conversations']});
+      }
+      if(text===question){setQuestion('');if(composer.current)composer.current.style.height='auto';}
+      composer.current?.focus();
+    }catch(e){setError((e as Error).message);}finally{setSending(false);}
   }
   async function cancel(jobId:string){try{await api(`/api/research/jobs/${jobId}/cancel`,{});void client.invalidateQueries({queryKey:['job',jobId]});}catch(e){setError((e as Error).message);}}
-  return <Card className="chat-main" aria-label="股票研究对话">
-    <div className="chat-heading"><div className="chat-title-group"><Button className="icon-button" title="历史对话" aria-label="历史对话" aria-expanded={historyOpen} aria-controls="chat-history" onClick={toggleHistory}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 5h16v14H4zM9 5v14"/></svg></Button><div><h1>股票分析</h1><span className="muted">盘后分析{symbol?` · ${symbol}`:' · 分析、沉淀知识、生成策略'}</span></div>{capabilities.data?.researchMemory===true&&<ResearchMemory key={userId} userId={userId} recall={capabilities.data.recall===true}/>}</div><div className="rule-selector model-selector"><label htmlFor="model-choice">模型</label><NativeSelect id="model-choice" value={modelProvider} disabled={busy||sending} onChange={e=>setModelProvider(e.target.value)}>{(capabilities.data?.models||[{id:'deepseek',label:'DeepSeek',model:'deepseek-v4-pro',configured:true}]).map(model=><option key={model.id} value={model.id} disabled={!model.configured}>{model.label} · {model.model}{model.configured?'':'（未配置）'}</option>)}</NativeSelect></div></div>
-
-    {turns.length>0&&capabilities.data?.knowledge&&<SaveConversationKnowledge conversationId={id} disabled={busy||sending}/>}
-    <div className="chat-messages" ref={scroll} tabIndex={0} aria-label="对话记录" onScroll={()=>{const e=scroll.current;if(e){nearBottom.current=e.scrollHeight-e.scrollTop-e.clientHeight<100;setShowLatest(!nearBottom.current);}}}>
+  return <section className={`chat-main ${empty?'is-empty':''}`} aria-label="AI 对话">
+    {!empty&&<Conversation className="chat-flow" aria-label="对话记录">
+      <ConversationContent className="chat-feed">
+        {sourceJob.error&&<p role="alert">{sourceJob.error.message}</p>}
       {thread.isPending&&<p className="muted">正在恢复对话…</p>}{thread.error&&<p role="alert" className="form-error">{thread.error.message}<Button className="text-button" onClick={()=>void thread.refetch()}>重新加载</Button></p>}
-      {!thread.isPending&&!turns.length&&<div className="chat-welcome"><div className="research-orb" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M4 17l5-6 4 3 7-9M15 5h5v5"/><path d="M4 5v15h16" opacity=".35"/></svg></div><div className="eyebrow">A CLEARER VIEW</div><h2>好判断，从好问题开始。</h2><p>聊一只股票，看清趋势，也看清风险。</p><div className="welcome-prompts" role="group" aria-label="研究问题示例">{[['看趋势','000338 · 潍柴动力','分析 000338，当前趋势怎么样？'],['找条件','000001 · 平安银行','分析 000001，明天有哪些入场条件？'],['查风险','300308 · 中际旭创','分析 300308，有哪些风险和止损参考？']].map(([title,detail,q])=><Button key={title} onClick={()=>prompt(q)}><strong>{title} ↗</strong><span>{detail}</span></Button>)}</div><p className="muted">支持自由聊天与研究探讨 · 个股行情来自 AKShare</p></div>}
-      {displayed.map(j=>{const isLive=j.id===live.job?.id;const result=j.result;const stream=isLive&&pending(j)?live.stream:'';return <article className="chat-turn" key={j.id}><div className="user-message">{String(j.input.question)}</div><div className="chat-assistant"><span className="chat-role">{result?.aiMode==='chatgpt'||(stream&&j.input.modelProvider==='chatgpt')?'ChatGPT · gpt-6-astra':result?.aiMode==='deepseek'||stream?'DeepSeek':pending(j)?'研究助手 · 回复中':result?.aiMode==='rules'?'研究助手 · 程序提示':'研究助手'}</span><div className="chat-markdown"><Markdown remarkPlugins={[remarkGfm]}>{result?.narrative||stream||(pending(j)?'正在处理你的问题…':j.error||'任务已停止')}</Markdown></div>{pending(j)&&<p className="muted" role="status"><span className="loading-pulse" aria-hidden="true"/>{isLive?live.messages.at(-1):'等待处理'} <Button className="text-button" onClick={()=>void cancel(j.id)}>停止生成</Button></p>}{['failed','cancelled'].includes(j.status)&&<Button className="refresh" disabled={busy||sending} onClick={()=>void send(String(j.input.question))}>重试这条问题</Button>}{result&&'checks' in result&&<><AnalysisCard result={result}/><Evidence result={result}/></>}{Boolean(result?.toolCalls?.length)&&<details><summary>数据与工具（{result?.toolCalls?.length}）</summary>{result?.toolCalls?.map(t=><div key={t.callId}><strong>{t.name}</strong> · {t.status==='completed'?'已完成':'未完成'}<p className="muted">{JSON.stringify(t.arguments)}{t.result?.source?' · '+t.result.source:''}{t.result?.actualEnd||t.result?.asOf?' · '+(t.result?.actualEnd||t.result?.asOf):''}{t.error?' · '+t.error:''}</p></div>)}</details>}{capabilities.data?.knowledge&&capabilities.data.knowledgeIndexing!==false&&<Link to={`/task/${j.id}`}>查看执行记录</Link>} {result?.narrative&&<CopyReply text={result.narrative}/>} {capabilities.data?.knowledge&&j.status==='completed'&&result?.narrative?.trim()&&<GenerateStrategy jobId={j.id}/>}
+      {displayed.map(j=>{const isLive=j.id===live.job?.id;const result=j.result;const stream=isLive&&pending(j)?live.stream:'';return <article className="chat-turn" key={j.id}><div className="user-message">{String(j.input.question)}</div><div className="chat-assistant"><span className="chat-role">{result?.aiMode==='chatgpt'||(stream&&j.input.modelProvider==='chatgpt')?'ChatGPT · gpt-6-astra':result?.aiMode==='deepseek'||stream?'DeepSeek':pending(j)?'研究助手 · 回复中':result?.aiMode==='rules'?'研究助手 · 程序提示':'研究助手'}</span><div className="chat-markdown"><Markdown remarkPlugins={[remarkGfm]}>{result?.narrative||stream||(pending(j)?'正在处理你的问题…':j.error||'任务已停止')}</Markdown></div>
+        {pending(j)&&<p className="muted" role="status"><span className="loading-pulse" aria-hidden="true"/>{isLive?live.messages.at(-1):'等待处理'}</p>}
+        {result&&'checks' in result&&<><AnalysisCard result={result}/><Evidence result={result}/></>}
+        {!pending(j)&&<div className="reply-tools">
+          {result?.narrative&&<CopyReply text={result.narrative}/>}
+          <Button className="chat-icon" aria-label="重试这条问题" title="重试这条问题" disabled={locked||strategy.active} onClick={()=>void send(String(j.input.question))}><RotateCcw/></Button>
+          {result?.narrative&&<Button className="chat-icon" aria-label="生成策略" title="生成策略" disabled={locked||strategy.active} onClick={()=>strategy.start(sourceText(j))}><WandSparkles/></Button>}
+          {(capabilities.data?.knowledge||Boolean(result?.toolCalls?.length))&&<details className="reply-more">
+            <summary aria-label="更多操作" title="更多操作"><Ellipsis/></summary>
+            {Boolean(result?.toolCalls?.length)&&<details><summary>数据与工具（{result?.toolCalls?.length}）</summary>{result?.toolCalls?.map(t=><div key={t.callId}><strong>{t.name}</strong> · {t.status==='completed'?'已完成':'未完成'}<p className="muted">{JSON.stringify(t.arguments)}{t.result?.source?' · '+t.result.source:''}{t.result?.actualEnd||t.result?.asOf?' · '+(t.result?.actualEnd||t.result?.asOf):''}{t.error?' · '+t.error:''}</p></div>)}</details>}{capabilities.data?.knowledge&&capabilities.data.knowledgeIndexing!==false&&<Link to={`/task/${j.id}`}>查看执行记录</Link>}
+            {capabilities.data?.knowledge&&j.status==='completed'&&result?.narrative?.trim()&&<GenerateStrategy jobId={j.id}/>}
+          </details>}
+        </div>}
         {capabilities.data?.answerRating===true&&j.status==='completed'&&result?.narrative?.trim()&&<AnswerRating key={userId} userId={userId} jobId={j.id} hasTools={Boolean(result.toolCalls?.length)}/>}
       </div></article>;})}
-      
-      {sending&&<p role="status" className="muted">正在发送…</p>}
-    </div>
-    {showLatest&&<Button className="jump-latest" onClick={()=>{nearBottom.current=true;setShowLatest(false);scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}}>↓ 返回最新消息</Button>}
-    <form className="chat-composer" onSubmit={e=>{e.preventDefault();void send();}}>
-      {turns.length>0&&!busy&&<div className="chat-suggestions">{['展开讲讲你的判断','有什么反例？','这个想法该怎么验证？'].map(q=><Button key={q} type="button" onClick={()=>{setQuestion(q);composer.current?.focus();}}>{q}</Button>)}</div>}
-      <div className="composer-row"><Textarea rows={1} ref={composer} aria-label="聊天消息" placeholder="输入股票代码或研究问题…" value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);e.target.style.height="auto";e.target.style.height=`${Math.min(e.target.scrollHeight,120)}px`;}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();void send();}}}/><Button className="primary" disabled={!question.trim()||sending||busy||!thread.data}>发送</Button></div>
-      <CreditBalance/><div className="composer-help"><span>Enter 发送 · Shift + Enter 换行</span><span>{question.length}/2000</span></div>{error&&<p className="form-error" role="alert">{error}</p>}
+        {strategy.content}
+        {sending&&!strategy.busy&&<p role="status" className="muted">正在发送…</p>}
+      </ConversationContent>
+      <ConversationScrollButton/>
+    </Conversation>}
+    {empty&&<h1>今天有什么交易想法？</h1>}
+    <form className="minimal-composer composer-row" onSubmit={e=>{e.preventDefault();void send();}}>
+      <Textarea rows={1} ref={composer} aria-label="聊天消息" placeholder="输入消息…" value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);e.target.style.height="auto";e.target.style.height=`${Math.min(e.target.scrollHeight,120)}px`;}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();void send();}}}/>
+      <div className="composer-tools">
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild><Button type="button" className="chat-icon" title="添加" aria-label="添加"><Plus/></Button></DropdownMenu.Trigger>
+          <DropdownMenu.Portal><DropdownMenu.Content className="chat-options" side="top" align="start" sideOffset={8}>
+            <DropdownMenu.Item disabled={locked||strategy.active} onSelect={()=>strategy.start()}><WandSparkles size={16}/>生成策略</DropdownMenu.Item>
+          </DropdownMenu.Content></DropdownMenu.Portal>
+        </DropdownMenu.Root>
+        <NativeSelect id="model-choice" aria-label="模型" value={modelProvider} disabled={locked} onChange={e=>setModelProvider(e.target.value)}>{(capabilities.data?.models||[{id:'deepseek',label:'DeepSeek',model:'deepseek-v4-pro',configured:true}]).map(model=><option key={model.id} value={model.id} disabled={!model.configured}>{model.label}{model.configured?'':'（未配置）'}</option>)}</NativeSelect>
+        {strategy.active&&<Button type="button" className="chat-icon" title="退出策略" aria-label="退出策略" disabled={strategy.busy} onClick={strategy.exit}><X/></Button>}
+        {busy?<Button type="button" className="chat-icon chat-send" aria-label="停止生成" title="停止生成" onClick={()=>void cancel(displayed.find(pending)!.id)}><Square fill="currentColor"/></Button>:
+          <Button type="submit" className="chat-icon chat-send" title="发送" aria-label="发送" disabled={!question.trim()||locked}><ArrowUp/></Button>}
+      </div>
+      {error&&<p className="form-error" role="alert">{error}</p>}
     </form>
-  </Card>;
+    {(capabilities.data?.researchMemory||Boolean(turns.length&&capabilities.data?.knowledge))&&<details className="chat-utilities">
+      <summary aria-label="对话选项" title="对话选项"><Ellipsis/></summary>
+      <div className="chat-options">
+      {turns.length>0&&capabilities.data?.knowledge&&<SaveConversationKnowledge conversationId={id} disabled={locked}/>}
+      {capabilities.data?.researchMemory===true&&<ResearchMemory key={userId} userId={userId} recall={capabilities.data.recall===true}/>}
+    </div></details>}
+  </section>;
 }
-function CopyReply({text}:{text:string}){const [status,setStatus]=useState('复制回复');const timer=useRef<ReturnType<typeof setTimeout>|null>(null);useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);async function copy(){try{await navigator.clipboard.writeText(text);setStatus('已复制 ✓');}catch{setStatus('复制失败，请选择文字复制');}if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setStatus('复制回复'),2500);}return <Button className="copy-reply" onClick={()=>void copy()} aria-live="polite">{status}</Button>;}
+function CopyReply({text}:{text:string}){const [status,setStatus]=useState('复制回复');const timer=useRef<ReturnType<typeof setTimeout>|null>(null);useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);async function copy(){try{await navigator.clipboard.writeText(text);setStatus('已复制 ✓');}catch{setStatus('复制失败，请选择文字复制');}if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setStatus('复制回复'),2500);}return <Button className="chat-icon" title={status} aria-label={status} onClick={()=>void copy()} aria-live="polite">{status.startsWith('已')?<Check/>:<Copy/>}{status.startsWith('复制失败')&&status}</Button>;}
 function AnalysisCard({result:r}:{result:Analysis}){return <div className="chat-analysis"><div className="panel-heading"><strong>{r.name} · {r.symbol}</strong><span className="badge">截至 {r.asOf}</span></div><p className="muted">{r.title} · {r.checks.filter(c=>c.passed).length}/{r.checks.length} 项通过</p><details><summary>展开行情与下一交易日条件计划</summary><div className="mini-metrics">{[['收盘',r.metrics.close],['MA20',r.metrics.ma20],['ATR14',r.metrics.atr14],['量能比',r.metrics.volumeRatio]].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div><ResearchChart dates={r.chart.map(x=>x.date)} series={[{name:'调整后收盘',values:r.chart.map(x=>x.close)},{name:'MA20',values:r.chart.map(x=>x.ma20)}]} label="股票收盘走势与20日均线"/><ul className="checks">{r.checks.map(c=><li key={c.label}><span className={c.passed?'check-pass':'check-wait'}>{c.passed?'✓':'○'}</span>{c.label}</li>)}</ul><h2>下一交易日条件计划</h2><p className="muted">不追价上限参考 {r.plan.entryCap} · 止损参考 {r.plan.stopReference} · 参考 {number(r.plan.shares)} 股</p><p className="muted">{r.plan.trigger}</p><p className="muted">{r.plan.invalidation}</p><ul className="limitations">{r.limitations.map(x=><li key={x}>{x}</li>)}</ul><p className="data-footnote">来源：{r.source} · 数据版本 {r.dataVersion.slice(0,12)}</p></details></div>;}
 
 function Evidence({result}:{result:Analysis}){return result.ruleVersion?<details className="rule-evidence"><summary>规则依据 · {result.ruleVersions?.length?`${result.ruleVersions.length} 套已启用规则`:`v${result.ruleVersion.number}`} · {result.references?.length||0} 条证据</summary>{result.evidenceNotice&&<p>{result.evidenceNotice}</p>}{result.evidenceDegraded&&<p>{result.evidenceDegraded}</p>}<ul>{result.constraintChecks?.map(c=><li key={`${c.versionId||''}-${c.rule}`}>{({maxPositionPct:'仓位上限',requireExit:'退出条件',noLossAveraging:'禁止亏损加仓'} as Record<string,string>)[c.rule]||c.rule}：{{passed:'通过',blocked:'未通过',unknown:'无法验证'}[c.status]||c.status}{c.reason&&` · ${c.reason}`}</li>)}</ul>{result.references?.map(r=><div key={r.id}><strong>[{r.label}]</strong><blockquote>{r.content}</blockquote></div>)}</details>:null;}
