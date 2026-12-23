@@ -1,0 +1,99 @@
+/* Only generate utilities used by the primitives. No reset or legacy class scanning. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./controls.tsx";
+
+@theme inline {
+  --color-primary: var(--action);
+  --color-accent: var(--action-soft);
+  --color-foreground: var(--ink);
+  --color-muted-foreground: var(--secondary);
+  --color-card: var(--surface);
+  --color-input: var(--field-line);
+  --color-border: var(--line);
+}
+
+:root {
+  --canvas: #f2f5f9;
+  --surface: #fff;
+  --ink: #142237;
+  --secondary: #516279;
+  --line: #dce4ed;
+  --field-line: #afbdcd;
+  --action: #0f766e;
+  --action-ink: #0f766e;
+  --action-soft: #e3f4f1;
+  --invalid: #be123c;
+  --radius: 14px;
+  --panel-shadow: 0 1px 2px #0f172a06, 0 4px 14px #0f172a04;
+}
+
+:root[data-theme=dark] {
+  --canvas: #0b1220;
+  --surface: #141f31;
+  --ink: #edf3fa;
+  --secondary: #afbed0;
+  --line: #2c3c52;
+  --field-line: #52677f;
+  --action-ink: #5eead4;
+  --action-soft: #123b3e;
+  --invalid: #fda4af;
+  --panel-shadow: 0 2px 8px #02061726;
+}
+
+:root, :root[data-theme=dark] {
+  background: var(--canvas);
+  color: var(--ink);
+  accent-color: var(--action-ink);
+}
+
+body { letter-spacing: normal; }
+::selection { background: var(--action-soft); color: var(--ink); }
+:root .app-sidebar { background: var(--surface); border-color: var(--line); }
+:root .app-nav a { color: var(--secondary); border-radius: 9px; font-weight: 500; }
+:root .app-nav a:hover { color: var(--action-ink); background: var(--action-soft); }
+:root .app-nav a.active { background: var(--action); color: white; font-weight: 650; }
+:root .intro h1 { font-size: clamp(24px, 2vw, 32px); letter-spacing: -.025em; line-height: 1.25; font-weight: 700; }
+:root .intro p, :root .panel-heading p, :root .card-title { color: var(--secondary); }
+:root .panel-heading h2 { font-size: 18px; line-height: 1.4; font-weight: 650; }
+:root :is(.panel, .card) {
+  background-color: var(--surface);
+  border-color: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--panel-shadow);
+}
+.metric, .mini-metrics, [data-slot="table"] { font-variant-numeric: tabular-nums; }
+[data-slot="table"] :where(thead th) { background-color: var(--canvas); color: var(--secondary); font-weight: 600; }
+[data-slot="table"] :where(th, td) { border-color: var(--line); }
+@media (hover: hover) {
+  :where([data-slot="table"] tbody tr:hover) { background-color: var(--action-soft); }
+}
+
+/* Leave contextual buttons, price direction and chart series to the page styles. */
+:root button.primary { background: var(--action); border-color: var(--action); color: white; border-radius: 9px; }
+:root button.primary:enabled:hover { background: #115e59; }
+:root button.refresh { background: var(--surface); border-color: var(--field-line); color: var(--ink); border-radius: 9px; }
+:root button.refresh:enabled:hover { color: var(--action-ink); border-color: currentColor; }
+:root :is(a, button, summary):focus-visible { outline: 2px solid var(--action-ink); outline-offset: 3px; }
+:is(input, select, textarea)[data-slot] { font-family: inherit; }
+:is(input, textarea)[data-slot]::placeholder { color: var(--secondary); opacity: 1; }
+:is(input, select, textarea)[data-slot]:focus {
+  /* apple-theme uses an important blue focus border. */
+  border-color: var(--action-ink) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action-ink) 20%, transparent);
+  outline: 1px solid var(--action-ink);
+  outline-offset: 0;
+}
+:is(input, select, textarea)[data-slot]:is([aria-invalid="true"], :user-invalid) {
+  border-color: var(--invalid) !important;
+  outline-color: var(--invalid);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  :root :is(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="color"]))[data-slot] {
+    min-height: 44px;
+  }
+  :root button[data-slot="button"] { min-width: 44px; }
+  :root :is(input, select, textarea)[data-slot] { font-size: 16px; }
+}
