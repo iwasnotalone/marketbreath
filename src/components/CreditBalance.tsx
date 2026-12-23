@@ -3,7 +3,7 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../research';
 import '../credits.css';
 type Balance={remaining:number;daily:number;bonus:number;dailyLimit:number;taskLimit:number;disabled:boolean;unlimited?:boolean;models:Record<string,boolean>;records:{id:string;kind:string;model:string;status:string;reserved:number;credits:number;created_at:string}[]};
-const labels:Record<string,string>={analysis:'股票分析 / 对话',strategy:'生成交易策略',summary:'提炼知识库'};
+const labels:Record<string,string>={analysis:'AI 对话',strategy:'生成交易策略',summary:'提炼知识库'};
 export function usePlatformBilling(){
   const capabilities=useQuery({queryKey:['research-capabilities'],queryFn:()=>api<{stack?:string}>('/api/research/capabilities')});
   return capabilities.data?.stack==='postgres';

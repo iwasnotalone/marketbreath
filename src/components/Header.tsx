@@ -3,7 +3,7 @@ import {Link, NavLink, useLocation} from 'react-router-dom';
 import {Dialog} from 'radix-ui';
 import {
   ArrowUpRight, BookOpen, ChartCandlestick, ChartNoAxesCombined, ChevronRight,
-  CircleUserRound, CodeXml, Ellipsis, FlaskConical, Layers, ListFilter,
+  CircleUserRound, Ellipsis, FlaskConical, Layers, ListFilter,
   MessageSquareText, MessagesSquare, ShieldCheck, X, type LucideIcon,
 } from 'lucide-react';
 import {useAuth} from '../auth';
@@ -13,14 +13,13 @@ import {Button} from './ui/controls';
 type Destination = {to: string; label: string; icon: LucideIcon; primary?: boolean; admin?: boolean};
 const groups: {title: string; items: Destination[]}[] = [
   {title: '行情与研究', items: [
-    {to: '/analysis', label: '股票分析', icon: MessagesSquare, primary: true},
+    {to: '/analysis', label: 'AI 对话', icon: MessagesSquare, primary: true},
     {to: '/', label: '市场广度', icon: ChartCandlestick, primary: true},
     {to: '/daily-picks', label: '每日选股', icon: ListFilter},
     {to: '/analysis?lab=reverse', label: '量化研究室', icon: FlaskConical},
   ]},
   {title: '策略与回测', items: [
     {to: '/backtest', label: '策略回测', icon: ChartNoAxesCombined, primary: true},
-    {to: '/ai-strategies', label: 'AI 策略编写', icon: CodeXml, primary: true},
     {to: '/strategies', label: '我的策略', icon: Layers},
   ]},
   {title: '个人空间', items: [
