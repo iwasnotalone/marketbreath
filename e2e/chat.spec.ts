@@ -28,7 +28,7 @@ test('chat supports followups, reload, isolated threads and mobile',async({page}
   await expect(page.locator('.chat-turn').last()).toContainText('000001');
   await page.reload();await expect(page.locator('.chat-turn')).toHaveCount(2);
   await page.screenshot({path:'artifacts/chat-desktop.png',fullPage:true});
-  await page.getByRole('button',{name:'历史对话',exact:true}).click();await page.getByRole('button',{name:'＋ 新对话',exact:true}).click();
+  await page.getByRole('button',{name:'历史对话',exact:true}).click();await page.getByRole('button',{name:'新对话',exact:true}).click();
   await expect(page.locator('.chat-turn')).toHaveCount(0);
   await page.getByLabel('聊天消息').fill('你好');await page.getByRole('button',{name:'发送',exact:true}).click();
   await expect(page.locator('.chat-assistant')).toContainText('六位股票代码');

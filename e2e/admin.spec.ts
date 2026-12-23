@@ -11,7 +11,7 @@ test('admin sees database records; ordinary account cannot open backend; sidebar
  await page.getByRole('button',{name:'使用记录',exact:true}).click();await expect(page.locator('tbody tr').first()).toBeVisible();
  await page.getByRole('button',{name:'切换深色主题'}).filter({visible:true}).click();await page.screenshot({path:'artifacts/admin-dark-desktop.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'artifacts/admin-dark-mobile.png',fullPage:true});
- await page.getByRole('link',{name:'股票分析',exact:true}).click();await expect(page.getByLabel('聊天消息')).toBeVisible();await expect(page.locator('.welcome-prompts')).toBeHidden();await expect(page.locator('.app-nav a').first()).toHaveText('股票分析');
+ await page.getByRole('link',{name:'AI 对话',exact:true}).click();await expect(page.getByLabel('聊天消息')).toBeVisible();await expect(page.locator('.welcome-prompts')).toBeHidden();await expect(page.locator('.app-nav a').first()).toHaveText('AI 对话');
  await page.screenshot({path:'artifacts/chat-compact-dark-mobile.png',fullPage:true});
  await page.setViewportSize({width:1440,height:950});await page.getByRole('button',{name:'切换浅色主题'}).filter({visible:true}).click();await expect(page.locator('.app-sidebar')).toHaveCSS('position','fixed');await page.screenshot({path:'artifacts/chat-compact-light-desktop.png',fullPage:true});
 });

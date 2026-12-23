@@ -1,14 +1,15 @@
 import {test,expect} from './fixtures';
 test('chat suggestions focus composer; drafts survive reload and stay in their own conversation',async({page})=>{
   await page.goto('/analysis');
-  await page.getByRole('button',{name:'看趋势'}).click();
+  await expect(page.getByRole('button',{name:'看趋势'})).toHaveCount(0);
+  await page.getByLabel('聊天消息').fill('分析 000338，当前趋势怎么样？');
   const input=page.getByLabel('聊天消息');
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('分析 000338，当前趋势怎么样？');
   await input.press('Shift+Enter');
   await expect(page.locator('.chat-turn')).toHaveCount(0);
   await page.reload();await expect(input).toHaveValue('分析 000338，当前趋势怎么样？');
-  await page.getByRole('button',{name:'历史对话',exact:true}).click();await page.getByRole('button',{name:'＋ 新对话',exact:true}).click();await expect(input).toHaveValue('');
+  await page.getByRole('button',{name:'历史对话',exact:true}).click();await page.getByRole('button',{name:'新对话',exact:true}).click();await expect(input).toHaveValue('');
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'历史对话',exact:true}).click();
   await expect(page.getByRole('button',{name:'历史对话',exact:true})).toHaveAttribute('aria-expanded','true');

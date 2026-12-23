@@ -36,7 +36,7 @@ test('rising MA10/20/60 and full investment recover obsolete blockers without ma
 // Explicit live integration: uses the configured model and real/cached AKShare data.
 test('natural language generates a version, AKQuant executes it, bundle downloads and revision persists',async({page,context})=>{
   test.setTimeout(240000);
-  await page.goto('/ai-strategies');
+  await page.goto('/analysis?workspace=strategy');
   await expect(page.getByRole('heading',{name:'把交易想法变成可回测策略'})).toBeVisible();
   await page.getByLabel('策略描述').fill('000001 平安银行，单股票日线只做多。收盘价向上突破20日均线时，下一交易日开盘买入账户权益30%。已经持仓不加仓。相对实际成交成本收盘亏损5%或盈利10%，或者持仓达到10个有效交易日时，下一可交易日开盘卖出。收盘止损，不要盘中止损。卖出成交当天不重新买入。');
   const drafted=page.waitForResponse(r=>r.url().endsWith('/api/ai-strategies/draft'));

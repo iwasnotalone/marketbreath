@@ -19,6 +19,7 @@ test('whole conversation capture, summary preview, strategy persistence and back
     await expect(page.locator('.chat-turn')).toHaveCount(2);
     await page.screenshot({path:'artifacts/analysis-experience-desktop.png',fullPage:true});
     await expect(page.getByRole('link',{name:'我的知识库',exact:true})).toBeVisible();
+    await page.locator('.chat-utilities > summary').click();
     await page.getByRole('button',{name:'保存完整对话',exact:true}).click();
     const form=page.getByRole('form',{name:'保存对话到知识库'});
     await expect(form.getByRole('textbox',{name:'知识内容'})).toHaveValue(/第 1 轮[\s\S]*第 2 轮[\s\S]*跳空与手续费/);
@@ -34,7 +35,8 @@ test('whole conversation capture, summary preview, strategy persistence and back
     await expect(form.getByRole('textbox',{name:'知识内容'})).toHaveValue('核心：明确价格条件，考虑跳空与手续费。');
     await form.getByRole('button',{name:'取消',exact:true}).click();
     await page.route('**/api/strategies/draft',route=>route.fulfill({json:{draft:{sourceJobId,title:'生成策略验证',symbol:'000001',buyPrice:10,sellPrice:12,stopLoss:9,maxHoldingDays:5,allocationPct:20,rationale:'测试示例'}}}));
-    await page.getByRole('button',{name:'生成交易策略',exact:true}).first().click();
+    await page.locator('.reply-more > summary').first().click();
+    await page.getByRole('button',{name:'生成固定价格策略',exact:true}).first().click();
     const editor=page.getByRole('form',{name:'交易策略草稿'});
     await expect(editor.getByLabel('买入价（元）')).toHaveValue('10');
     await expect(editor.getByLabel('最长持仓（交易日）')).toHaveCount(0);
