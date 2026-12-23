@@ -4,7 +4,7 @@ import ResearchMemory from '../components/ResearchMemory';
 import {ArrowUp,Check,Copy,Ellipsis,PanelLeft,Plus,RotateCcw,Square,SquarePen,WandSparkles,X} from 'lucide-react';
 import {DropdownMenu} from 'radix-ui';
 import {Conversation,ConversationContent,ConversationScrollButton} from '../components/ai-elements/conversation';
-import {useChatStrategy} from '../components/ChatStrategy';
+import {localStrategies,useChatStrategy} from '../components/ChatStrategy';
 import '../components/chat-minimal.css';
 import {Link,useLocation,useNavigate} from 'react-router-dom';
 import {lazy,useEffect,useRef,useState} from 'react';
@@ -43,21 +43,25 @@ function AnalysisChat(){
   useEffect(()=>localStorage.setItem(storageKey,id),[id,storageKey]);
   const navigate=useNavigate();
   const {search}=useLocation();
-  const select=(next:string)=>{
+  const [strategyBusy,setStrategyBusy]=useState(false);
+  const drafts=showHistory?localStrategies(userId):[];
+  const select=(next:string,resume=false)=>{
+    if(strategyBusy)return;
     const params=new URLSearchParams(search);
     params.delete('sourceJobId');params.delete('strategy');
-    if(search)void navigate({search:params.toString()},{replace:true});
+    if(resume)params.set('strategy','1');
+    if(search||resume)void navigate({search:params.toString()},{replace:true});
     setId(next);setShowHistory(false);};
   const newChat=()=>select(crypto.randomUUID());
   return <div className="shell analysis-shell"><Header/><main className="chat-layout minimal-chat">
     <div className="chat-nav">
       <Button className="chat-icon" title="历史对话" aria-label="历史对话" aria-expanded={showHistory} aria-controls="chat-history" onClick={()=>setShowHistory(!showHistory)}><PanelLeft/></Button>
-      <Button className="chat-icon" title="新对话" aria-label="新对话" onClick={newChat}><SquarePen/></Button>
+      <Button className="chat-icon" title="新对话" aria-label="新对话" disabled={strategyBusy} onClick={newChat}><SquarePen/></Button>
     </div>
     {showHistory&&<aside id="chat-history" className="chat-sidebar is-open" aria-label="历史对话">
       <Input autoFocus className="history-search" aria-label="搜索历史对话" placeholder="搜索对话…" value={historySearch} onChange={e=>setHistorySearch(e.target.value)}/>
-      <div className="history-list">{list.data?.conversations.filter(c=>c.title.toLowerCase().includes(historySearch.toLowerCase())).map(c=><Button key={c.id} title={c.title} aria-current={id===c.id?'true':undefined} className={id===c.id?'selected':''} onClick={()=>select(c.id)}>{c.title}</Button>)}</div>{list.data&&!list.data.conversations.length&&<p className="muted">开始对话后，记录会保存在这里。</p>}{list.error&&<p role="alert">历史对话加载失败</p>}</aside>}
-    <ConversationView key={id} id={id}/>
+      <div className="history-list">{drafts.filter(c=>c.title.toLowerCase().includes(historySearch.toLowerCase())).map(c=><Button key={'draft-'+c.id} onClick={()=>select(c.id,true)}>{c.title}</Button>)}{list.data?.conversations.filter(c=>c.title.toLowerCase().includes(historySearch.toLowerCase())).map(c=><Button key={c.id} title={c.title} aria-current={id===c.id?'true':undefined} className={id===c.id?'selected':''} onClick={()=>select(c.id)}>{c.title}</Button>)}</div>{list.data&&!list.data.conversations.length&&<p className="muted">开始对话后，记录会保存在这里。</p>}{list.error&&<p role="alert">历史对话加载失败</p>}</aside>}
+    <ConversationView key={id} id={id} onBusy={setStrategyBusy}/>
   </main></div>;
 }
 function requestsStrategy(text:string){
@@ -67,7 +71,7 @@ function requestsStrategy(text:string){
 function sourceText(job:Job<Reply>){
   return `请根据以下分析提取策略。股票代码：${job.input.symbol||'待确定'}。\n${job.result?.narrative||job.input.question||''}`.slice(0,6000);
 }
-function ConversationView({id}:{id:string}){
+function ConversationView({id,onBusy}:{id:string;onBusy:(value:boolean)=>void}){
   const client=useQueryClient();
   const [modelProvider,setModelProvider]=useState('deepseek');
   const userId=useAuth().data!.user!.id;
@@ -91,6 +95,7 @@ function ConversationView({id}:{id:string}){
   },[]);
   useEffect(()=>{if(thread.data&&!hydrated.current){const c=thread.data.conversation?.context;setModelProvider(String(c?.modelProvider||'deepseek'));setSymbol(String(c?.symbol||''));setAsOf(String(c?.asOf||today()));setCapital(Number(c?.capital||100000));setRisk(Number(c?.riskPct||0.5));hydrated.current=true;}},[thread.data]);
   const strategy=useChatStrategy({userId,conversationId:id,modelProvider,context:turns.map(j=>String(j.input.question)).join('\n')});
+  useEffect(()=>onBusy(strategy.busy),[strategy.busy,onBusy]);
   const {search}=useLocation();
   const params=new URLSearchParams(search);
   const source=params.get('sourceJobId');
@@ -101,7 +106,8 @@ function ConversationView({id}:{id:string}){
   useEffect(()=>{
     if(!thread.data||opened.current===search||(!draft&&!source)||(source&&!sourceJob.data))return;
     opened.current=search;
-    strategy.start(source&&sourceJob.data?sourceText(sourceJob.data):undefined);
+    strategy.start();
+    if(source&&sourceJob.data)setQuestion(old=>old||sourceText(sourceJob.data).slice(0,2000));
   },[thread.data,search,draft,source,sourceJob.data,strategy]);
   const empty=!turns.length&&!strategy.active&&!thread.error&&!sourceJob.error;
   const locked=busy||sending||strategy.busy||!thread.data||Boolean(source&&sourceJob.isLoading);
