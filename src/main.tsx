@@ -20,7 +20,7 @@ import './backtest.css';
 import './components/ui/design.css';
 import './components/surfaces.css';
 import './components/navigation.css';
-import {BrowserRouter,Routes,Route} from 'react-router-dom';
+import {BrowserRouter,Routes,Route,Navigate,useLocation} from 'react-router-dom';
 import {Header} from './components/Header';
 import {RequireAuth} from './auth';
 const FeedbackPage=React.lazy(()=>import('./pages/FeedbackPage'));
@@ -118,4 +118,16 @@ function App(){
     </main><footer><span>复盘啦 · 用数据记录市场</span><span>DAILY BREADTH / V0.2</span></footer>
   </div>;
 }
-createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={new QueryClient()}><BrowserRouter><React.Suspense fallback={<div className="empty">正在打开研究页面…</div>}><Routes><Route path="/" element={<App/>}/><Route path="/daily-picks" element={<RequireAuth><DailyPicksPage/></RequireAuth>}/><Route path="/strategies" element={<RequireAuth><StrategiesPage/></RequireAuth>}/><Route path="/knowledge" element={<RequireAuth><KnowledgePage/></RequireAuth>}/><Route path="/operations" element={<RequireAuth><RuntimePage/></RequireAuth>}/><Route path="/task/:id" element={<RequireAuth><TaskPage/></RequireAuth>}/><Route path="/analysis" element={<RequireAuth><AnalysisPage/></RequireAuth>}/><Route path="/ai-strategies" element={<RequireAuth><AiStrategyPage/></RequireAuth>}/><Route path="/backtest" element={<RequireAuth><BacktestPage/></RequireAuth>}/><Route path="/login" element={<AuthPage key="login"/>}/><Route path="/register" element={<AuthPage key="register" register/>}/><Route path="/feedback" element={<RequireAuth><FeedbackPage/></RequireAuth>}/><Route path="/account" element={<RequireAuth><AccountPage/></RequireAuth>}/><Route path="/admin" element={<RequireAuth><AdminPage/></RequireAuth>}/><Route path="*" element={<div className="shell"><Header/><div className="empty">页面不存在</div></div>}/></Routes></React.Suspense></BrowserRouter></QueryClientProvider></React.StrictMode>);
+function ChatEntry(){
+  const {search}=useLocation();
+  const q=new URLSearchParams(search);
+  return q.get('workspace')==='strategy' ? <AiStrategyPage/> : <AnalysisPage/>;
+}
+function LegacyStrategy(){
+  const {search,state}=useLocation();
+  const q=new URLSearchParams(search);
+  if(q.has('version')||q.has('job')||state)q.set('workspace','strategy');
+  else q.set('strategy','1');
+  return <Navigate replace state={state} to={'/analysis?'+q.toString()}/>;
+}
+createRoot(document.getElementById('root')!).render(<React.StrictMode><QueryClientProvider client={new QueryClient()}><BrowserRouter><React.Suspense fallback={<div className="empty">正在打开研究页面…</div>}><Routes><Route path="/" element={<App/>}/><Route path="/daily-picks" element={<RequireAuth><DailyPicksPage/></RequireAuth>}/><Route path="/strategies" element={<RequireAuth><StrategiesPage/></RequireAuth>}/><Route path="/knowledge" element={<RequireAuth><KnowledgePage/></RequireAuth>}/><Route path="/operations" element={<RequireAuth><RuntimePage/></RequireAuth>}/><Route path="/task/:id" element={<RequireAuth><TaskPage/></RequireAuth>}/><Route path="/analysis" element={<RequireAuth><ChatEntry/></RequireAuth>}/><Route path="/ai-strategies" element={<LegacyStrategy/>}/><Route path="/backtest" element={<RequireAuth><BacktestPage/></RequireAuth>}/><Route path="/login" element={<AuthPage key="login"/>}/><Route path="/register" element={<AuthPage key="register" register/>}/><Route path="/feedback" element={<RequireAuth><FeedbackPage/></RequireAuth>}/><Route path="/account" element={<RequireAuth><AccountPage/></RequireAuth>}/><Route path="/admin" element={<RequireAuth><AdminPage/></RequireAuth>}/><Route path="*" element={<div className="shell"><Header/><div className="empty">页面不存在</div></div>}/></Routes></React.Suspense></BrowserRouter></QueryClientProvider></React.StrictMode>);

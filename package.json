@@ -70,6 +70,7 @@
     "remark-gfm": "^4.0.1",
     "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.5",
+    "use-stick-to-bottom": "^1.1.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
