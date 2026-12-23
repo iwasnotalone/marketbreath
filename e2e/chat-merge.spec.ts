@@ -28,6 +28,11 @@ for(const width of [390,1440])test(`AI 对话：补问、确认和保存 ${width
  await page.getByRole('button',{name:'历史对话'}).click();
  await page.getByRole('button',{name:/策略 · .*600519/}).click();
  await expect(page.getByText(/仓位多少/).first()).toBeVisible();
+ await page.locator('.chat-strategy').getByRole('button',{name:'退出策略'}).click();
+ await expect(page.locator('.chat-strategy')).toBeHidden();
+ await page.getByRole('button',{name:'历史对话'}).click();
+ await page.getByRole('button',{name:/策略 · .*600519/}).click();
+ await expect(page.getByText(/仓位多少/).first()).toBeVisible();expect(drafts).toHaveLength(1);
  await input.fill('跌破20日线卖出，仓位20%，止损5%，止盈15%');await input.press('Enter');
  const save=page.getByRole('button',{name:/保存策略/}).first();await expect(save).toBeEnabled();expect(saves).toHaveLength(0);
  expect(drafts[1].description).toContain('仓位多少');expect(drafts[1].description).toContain('600519');expect(drafts[1].description).toContain('跌破');
