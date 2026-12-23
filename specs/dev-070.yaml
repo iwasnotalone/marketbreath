@@ -1,0 +1,13 @@
+name: DEV-070 股票分析输入框单层聚焦
+requirements: [聊天输入框点击后只显示一层焦点边框]
+design: 限定聊天输入区，保留键盘焦点和高对比度
+acceptance:
+  AC-01: 双端明暗实测
+tasks:
+  - id: TASK-7001
+    role: frontend
+    title: 聊天输入框取消重复焦点环
+    objective: 保留一层红色外框
+    writeScope: [src/components/surfaces.css]
+    covers: [AC-01]
+    validation: ["npm run lint"]
