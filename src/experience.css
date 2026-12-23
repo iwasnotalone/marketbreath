@@ -49,3 +49,12 @@
  .analysis-shell .chat-welcome>p{font-size:12px}
  .analysis-shell .research-orb{width:48px;height:48px;margin-bottom:12px}
 }
+
+/* UI accents only. Keep quote series and gain/loss markers independent. */
+:root { --brand-ink:#c90012; --brand-wash:#fff1f2; accent-color:var(--brand-red); }
+:root[data-theme=dark] { --brand-ink:#ff6969; --brand-wash:#401d24; }
+:root :is(.intro .eyebrow,.source a,.auth-switch a,.text-button,.chat-markdown a,.chat-analysis summary,.jump-latest,.skip-link,.otp-field button,.copy-reply:hover,.auth-logo) {color:var(--brand-ink)}
+:root :is(.chat-heading .badge,.chat-suggestions button:hover,.account-avatar,.chat-welcome .research-orb) {color:var(--brand-ink);background:var(--brand-wash);border-color:transparent}
+:root .breadth-heading .ranges button[aria-pressed=true],:root .loading-pulse {background:var(--brand-red);color:#fff}
+:root :is(button,a,summary):focus-visible {outline-color:var(--brand-ink)}
+:root :is(input,textarea,select):focus,:root .composer-row:focus-within {border-color:var(--brand-ink)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand-ink) 16%,transparent)}
