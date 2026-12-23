@@ -101,6 +101,27 @@
   border-top: 1px solid var(--work-rule);
 }
 .simulation-group legend { padding: 0 10px 0 0; font-size: 14px; }
+.simulation-workspace .backtest-form .simulation-group { align-content: start; }
+.simulation-workspace .backtest-dates { display: grid; gap: 12px; min-width: 0; }
+.simulation-workspace :is(.date-shortcuts, .ma-presets) { gap: 8px; }
+.simulation-workspace .research-work > .muted { margin-bottom: 14px; }
+.simulation-workspace .record-filters { gap: 12px; }
+.simulation-workspace .record-footer > div { gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.ai-workspace .ai-step-text { gap: 4px; }
+.research-lab .lb .lb-head { padding: clamp(14px, 2vw, 22px); gap: 12px 18px; }
+.research-lab .lb-head p { margin-top: 8px; }
+.research-lab .lb-composer { padding: 12px; gap: 8px; }
+@media (max-width: 720px) {
+  .simulation-workspace .research-grid .backtest-form { display: flex; flex-direction: column; gap: 16px; }
+  .simulation-workspace .date-inputs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 10px; }
+  .simulation-workspace :is(.date-shortcuts, .ma-presets) button { min-height: 36px; }
+  .analysis-shell .chat-composer .composer-row { padding: 6px; gap: 8px; align-items: center; }
+  .analysis-shell .chat-composer .composer-row textarea { min-height: 44px; padding: 8px; }
+  .research-lab .lb-composer .lb-input-row textarea { min-height: 66px; padding: 8px; }
+  .research-lab .lb-input-row button, .analysis-shell .composer-row button { flex-shrink: 0; min-height: 44px; }
+  .ai-workspace .ai-examples { gap: 12px; margin-block: 14px; }
+  .ai-workspace .ai-example { max-height: none; padding-block: 12px; }
+}
 .simulation-group :is(label, input, select) { min-width: 0; max-width: 100%; }
 .simulation-workspace .backtest-form .badge { white-space: normal; line-height: 1.6; }
 .simulation-workspace .research-work .empty {
