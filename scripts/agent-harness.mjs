@@ -225,6 +225,11 @@ async function main() {
     save({...task, probe, delivery:'runtime-probed'})
     console.log(JSON.stringify(probe)); return
   }
+  if (action === 'quick') {
+    if (existsSync(checkpoint) && JSON.parse(readFileSync(checkpoint,'utf8')).status !== 'finished') throw Error('active task; use resume')
+    const {quick} = await import('./agent-quick.mjs')
+    return quick(args.join(' ').trim(),git)
+  }
   const fresh = action === 'finish' && args.includes('--fresh')
   if (fresh) args.splice(args.indexOf('--fresh'), 1)
   let tokens
