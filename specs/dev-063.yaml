@@ -1,0 +1,37 @@
+name: DEV-063 Harness V5
+requirements: [按需技能路由，根因记录，关键业务红绿证据，独立运行验收，复用现有队列]
+design: 沿用 impact 和 harness checkpoint，不安装全局插件；测试由进程执行，运行环境显式验证
+acceptance:
+  AC-01: 分级路由与风险升级
+  AC-02: 关键业务强制同一测试红绿和根因
+  AC-03: 接入现有命令和验收状态
+  AC-04: 项目协议和按需技能
+tasks:
+  - id: TASK-6301
+    role: backend
+    title: 技能路由
+    objective: 技能路由
+    writeScope: [scripts/agent-skill-router.mjs, scripts/agent-skill-router.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test scripts/agent-skill-router.test.mjs"]
+  - id: TASK-6302
+    role: backend
+    title: 红绿证据
+    objective: 红绿证据
+    writeScope: [scripts/agent-proof.mjs, scripts/agent-proof.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test scripts/agent-proof.test.mjs"]
+  - id: TASK-6303
+    role: backend
+    title: 接入检查点
+    objective: 接入检查点
+    writeScope: [scripts/agent-harness.mjs, scripts/agent-harness.test.mjs, scripts/agent-v5.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test scripts/agent-v5.test.mjs"]
+  - id: TASK-6304
+    role: coordinator
+    title: 项目协议
+    objective: 项目协议
+    writeScope: [.agents/protocols/superpowers.md, .agents/README.md, .agents/memory/progress.md, .agents/skills/market-breadth-dev/SKILL.md, docs/api/dev-063.md]
+    covers: [AC-04]
+    validation: ["npm run lint"]
