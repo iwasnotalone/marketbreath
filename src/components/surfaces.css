@@ -77,7 +77,19 @@
   background: var(--work-active);
   color: var(--work-ink);
 }
-.analysis-shell .chat-composer .composer-row:focus-within,
+/* One indicator for the composite field; the send button keeps its own keyboard focus. */
+.analysis-shell .chat-composer .composer-row:focus-within {
+  box-shadow: none;
+  outline: none;
+}
+.analysis-shell .chat-composer .composer-row textarea[data-slot]:focus {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .analysis-shell .chat-composer .composer-row:focus-within { border-color: Highlight !important; }
+}
 .research-lab .lb-composer .lb-input-row:focus-within {
   outline: 2px solid var(--work-accent);
   outline-offset: 2px;
