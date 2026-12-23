@@ -19,7 +19,7 @@ export class Billing {
   constructor(db=pool){this.db=db;}
   async locked(fn){return transaction(async c=>{await c.query('SELECT pg_advisory_xact_lock(72260402)');return fn(c);},this.db);}
   async settings(c=this.db){return (await c.query('SELECT config FROM ai_settings WHERE id=1')).rows[0].config;}
-  async account(c,owner){await c.query('INSERT INTO ai_accounts(owner_id) VALUES($1) ON CONFLICT DO NOTHING',[owner]);return (await c.query('SELECT * FROM ai_accounts WHERE owner_id=$1',[owner])).rows[0];}
+  async account(c,owner){await c.query('INSERT INTO ai_accounts(owner_id) VALUES($1) ON CONFLICT DO NOTHING',[owner]);return (await c.query("SELECT a.*, (a.request_exempt AND NOT a.disabled AND u.role='admin') AS exempt FROM ai_accounts a JOIN app_users u ON u.id=a.owner_id WHERE a.owner_id=$1",[owner])).rows[0];}
   async available(c,owner,config,account){
     const used=(await c.query("SELECT coalesce(sum(CASE WHEN status='settled' THEN least(credits,daily_reserved) ELSE daily_reserved END),0)::int AS used FROM ai_budgets WHERE owner_id=$1 AND day=(now() AT TIME ZONE 'Asia/Shanghai')::date",[owner])).rows[0].used;
     const daily=Math.max(0,(account.daily_credits??config.dailyCredits)-used);
@@ -34,7 +34,8 @@ export class Billing {
     assert(!(await c.query("SELECT 1 FROM ai_budgets WHERE owner_id=$1 AND status='reserved' LIMIT 1",[owner])).rowCount,'已有 AI 任务正在处理，请完成后再提交',409);
     assert(!(await c.query("SELECT 1 FROM ai_budgets WHERE owner_id=$1 AND created_at>now()-interval '3 seconds' LIMIT 1",[owner])).rowCount,'提交过于频繁，请稍后再试',429);
     const available=await this.available(c,owner,config,account);
-    const credits=Math.min(config.mode==='requests'?1:config.taskCredits,available.remaining);assert(credits>=1,'可用额度不足，请等待明日额度或联系管理员',402);
+    const unlimited=config.mode==='requests'&&account.exempt;
+    const credits=unlimited?1:Math.min(config.mode==='requests'?1:config.taskCredits,available.remaining);assert(credits>=1,'可用额度不足，请等待明日额度或联系管理员',402);
     const micros=config.mode==='requests'?0:Math.floor(credits*1e6/config.creditsPerCny);
     if(config.mode==='requests'){
       const count=Number((await c.query("SELECT count(*) AS n FROM ai_budgets WHERE day=(now() AT TIME ZONE 'Asia/Shanghai')::date")).rows[0].n);
@@ -42,9 +43,9 @@ export class Billing {
     }
     const used=Number((await c.query("SELECT coalesce(sum(CASE WHEN status='settled' THEN cost_micros ELSE greatest(reserved_micros,cost_micros) END),0) AS used FROM ai_budgets WHERE day=(now() AT TIME ZONE 'Asia/Shanghai')::date OR status IN ('reserved','review')")).rows[0].used);
     assert(config.mode==='requests'||used+micros<=Math.floor(config.globalDailyCny*1e6),'今日 AI 总预算已达上限，请稍后再试',429);
-    const daily=Math.min(credits,available.daily),bonus=credits-daily,id=randomUUID();
+    const daily=unlimited?1:Math.min(credits,available.daily),bonus=credits-daily,id=randomUUID();
     await c.query('UPDATE ai_accounts SET bonus_credits=bonus_credits-$2 WHERE owner_id=$1',[owner,bonus]);
-    await c.query('INSERT INTO ai_budgets(id,owner_id,task_id,kind,provider,model,daily_reserved,bonus_reserved,reserved_micros,policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id,owner,taskId,kind,provider,model,daily,bonus,micros,{...config,price}]);
+    await c.query('INSERT INTO ai_budgets(id,owner_id,task_id,kind,provider,model,daily_reserved,bonus_reserved,reserved_micros,policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[id,owner,taskId,kind,provider,model,daily,bonus,micros,{...config,price,unlimited}]);
     return id;
   }
   async begin(owner,kind,provider){return this.locked(c=>this.reserve(c,owner,kind,provider));}
@@ -58,7 +59,8 @@ export class Billing {
     assert(modelConfig(b.provider).model===b.model,'模型已切换，请重新提交',409);
     assert(b.policy.mode==='requests'||JSON.stringify(current.rates[b.provider])===JSON.stringify(b.policy.price),'模型价格已调整，请重新提交',409);
     const calls=(await c.query('SELECT status,estimated_micros,cost_micros FROM ai_charges WHERE budget_id=$1',[id])).rows;
-    assert(calls.length<Math.min(b.policy.maxCalls,current.maxCalls),'已达到本次模型调用次数上限',429);
+    const unlimited=b.policy.mode==='requests'&&current.mode==='requests'&&b.policy.unlimited===true&&a.exempt;
+    assert(unlimited||calls.length<Math.min(b.policy.maxCalls,current.maxCalls),'已达到本次模型调用次数上限',429);
     assert(!calls.some(x=>x.status==='started'||b.policy.mode!=='requests'&&x.status==='unknown'),'上次模型用量未确认，暂不继续调用',409);
     const bytes=Buffer.byteLength(JSON.stringify(material),'utf8');assert(bytes<=Math.min(b.policy.maxInputBytes,current.maxInputBytes),'本次上下文过长，请缩短对话或减少材料后重试',413);
     // UTF-8 byte count plus protocol allowance is a conservative input-token budget, not reported usage.
@@ -97,7 +99,7 @@ export class Billing {
   async summary(owner){return this.locked(async c=>{
     const config=await this.settings(c),a=await this.account(c,owner),available=await this.available(c,owner,config,a);
     const records=(await c.query('SELECT id,task_id,kind,provider,model,status,daily_reserved+bonus_reserved AS reserved,credits,created_at FROM ai_budgets WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 30',[owner])).rows;
-    return {...available,dailyLimit:a.daily_credits??config.dailyCredits,taskLimit:config.mode==='requests'?1:config.taskCredits,mode:config.mode,disabled:a.disabled,models:Object.fromEntries(['deepseek','chatgpt'].map(p=>[p,config.mode==='requests'?Boolean(modelConfig(p).key):config.rates[p]?.model===modelConfig(p).model])),records};
+    return {...available,unlimited:config.mode==='requests'&&a.exempt,dailyLimit:a.daily_credits??config.dailyCredits,taskLimit:config.mode==='requests'?1:config.taskCredits,mode:config.mode,disabled:a.disabled,models:Object.fromEntries(['deepseek','chatgpt'].map(p=>[p,config.mode==='requests'?Boolean(modelConfig(p).key):config.rates[p]?.model===modelConfig(p).model])),records};
   });}
 }
 export const billing=new Billing();

@@ -39,6 +39,24 @@ test('request quotas work without prices and bound abuse independently of token 
       await assert.rejects(b.begin(other,'summary','deepseek'),/全站/);await b.settle(both.find(x=>x.status==='fulfilled').value);
       await assert.rejects(b.begin(owner,'summary','deepseek'),/频繁/);await age();await assert.rejects(b.begin(owner,'summary','deepseek'),/全站/);
     });
+    await t.test('only the designated active admin can exceed personal request limits',async()=>{
+      await reset({dailyCredits:0,maxCalls:1});
+      assert.equal((await b.summary(owner)).unlimited,false);
+      await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[owner]);
+      await assert.rejects(b.begin(owner,'analysis','deepseek'),/额度不足/);
+      await db.query('INSERT INTO ai_accounts(owner_id,request_exempt) VALUES($1,true),($2,true) ON CONFLICT(owner_id) DO UPDATE SET request_exempt=true',[owner,other]);
+      assert.equal((await b.summary(owner)).unlimited,true);
+      await assert.rejects(b.begin(other,'analysis','deepseek'),/额度不足/);
+      const id=await b.begin(owner,'analysis','deepseek');
+      for(let i=0;i<8;i++){const c=await b.before(id,'answer','fixture');await b.after(c.callId,null);}
+      await db.query("UPDATE app_users SET role='user' WHERE id=$1",[owner]);
+      await assert.rejects(b.before(id,'answer','fixture'),/次数上限/);
+      await b.settle(id);assert.equal((await b.summary(owner)).bonus,0);
+      await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[owner]);
+      await db.query('UPDATE ai_accounts SET disabled=true WHERE owner_id=$1',[owner]);
+      await assert.rejects(b.begin(owner,'analysis','deepseek'),/暂停/);
+      await db.query("UPDATE app_users SET role='user' WHERE id=$1",[owner]);
+    });
     await t.test('call bounds and suspension remain enforced without monetary pricing',async()=>{
       await reset({maxCalls:1,maxInputBytes:1000,maxOutputTokens:128});const id=await b.begin(owner,'analysis','deepseek');
       await assert.rejects(b.before(id,'answer','x'.repeat(1001)),/上下文/);

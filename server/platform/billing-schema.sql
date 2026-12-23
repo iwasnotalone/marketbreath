@@ -5,6 +5,7 @@ INSERT INTO ai_settings(id,config) VALUES(1,'{"dailyCredits":100,"taskCredits":2
 CREATE TABLE IF NOT EXISTS ai_accounts (
  owner_id uuid PRIMARY KEY REFERENCES app_users(id), daily_credits integer, bonus_credits integer NOT NULL DEFAULT 0 CHECK(bonus_credits>=0), disabled boolean NOT NULL DEFAULT false
 );
+ALTER TABLE ai_accounts ADD COLUMN IF NOT EXISTS request_exempt boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS ai_budgets (
  id uuid PRIMARY KEY, owner_id uuid NOT NULL REFERENCES app_users(id), task_id uuid UNIQUE,
  kind text NOT NULL, provider text NOT NULL, model text NOT NULL,
