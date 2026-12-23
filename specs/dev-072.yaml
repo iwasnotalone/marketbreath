@@ -1,0 +1,61 @@
+name: DEV-072 AI 对话
+requirements: [合并股票分析与策略编写，极简对话，策略失败解释并追问]
+design: AI Elements 对话与现有任务流并用，保留确定性规则校验和旧版回测入口
+acceptance:
+  AC-01: 极简对话与历史抽屉
+  AC-02: 对话策略草稿与补问
+  AC-03: 导航与策略版本入口
+  AC-04: 缺失条件和规则校验反馈
+  AC-05: AI Elements 对话组件
+  AC-06: 新对话交互测试和旧契约更新
+  AC-07: 链接兼容和依赖及验收
+tasks:
+  - id: TASK-7201
+    role: frontend
+    title: 极简对话与历史抽屉
+    objective: 极简对话与历史抽屉
+    writeScope: [src/pages/AnalysisPage.tsx, src/components/chat-minimal.css, src/components/GenerateStrategy.tsx]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-7202
+    role: frontend
+    title: 对话策略草稿与补问
+    objective: 对话策略草稿与补问
+    writeScope: [src/components/ChatStrategy.tsx, src/components/chat-strategy.css]
+    covers: [AC-02]
+    validation: ["npm run lint"]
+  - id: TASK-7203
+    role: frontend
+    title: 导航与策略版本入口
+    objective: 导航与策略版本入口
+    writeScope: [src/components/Header.tsx, src/components/navigation.css, src/pages/AccountPage.tsx, src/pages/AdminPage.tsx, src/pages/KnowledgePage.tsx, src/pages/StrategiesPage.tsx, src/pages/AiStrategyPage.tsx, src/components/AdminBilling.tsx, src/components/CreditBalance.tsx, src/components/Effectiveness.tsx]
+    covers: [AC-03]
+    validation: ["npm run lint"]
+  - id: TASK-7204
+    role: backend
+    title: 缺失条件和规则校验反馈
+    objective: 缺失条件和规则校验反馈
+    writeScope: [server/ai-strategies.mjs, server/ai-strategies.test.mjs, server/strategy-guidance.mjs, server/strategy-guidance.test.mjs]
+    covers: [AC-04]
+    validation: ["node --test server/strategy-guidance.test.mjs"]
+  - id: TASK-7205
+    role: frontend
+    title: AI Elements 对话组件
+    objective: AI Elements 对话组件
+    writeScope: [src/components/ai-elements/conversation.tsx]
+    covers: [AC-05]
+    validation: ["npm run lint"]
+  - id: TASK-7206
+    role: qa
+    title: 新对话交互测试和旧契约更新
+    objective: 新对话交互测试和旧契约更新
+    writeScope: [e2e/chat-merge.spec.ts, e2e/admin.spec.ts, e2e/agent-tools.spec.ts, e2e/ai-assets.spec.ts, e2e/ai-chart.spec.ts, e2e/ai-fixed-budget.spec.ts, e2e/ai-fund-dividend.spec.ts, e2e/ai-report-target.spec.ts, e2e/ai-strategy.spec.ts, e2e/analysis-layout.spec.ts, e2e/auth.spec.ts, e2e/chat.spec.ts, e2e/free-chat.spec.ts, e2e/interaction.spec.ts, e2e/model-choice.spec.ts, e2e/platform.spec.ts, e2e/strategy-knowledge.spec.ts]
+    covers: [AC-06]
+    validation: ["npm run lint"]
+  - id: TASK-7207
+    role: coordinator
+    title: 链接兼容和依赖及验收
+    objective: 链接兼容和依赖及验收
+    writeScope: [src/main.tsx, package.json, package-lock.json, docs/api/dev-072.md, .agents/memory/progress.md, docs/api/ui72-before.png, docs/api/ui72-after.png]
+    covers: [AC-07]
+    validation: ["npm run lint"]
