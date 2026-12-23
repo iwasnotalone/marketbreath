@@ -6,7 +6,7 @@ const business = /\b(?:auth|authentication|authorization|login|billing|payments?
 const businessCN = /登录|注册|鉴权|认证|权限|计费|支付|充值|额度|积分|订单|下单|账[号户]|帐号|租户隔离|选股|每日推荐|交易规则|回测|量化引擎/;
 
 function sensitive(text) {
-  const words = text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_\/]+/g, ' ');
+  const words = text.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_/]+/g, ' ');
   return business.test(words) || businessCN.test(words);
 }
 
