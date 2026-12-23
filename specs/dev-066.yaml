@@ -1,0 +1,29 @@
+name: DEV-066 红色主题
+requirements: [全站明暗主题切换为红色且保留行情语义色]
+design: 统一品牌与交互变量，保留涨跌色
+acceptance:
+  AC-01: 导航与公共控件红色
+  AC-02: 页面与品牌红色
+  AC-03: 记录验证
+tasks:
+  - id: TASK-6601
+    role: frontend
+    title: 红色导航、主按钮和焦点
+    objective: 全局控件主题
+    writeScope: [src/components/navigation.css, src/components/ui/design.css, src/components/surfaces.css]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-6602
+    role: frontend
+    title: 页面品牌与选中状态统一红色
+    objective: 页面强调色
+    writeScope: [src/experience.css]
+    covers: [AC-02]
+    validation: ["npm run lint"]
+  - id: TASK-6603
+    role: coordinator
+    title: 双端主题截图与追溯
+    objective: 验收记录
+    writeScope: [.agents/memory/progress.md, docs/api/ui66-before.png, docs/api/ui66-after.png, docs/api/ui66-dark.png]
+    covers: [AC-03]
+    validation: ["npm run lint"]
