@@ -1,0 +1,29 @@
+name: DEV-069 指定管理员次数豁免
+requirements: [只对指定管理员解除按次模式的个人每日和单任务模型次数限制]
+design: 默认关闭的数据库标志，复核管理员角色，保留全站和安全限制
+acceptance:
+  AC-01: 指定账号免个人次数限制，其余不变
+  AC-02: 明确标识个人额度状态
+  AC-03: 记录边界
+tasks:
+  - id: TASK-6901
+    role: backend
+    title: 按账号管理 AI 次数豁免
+    objective: 按次模式管理员例外和回归测试
+    writeScope: [server/platform/billing.mjs, server/platform/billing-schema.sql, server/request-quota.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/request-quota.test.mjs"]
+  - id: TASK-6902
+    role: frontend
+    title: 显示不限个人次数状态
+    objective: 仅根据后端有效状态展示
+    writeScope: [src/components/CreditBalance.tsx]
+    covers: [AC-02]
+    validation: ["npm run lint"]
+  - id: TASK-6903
+    role: coordinator
+    title: 记录豁免范围与回退方法
+    objective: 说明个人与全站限制区别
+    writeScope: [.agents/memory/progress.md, docs/api/dev-069.md]
+    covers: [AC-03]
+    validation: ["npm run lint"]
