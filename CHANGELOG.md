@@ -1,5 +1,20 @@
 # 变更日志
 
+## DEV-072 AI 对话（2026-12-23）
+
+- 需求：合并股票分析与策略编写，极简对话，策略失败解释并追问
+- TASK-7201 · 极简对话与历史抽屉（`54f93f4497`）
+- TASK-7202 · 对话策略草稿与补问（`f3b8b5f21d`）
+- TASK-7203 · 导航与策略版本入口（`281e2b602b`）
+- TASK-7204 · 缺失条件和规则校验反馈（`9371ac562f`）
+- TASK-7205 · AI Elements 对话组件（`75ae56a332`）
+- TASK-7206 · 新对话交互测试和旧契约更新（`a3bc8b0969`）
+- TASK-7207 · 链接兼容和依赖及验收（`498b724b88`）
+- 涉及页面：AccountPage、AiStrategyPage、AnalysisPage、KnowledgePage、StrategiesPage、应用入口、共享组件
+- 截图：[ui72-after.png](docs/api/ui72-after.png)、[ui72-before.png](docs/api/ui72-before.png)
+- 验收：队列验证通过；npm run lint、node --test server/strategy-guidance.test.mjs。不代表已部署。
+- Git 范围：`f8b15f4960..498b724b88`；回滚参考：`f8b15f4960`。
+
 ## DEV-071 全站输入焦点（2026-12-23）
 
 - 需求：统一普通和组合输入框的单层焦点，保留键盘提示
