@@ -8,3 +8,5 @@
 - test-driven-development：先新增或修改最小回归测试，运行 `npm run -s harness -- red server/billing.test.mjs`，确认断言失败后再写业务代码。关键业务必须绑定红绿证据，check/finish 自动复跑。改测试后需重新建立红灯，不能靠改断言过关。Python 用 scripts/test_*.py。
 - requesting-code-review / receiving-code-review：现有独立 reviewer 只看 diff 与反例；先复现审查发现，再修复，交独立 QA 验收。简单任务也不省略委派。
 - verification-before-completion：运行 finish，需审计时 audit。仅检查通过不等于已部署。运行环境验收另跑 runtime，并实测功能：UI 操作、接口回读、采样时间与错误路径。没有业务实测时只能报代码已验证，不报已生效。开发任务在 handoff 前执行；历史 V3 协调器本身不替代 V5 的 finish。
+## 技术选型
+先查现有组件和依赖，再对照维护中的主流实现。通用控件从 src/components/ui/controls 复用；样式优先 Tailwind，图标 Lucide，表格交互 TanStack Table，图表保留 ECharts。自研通用能力前说明现有方案缺口。
