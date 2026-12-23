@@ -1,0 +1,21 @@
+name: DEV-067 小改快速通道
+requirements: [低风险小改单人验证并保留版本记录，其余任务独立验收]
+design: 显式 quick 仅处理暂存白名单，超范围拒绝
+acceptance:
+  AC-01: 小改门禁与自动记录
+  AC-02: 分级协议与交付说明
+tasks:
+  - id: TASK-6701
+    role: backend
+    title: 小改快速通道和回归测试
+    objective: 按差异验证并留痕
+    writeScope: [scripts/agent-harness.mjs, scripts/agent-quick.mjs, scripts/agent-quick.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test scripts/agent-quick.test.mjs"]
+  - id: TASK-6702
+    role: coordinator
+    title: 分级协作与使用说明
+    objective: 升级条件和验收规范
+    writeScope: [.agents/README.md, .agents/protocols/superpowers.md, .agents/memory/progress.md, docs/api/dev-067.md]
+    covers: [AC-02]
+    validation: ["npm run lint"]
