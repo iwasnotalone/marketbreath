@@ -17,7 +17,11 @@ async function cssOnly(before,after){
   requireSmall(a.shape===b.shape&&a.values.length===b.values.length,'CSS structure')
   for(const [i,[key,value]] of b.values.entries()){
     if(a.values[i][1]===value)continue
-    requireSmall(!/^--/.test(key)||/^#[a-f0-9]{3,8}$/i.test(a.values[i][1]),'non-color token')
+    const limit=/^(padding|margin|border-radius)$/.test(key)?4:key==='gap'?2:1
+    for(const v of [a.values[i][1],value]){
+      const length=/^(?:padding|margin|border-radius|gap|row-gap|column-gap|font-size|letter-spacing)/.test(key)
+      requireSmall(length?v.split(/\s+/).length<=limit&&v.split(/\s+/).every(n=>/^(?:0|\d+(?:\.\d+)?(?:px|rem|em))$/.test(n)):/^#(?:[a-f\d]{3}|[a-f\d]{6}|[a-f\d]{8})$/i.test(v),'non-cosmetic value')
+    }
     const color=/^(?:color|background(?:-color)?|border-color|outline-color|accent-color|fill|stroke|--[\w-]+)$/.test(key)&&/^#(?:[a-f\d]{3}|[a-f\d]{6}|[a-f\d]{8})$/i.test(value)
     const size=(key!=='font-size'||(/^(?:\d+(?:\.\d+)?)(?:px|rem|em)$/.test(value)&&parseFloat(value)>=(value.endsWith('em')?0.75:12)))&&/^(?:(?:padding|margin|gap)(?:-(?:top|right|bottom|left))?|row-gap|column-gap|font-size|letter-spacing|border-radius)$/.test(key)&&value.split(/\s+/).length<=4&&value.split(/\s+/).every(v=>/^(?:0|\d{1,2}(?:\.\d+)?(?:px|rem|em))$/.test(v)&&parseFloat(v)<=(v.endsWith('em')?4:64))
     requireSmall(color||size,'CSS '+key)
@@ -32,6 +36,7 @@ async function textOnly(before,after){
     const spans=[]
     function visit(node){
       if(!node||typeof node!=='object')return
+      if(node.type==='JSXElement'&&/^(option|textarea|script|style)$/i.test(node.openingElement.name.name))return
       if(node.type==='JSXText'&&node.value.trim())spans.push([node.start,node.end])
       else Object.values(node).forEach(visit)
     }

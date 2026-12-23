@@ -25,6 +25,12 @@ test('quick CLI checks staged changes, protects other edits and logs only on pas
   write(css,'.a{color:#111;padding:2px}');write(ui,tsx);write('README.md','old');write('CHANGELOG.md','# 变更日志');write('api.js','old')
   git('add','.');git('-c','user.name=test','-c','user.email=test@example.invalid','commit','-qm','base')
   const before=log()
+  const extra='src/Extra.tsx',sheet='src/b.css'
+  write(extra,'const x=<option>原值</option>');write(sheet,'.x{background:url(logo.png);gap:1px}')
+  git('add',extra,sheet);git('-c','user.name=test','-c','user.email=test@example.invalid','commit','-qm','extra')
+  for(const [f,v] of [[sheet,'.x{background:#fff;gap:1px}'],[sheet,'.x{background:url(logo.png);gap:1px 2px 3px}'],[extra,'const x=<option>新值</option>']]){
+    write(f,v);git('add',f);run(false);git('restore','--staged','--worktree',f)
+  }
   for(const [file,text] of [[css,'.a{display:none}'],[css,'.a{color:url(bad);padding:2px}'],[ui,tsx.replace('buy','sell')],[ui,tsx.replace('买入','{buy()}')],['api.js','new'],['README.md','line\n'.repeat(70)]]){
     write(file,text);git('add',file);run(false);git('restore','--staged','--worktree',file);assert.equal(log(),before)
   }
