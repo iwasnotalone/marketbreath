@@ -17,7 +17,7 @@ export function record(root,tasks,id){
   const stat=lstatSync(file,{throwIfNoEntry:false});
   if(stat&&!stat.isFile())throw Error('expected regular CHANGELOG.md');
   const old=stat?readFileSync(file,'utf8'):'# 变更日志\n';
-  if(old.split(/\r?\n/).some(line=>line.split(/\s+/)[0]==='##'&&line.split(/\s+/)[1]===id))return false;
+  if(old.split(/\r?\n/).some(line=>line.split(/\s+/)[0]==='##'&&line.split(/[\s（]+/)[1]===id))return false;
   const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',windowsHide:true}).trim();
   const order=git('rev-list','--first-parent','HEAD').split('\n');
   batch.sort((a,b)=>order.indexOf(b.integratedHead)-order.indexOf(a.integratedHead));

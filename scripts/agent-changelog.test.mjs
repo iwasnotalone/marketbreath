@@ -32,4 +32,7 @@ test('changelog: completion, range, pages, screenshots, evidence and replay',asy
   assert.equal(record(root,tasks,'DEV-002'),false);
   assert.equal(readFileSync(file,'utf8'),text);
   assert.throws(()=>record(root,tasks,'DEV-404'));
+  task.spec.name='DEV-003';
+  assert.equal(record(root,tasks,'DEV-003'),true);
+  assert.equal(record(root,tasks,'DEV-003'),false);
 });
