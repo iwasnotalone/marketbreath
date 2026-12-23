@@ -33,7 +33,9 @@
 }
 .effectiveness{margin-bottom:32px;padding-bottom:28px;border-bottom:1px solid var(--line);color:var(--ink);line-height:1.6}
 .effectiveness h1{margin:0 0 4px}
-.effectiveness [role=group]{display:flex;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface);max-width:100%}
+.admin-layout .admin-toolbar .ranges { display: flex; flex-wrap: wrap; gap: 8px; }
+.knowledge-layout > .effectiveness { padding: clamp(16px, 2vw, 24px); margin-bottom: 24px; }
+.effectiveness [role=group]{display:flex;gap:6px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--surface);max-width:100%}
 .effectiveness button{font:inherit;color:inherit;background:none;border:0;border-radius:9px;padding:6px 12px;min-height:38px;cursor:pointer}
 .effectiveness button:hover,.effectiveness summary:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .effectiveness button[aria-pressed=true],.effectiveness [role=alert] button{background:#ad2335;color:white}
