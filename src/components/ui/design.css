@@ -98,6 +98,12 @@ body { letter-spacing: normal; }
   :root :is(input, select, textarea)[data-slot] { font-size: 16px; }
 }
 
+/* Keep calendar icons inside their shared field border, clear of the input. */
+.shell .date-inputs .date-field > div { gap:6px; }
+.shell .date-inputs .date-field input { flex:1 1 0; min-width:0; }
+.shell .date-inputs .date-field button { flex:none; }
+.shell .effectiveness [role=group] { flex-wrap:wrap; box-sizing:border-box; }
+.shell .effectiveness [role=group] button[data-slot] { padding-inline:9px; }
 /* Space segmented controls independently of the panel that owns them. */
 .shell main .ranges { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px; max-width:100%; box-sizing:border-box; }
 .shell main .ranges button[data-slot] { padding:8px 12px; white-space:nowrap; line-height:1.4; }
