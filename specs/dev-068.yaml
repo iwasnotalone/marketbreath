@@ -1,0 +1,37 @@
+name: DEV-068 页面间距巡检
+requirements: [逐页核对电脑与手机端内边距及操作间隔]
+design: 页面级间距与公共控件分离，保留图表和数据规则
+acceptance:
+  AC-01: 研究和回测工作区
+  AC-02: 账号与管理页面
+  AC-03: 公共页面和手机导航
+  AC-04: 逐页复测留证
+tasks:
+  - id: TASK-6801
+    role: frontend
+    title: 研究与回测操作区间距
+    objective: 研究、策略、实验室和回测内边距
+    writeScope: [src/components/surfaces.css]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-6802
+    role: frontend
+    title: 账号、知识库与管理表单间距
+    objective: 修复挤压与缺失间隔
+    writeScope: [src/account.css, src/knowledge.css, src/pages/agent-insights.css, src/feedback.css]
+    covers: [AC-02]
+    validation: ["npm run lint"]
+  - id: TASK-6803
+    role: frontend
+    title: 公共操作组与移动端留白
+    objective: 首页、选股和按钮留白
+    writeScope: [src/components/ui/design.css, src/components/navigation.css]
+    covers: [AC-03]
+    validation: ["npm run lint"]
+  - id: TASK-6804
+    role: coordinator
+    title: 记录页面巡检结果
+    objective: 双端巡检
+    writeScope: [.agents/memory/progress.md, docs/api/dev-068.md, docs/api/ui68-before.png, docs/api/ui68-after.png]
+    covers: [AC-04]
+    validation: ["npm run lint"]
