@@ -78,16 +78,32 @@ body { letter-spacing: normal; }
 :root :is(a, button, summary):focus-visible { outline: 2px solid var(--action-ink); outline-offset: 3px; }
 :is(input, select, textarea)[data-slot] { font-family: inherit; }
 :is(input, textarea)[data-slot]::placeholder { color: var(--secondary); opacity: 1; }
-:is(input, select, textarea)[data-slot]:focus {
-  /* apple-theme uses an important blue focus border. */
+/* One visible indicator: the field itself or its composite container. */
+:root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]), select, textarea)[data-slot]:focus {
   border-color: var(--action-ink) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--action-ink) 20%, transparent);
-  outline: 1px solid var(--action-ink);
-  outline-offset: 0;
+  box-shadow: none !important;
+  outline: none;
 }
-:is(input, select, textarea)[data-slot]:is([aria-invalid="true"], :user-invalid) {
+:root :is(.composer-row, .lb-input-row, .date-field > div):focus-within {
+  border-color: var(--action-ink) !important;
+  box-shadow: none;
+  outline: none;
+}
+:root :is(.composer-row, .lb-input-row, .date-field > div) :is(textarea,input)[data-slot]:focus {
+  border: 0 !important;
+}
+:root :is(input, select, textarea)[data-slot]:is([aria-invalid="true"], :user-invalid),
+:root :is(.composer-row, .lb-input-row, .date-field > div):has(:is([aria-invalid="true"], :user-invalid)) {
   border-color: var(--invalid) !important;
-  outline-color: var(--invalid);
+}
+:root input:is([type=checkbox],[type=radio],[type=range],[type=color],[type=file]):focus-visible {
+  outline: 2px solid var(--action-ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  :root :is(input, select, textarea)[data-slot]:focus,
+  :root :is(.composer-row, .lb-input-row, .date-field > div):focus-within { border-color: Highlight !important; }
 }
 
 @media (max-width: 768px), (pointer: coarse) {

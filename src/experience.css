@@ -57,4 +57,4 @@
 :root :is(.chat-heading .badge,.chat-suggestions button:hover,.account-avatar,.chat-welcome .research-orb) {color:var(--brand-ink);background:var(--brand-wash);border-color:transparent}
 :root .breadth-heading .ranges button[aria-pressed=true],:root .loading-pulse {background:var(--brand-red);color:#fff}
 :root :is(button,a,summary):focus-visible {outline-color:var(--brand-ink)}
-:root :is(input,textarea,select):focus,:root .composer-row:focus-within {border-color:var(--brand-ink)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--brand-ink) 16%,transparent)}
+/* Focus styles are owned by components/ui/design.css. */
