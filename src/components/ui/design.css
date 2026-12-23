@@ -92,8 +92,8 @@ body { letter-spacing: normal; }
 :root :is(.composer-row, .lb-input-row, .date-field > div) :is(textarea,input)[data-slot]:focus {
   border: 0 !important;
 }
-:root :is(input, select, textarea)[data-slot]:is([aria-invalid="true"], :user-invalid),
-:root :is(.composer-row, .lb-input-row, .date-field > div):has(:is([aria-invalid="true"], :user-invalid)) {
+:root :is(input, select, textarea)[data-slot]:is([aria-invalid="true"], :user-invalid):not(:focus),
+:root :is(.composer-row, .lb-input-row, .date-field > div):has(:is([aria-invalid="true"], :user-invalid)):not(:focus-within) {
   border-color: var(--invalid) !important;
 }
 :root input:is([type=checkbox],[type=radio],[type=range],[type=color],[type=file]):focus-visible {
