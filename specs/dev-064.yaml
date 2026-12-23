@@ -1,0 +1,45 @@
+name: DEV-064 UI
+requirements: [全站组件重构]
+design: Tailwind shadcn Lucide
+acceptance:
+  AC-01: 基础依赖和双端审计
+  AC-02: 组件库与主题
+  AC-03: 导航重构
+  AC-04: 全站页面迁移
+  AC-05: 入口与规范
+tasks:
+  - id: TASK-6401
+    role: coordinator
+    title: 基础依赖和双端审计
+    objective: 基础依赖和双端审计
+    writeScope: [package.json, package-lock.json, vite.config.ts, components.json, docs/ux-audit.md]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-6402
+    role: frontend
+    title: 组件库与主题
+    objective: 组件库与主题
+    writeScope: [src/components/ui/controls.tsx, src/components/ui/design.css]
+    covers: [AC-02]
+    validation: ["npm run lint"]
+  - id: TASK-6403
+    role: frontend
+    title: 导航重构
+    objective: 导航重构
+    writeScope: [src/components/Header.tsx, src/components/navigation.css]
+    covers: [AC-03]
+    validation: ["npm run lint"]
+  - id: TASK-6404
+    role: frontend
+    title: 全站页面迁移
+    objective: 全站页面迁移
+    writeScope: [src/components/AdminBilling.tsx, src/components/AdminFeedback.tsx, src/components/AgentMetrics.tsx, src/components/AiBacktestChart.tsx, src/components/AiPerformanceReport.tsx, src/components/AnswerRating.tsx, src/components/BacktestDateRange.tsx, src/components/BacktestEvidence.tsx, src/components/BacktestHistory.tsx, src/components/CreditBalance.tsx, src/components/Effectiveness.tsx, src/components/EntryConditionFields.tsx, src/components/GenerateStrategy.tsx, src/components/IntradayBreadth.tsx, src/components/JobStatus.tsx, src/components/KdjFields.tsx, src/components/MarketRegime.tsx, src/components/ParameterGrid.tsx, src/components/RecallPanel.tsx, src/components/ResearchMemory.tsx, src/components/SaveConversationKnowledge.tsx, src/components/StrategyEditor.tsx, src/pages/AccountPage.tsx, src/pages/AdminPage.tsx, src/pages/AiStrategyPage.tsx, src/pages/AnalysisPage.tsx, src/pages/AuthPage.tsx, src/pages/BacktestPage.tsx, src/pages/DailyPicksPage.tsx, src/pages/FeedbackPage.tsx, src/pages/KnowledgePage.tsx, src/pages/LabPage.tsx, src/pages/RuntimePage.tsx, src/pages/StrategiesPage.tsx, src/components/surfaces.css]
+    covers: [AC-04]
+    validation: ["npm run lint"]
+  - id: TASK-6405
+    role: coordinator
+    title: 入口与规范
+    objective: 入口与规范
+    writeScope: [src/main.tsx, src/theme.tsx, src/auth.tsx, .agents/memory/progress.md, .agents/protocols/superpowers.md, docs/api/dev-064.md]
+    covers: [AC-05]
+    validation: ["npm run lint"]
