@@ -137,3 +137,9 @@
   .finance-sheet .nav-sheet-theme { flex: none; margin-left: auto; padding: 0 4px; color: var(--rail-text); }
   .finance-sheet .nav-sheet-theme .theme-toggle, .finance-rail .mobile-theme .theme-toggle { width: 44px; height: 44px; }
 }
+
+@media (max-width:720px) {
+  html { scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom)); }
+  .shell:not(.analysis-shell) { padding-bottom:calc(92px + env(safe-area-inset-bottom)); }
+  .finance-rail .sidebar-brand .brand { min-height:44px; }
+}

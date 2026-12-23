@@ -97,3 +97,27 @@ body { letter-spacing: normal; }
   :root button[data-slot="button"] { min-width: 44px; }
   :root :is(input, select, textarea)[data-slot] { font-size: 16px; }
 }
+
+/* Space segmented controls independently of the panel that owns them. */
+.shell main .ranges { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px; max-width:100%; box-sizing:border-box; }
+.shell main .ranges button[data-slot] { padding:8px 12px; white-space:nowrap; line-height:1.4; }
+.shell .details thead th button[data-slot] { padding-inline:8px !important; gap:6px; white-space:nowrap; }
+.shell .details .panel-heading { gap:12px; flex-wrap:wrap; }
+.shell .details .panel-heading p { margin-block:6px 0; line-height:1.6; }
+.shell .source summary { cursor:pointer; padding-block:14px; }
+.shell .dp-board .dp-toolbar { gap:16px; align-items:center; }
+.shell .dp-board .dp-actions { gap:12px; align-items:flex-end; min-width:0; }
+.shell .dp-board .batch-picker { display:grid; gap:6px; min-width:0; max-width:100%; }
+.shell .dp-board .batch-picker select { min-width:0; max-width:100%; text-overflow:ellipsis; }
+.shell .dp-board .dp-note { line-height:1.65; overflow-wrap:anywhere; }
+.shell .dp-board .dp-panel { margin-top:16px; }
+.shell .dp-board .dp-empty { padding:36px 18px; line-height:1.65; }
+.shell > .empty { margin-block:24px; padding:32px 20px; }
+@media (max-width:720px) {
+  .shell main .ranges button[data-slot] { padding-inline:9px; flex:1 0 auto; }
+  .shell main .breadth-heading .ranges button[data-slot] { flex:1 1 28%; }
+  .shell .dp-board .dp-actions, .shell .dp-board .batch-picker { width:100%; }
+  .shell .dp-board .dp-actions button { flex:1 1 auto; }
+  .shell .dp-board .dp-toolbar { align-items:stretch; }
+  .shell .dp-board .dp-panel:not(.dp-empty) { padding:16px; }
+}
