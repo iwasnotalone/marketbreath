@@ -102,13 +102,14 @@ function ConversationView({id,onBusy}:{id:string;onBusy:(value:boolean)=>void}){
   const draft=params.get('strategy')==='1';
   const sourceJob=useQuery({queryKey:['strategy-source',userId,source],enabled:Boolean(source),retry:false,
     queryFn:()=>api<Job<Reply>>(`/api/research/jobs/${encodeURIComponent(source!)}`)});
+  const {key:locationKey}=useLocation();
   const opened=useRef('');
   useEffect(()=>{
-    if(!thread.data||opened.current===search||(!draft&&!source)||(source&&!sourceJob.data))return;
-    opened.current=search;
+    if(!thread.data||opened.current===locationKey||(!draft&&!source)||(source&&!sourceJob.data))return;
+    opened.current=locationKey;
     strategy.start();
     if(source&&sourceJob.data)setQuestion(old=>old||sourceText(sourceJob.data).slice(0,2000));
-  },[thread.data,search,draft,source,sourceJob.data,strategy]);
+  },[thread.data,locationKey,draft,source,sourceJob.data,strategy]);
   const empty=!turns.length&&!strategy.active&&!thread.error&&!sourceJob.error;
   const locked=busy||sending||strategy.busy||!thread.data||Boolean(source&&sourceJob.isLoading);
   async function send(text=question){
