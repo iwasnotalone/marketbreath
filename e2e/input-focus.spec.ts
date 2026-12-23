@@ -53,5 +53,16 @@ for (const [path, selector, nested] of [
       expect.soft(focused.color, mode).not.toBe(idle.color);
       expect.soft(focused.color, mode).not.toBe('rgba(0, 0, 0, 0)');
     }
+    if (path === '/backtest') {
+      await field.fill('bad');
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(() => field.evaluate(el => el.matches(':user-invalid'))).toBe(true);
+      const invalid = await boundary(field, nested);
+      await page.keyboard.press('Tab');
+      await expect(field).toBeFocused();
+      const again = await boundary(field, nested);
+      expect(again.color).not.toBe(invalid.color);
+      expect(again.layers).toEqual(expected);
+    }
   });
 }
