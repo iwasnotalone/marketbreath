@@ -1,0 +1,36 @@
+.chat-strategy {
+  display: grid;
+  gap: .75rem;
+  width: min(100%, 46rem);
+  min-width: 0;
+  margin: 1rem auto;
+  padding: clamp(.75rem, 3vw, 1.25rem);
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.chat-strategy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.chat-strategy-user {
+  justify-self: end;
+  max-width: 92%;
+  white-space: pre-wrap;
+  padding: .45rem .8rem;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-radius: .8rem;
+}
+.chat-strategy-rules { display: grid; gap: .3rem; }
+.chat-strategy summary { cursor: pointer; }
+.chat-strategy a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 600px) {
+  .chat-strategy button, .chat-strategy summary { min-height: 44px; }
+  .chat-strategy { margin-block: .5rem; }
+}
