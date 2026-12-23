@@ -1,5 +1,7 @@
 # 多 Agent 开发
 
+每次开发从根目录 [CHANGELOG.md](../CHANGELOG.md) 追溯。DEV-编号 的最后一项 integrate 后核对自动条目，补充实际操作路径、结果、未测范围和 UI 前后截图，单独提交日志再交付。见 [记录协议](../docs/api/dev-065.md)。
+
 V5 开发入口：在任务树运行 `npm run -s harness -- start "任务标题"`，按 skills 输出执行仓库根 `.agents/protocols/superpowers.md` 对应条目；关键业务先 red 后实现，修复需 diagnose，交接前 finish。不重复建队列或计划。
 
 接手已有开发时先执行 `npm run -s agents -- next`，进入本人任务工作树后若有未结束检查点，执行 `npm run -s harness` 自动恢复。集成后按下一项提示继续已授权范围，失败有界返工，不能代替独立验收。见 [V4.3](../docs/api/dev-055.md)。
