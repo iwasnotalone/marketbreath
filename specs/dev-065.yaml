@@ -1,0 +1,21 @@
+name: DEV-065 自动变更记录
+requirements: [按版本自动记录需求、改动、页面、截图、验收、提交和回滚点]
+design: 复用 V3 集成事件与 Git 记录，禁止自动推送
+acceptance:
+  AC-01: 自动生成与安全重放
+  AC-02: 历史回填与使用说明
+tasks:
+  - id: TASK-6501
+    role: backend
+    title: 自动生成版本记录
+    objective: 集成全部任务时生成可追溯变更日志
+    writeScope: [scripts/agent-changelog.mjs, scripts/agent-changelog.test.mjs, scripts/agent-coordinator.mjs]
+    covers: [AC-01]
+    validation: ["node --test scripts/agent-changelog.test.mjs"]
+  - id: TASK-6502
+    role: coordinator
+    title: 补录前端重构并更新交付规范
+    objective: 建立变更日志入口与截图证据
+    writeScope: [CHANGELOG.md, .agents/README.md, .agents/memory/progress.md, docs/api/dev-065.md, docs/api/ui64-before.png, docs/api/ui64-after.png, docs/api/ui64-mobile-before.png, docs/api/ui64-mobile-after.png]
+    covers: [AC-02]
+    validation: ["npm run lint"]
