@@ -1,4 +1,8 @@
-# 多 Agent 开发
+# 分级开发
+
+S 仅限[低风险小改](../docs/api/dev-067.md)：单 Agent，不写规格、不入队、不另建工作树、不派 reviewer 或 QA。只暂存自己的修改，运行 `npm run -s harness -- quick "标题"`，核对并暂存自动生成的日志后仅提交本次文件。
+
+M 由实现者开发，另做独立审查和 QA；L 走完整 V3 流程；XL 在 L 基础上强制执行高风险专项门禁。以下为非 S 流程。
 
 每次开发从根目录 [CHANGELOG.md](../CHANGELOG.md) 追溯。DEV-编号 的最后一项 integrate 后核对自动条目，补充实际操作路径、结果、未测范围和 UI 前后截图，单独提交日志再交付。见 [记录协议](../docs/api/dev-065.md)。
 
@@ -10,7 +14,7 @@ V5 开发入口：在任务树运行 `npm run -s harness -- start "任务标题"
 
 跨会话先看[当前进度和工作记录](memory/progress.md)，按[根目录接手流程](../AGENTS.md)恢复。单模块开发也要更新共享进度。
 
-简单改动单 Agent 处理。复杂或跨模块任务按根指南分工，按需查阅协调职责和架构。按 protocols/ 拆分和验收，角色职责见 roles/，允许的范围和推荐命令以 roles.json 为准。
+复杂或跨模块任务按根指南分工，按需查阅协调职责和架构。按 protocols/ 拆分和验收，角色职责见 roles/，允许的范围和推荐命令以 roles.json 为准。
 
 ## 实际委派与独立验收
 
