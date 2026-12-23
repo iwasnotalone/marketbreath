@@ -4,9 +4,9 @@
   --rail-text: #475569;
   --rail-muted: #596b82;
   --rail-line: #dce4ed;
-  --rail-hover: #edf2f7;
-  --rail-active: #0f766e;
-  --rail-wash: #dff4ef;
+  --rail-hover: #fff5f5;
+  --rail-active: #c90012;
+  --rail-wash: #fff0f1;
 }
 [data-theme=dark] :is(.finance-rail, .finance-sheet) {
   --rail-bg: #111c2b;
@@ -14,9 +14,9 @@
   --rail-text: #c1ccdc;
   --rail-muted: #9cacc1;
   --rail-line: #2b3a50;
-  --rail-hover: #1e2d42;
-  --rail-active: #5eead4;
-  --rail-wash: #113b3e;
+  --rail-hover: #301c24;
+  --rail-active: #ff5c5c;
+  --rail-wash: #40191e;
 }
 .finance-rail.app-sidebar, .finance-sheet.nav-sheet {
   background: var(--rail-bg);
@@ -26,7 +26,7 @@
 .finance-rail .sidebar-brand { padding: 0 10px 14px; }
 .finance-rail .brand { color: var(--rail-ink); gap: 10px; }
 .finance-rail .brand .brand-mark {
-  background: #0f766e;
+  background: var(--action, #e60012);
   color: white;
   border-radius: 9px;
   box-shadow: inset 0 1px 0 #ffffff29;

@@ -1,17 +1,17 @@
 /* Workspace structure. Keep chart series, gains, losses and warnings semantic. */
 :root {
-  --work-accent: #0f766e;
+  --work-accent: #c90012;
   --work-ink: #1e293b;
   --work-rule: #dbe3eb;
   --work-wash: #f1f5f9;
-  --work-active: #ecfdf9;
+  --work-active: #fff0f1;
 }
 [data-theme=dark] {
-  --work-accent: #5eead4;
+  --work-accent: #ff5c5c;
   --work-ink: #e2e8f0;
   --work-rule: #344458;
   --work-wash: #182436;
-  --work-active: #103635;
+  --work-active: #40191e;
 }
 :is(.simulation-workspace, .knowledge-layout, .account-layout, .admin-layout, .ai-workspace, .dp-board) :is(.panel, .dp-panel, .card) {
   min-width: 0;
@@ -187,7 +187,7 @@
 .auth-card .signin-intro h1 { color: var(--work-ink); font-size: clamp(22px, 5vw, 28px); }
 .auth-screen .auth-card .otp-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .auth-screen .auth-card :is(input, button) { min-width: 0; min-height: 44px; }
-.auth-screen .auth-card .primary { width: 100%; background: #0f766e; color: white; }
+.auth-screen .auth-card .primary { width: 100%; background: var(--action, #e60012); color: white; }
 
 .dp-board .dp-actions { flex-wrap: wrap; align-items: center; }
 .dp-board .batch-picker {
@@ -201,10 +201,15 @@
 }
 .dp-board .batch-picker select { min-width: 0; flex: 1; }
 .dp-board .dp-actions button:not(.dp-now) { background: var(--surface); color: var(--work-ink); border-color: var(--work-rule); }
-.dp-board .dp-actions button.dp-now, .dp-board .dp-tabs button[aria-pressed=true] {
+.dp-board .dp-actions button.dp-now {
   color: white;
-  background: #0f766e;
-  border-color: #0f766e;
+  background: var(--action, #e60012);
+  border-color: var(--action, #e60012);
+}
+.dp-board .dp-tabs button[aria-pressed=true] {
+  color: var(--work-accent);
+  background: var(--work-active);
+  border-color: currentColor;
 }
 .dp-board .dp-stats {
   display: grid;
