@@ -1,3 +1,4 @@
+import { Button, Card } from './ui/controls';
 import {useEffect, useState, type PointerEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import './intraday.css';
@@ -171,10 +172,10 @@ export default function IntradayBreadth() {
   const stale = error || data?.date !== shanghaiDate(now) || (data.status === 'live' &&
     (now >= expiry || sampled > asOf || asOf > now || data.date !== shanghaiDate(asOf)));
   const status = stale ? 'stale' : data?.status;
-  return <section className="intraday-panel" aria-busy={isFetching}>
+  return <Card className="intraday-panel" aria-busy={isFetching}>
     <div className="id-head">
       <h2>盘中涨跌家数</h2>
-      <button type="button" disabled={isFetching} onClick={() => void refetch()}>刷新分时</button>
+      <Button type="button" disabled={isFetching} onClick={() => void refetch()}>刷新分时</Button>
     </div>
     {data && status && <div className="id-meta">
       <strong data-status={status}>{labels[status]}</strong>
@@ -184,5 +185,5 @@ export default function IntradayBreadth() {
     {!data && !error && <p role="status">正在加载分时数据…</p>}
     {data && (data.records.length ? <Chart key={data.date} records={data.records}/> : <p role="status">暂无分时数据</p>)}
     <div className="id-note">来源：恢恢量化 · 剔除 ST，仅统计有成交的股票 · 每 60 秒刷新</div>
-  </section>;
+  </Card>;
 }

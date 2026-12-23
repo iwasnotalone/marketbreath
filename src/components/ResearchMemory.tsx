@@ -1,3 +1,4 @@
+import { Button, Textarea } from './ui/controls';
 import {useEffect,useRef,useState} from 'react';
 import RecallPanel from './RecallPanel';
 import {useIsMutating,useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
@@ -34,19 +35,19 @@ export default function ResearchMemory({userId,recall}:{userId:string;recall?:bo
   const busy=update.isPending||savingRecall>0;
   useEffect(()=>{if(open)dialog.current?.showModal();},[open]);
   return <>
-    <button className="memory-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}>研究记忆</button>
+    <Button className="memory-trigger" aria-haspopup="dialog" onClick={()=>setOpen(true)}>研究记忆</Button>
     {open&&<dialog className="memory-editor" aria-label="研究记忆" ref={dialog} onCancel={e=>{if(busy)e.preventDefault();}} onClose={()=>{setOpen(false);setDraft(undefined);update.reset();}}>
-      <div className="memory-row"><h2>研究记忆</h2><button className="refresh" disabled={busy} onClick={()=>dialog.current?.close()}>关闭</button></div>
+      <div className="memory-row"><h2>研究记忆</h2><Button className="refresh" disabled={busy} onClick={()=>dialog.current?.close()}>关闭</Button></div>
       <p>写下希望在后续研究中沿用的偏好，例如关注周期或风险偏好。请勿填写敏感信息。</p>
-      {open&&(memory.isFetching?<p role="status">正在读取记忆…</p>:memory.error?<p role="alert">{memory.error.message} <button className="refresh" onClick={()=>void memory.refetch()}>重试</button></p>:memory.data&&<>
-        <textarea aria-label="研究记忆" placeholder="暂无记忆，输入 1–500 字" value={text} disabled={busy} onChange={e=>{setDraft(e.target.value);update.reset();}}/>
+      {open&&(memory.isFetching?<p role="status">正在读取记忆…</p>:memory.error?<p role="alert">{memory.error.message} <Button className="refresh" onClick={()=>void memory.refetch()}>重试</Button></p>:memory.data&&<>
+        <Textarea aria-label="研究记忆" placeholder="暂无记忆，输入 1–500 字" value={text} disabled={busy} onChange={e=>{setDraft(e.target.value);update.reset();}}/>
         <div className="memory-row muted"><span>{memory.data.updatedAt?`更新于 ${new Date(memory.data.updatedAt).toLocaleString('zh-CN')}`:'暂无记忆'}</span><span>{count}/500</span></div>
         {count>500&&<p role="alert">研究记忆不能超过 500 字</p>}
         {update.error&&<p role="alert">{update.error.message}</p>}
         {update.isSuccess&&<p role="status">{update.data.text?'记忆已保存':'记忆已清除'}</p>}
         <div className="memory-row">
-          <button className="refresh" disabled={busy||!memory.data.text} onClick={()=>{if(window.confirm('确定清除研究记忆？此操作无法撤销。'))update.mutate(null);}}>清除记忆</button>
-          <button className="primary" disabled={busy||!text.trim()||count>500||text.trim()===memory.data.text} onClick={()=>update.mutate(text.trim())}>保存记忆</button>
+          <Button className="refresh" disabled={busy||!memory.data.text} onClick={()=>{if(window.confirm('确定清除研究记忆？此操作无法撤销。'))update.mutate(null);}}>清除记忆</Button>
+          <Button className="primary" disabled={busy||!text.trim()||count>500||text.trim()===memory.data.text} onClick={()=>update.mutate(text.trim())}>保存记忆</Button>
         </div>
       </>)}
       {recall&&<RecallPanel userId={userId}/>}

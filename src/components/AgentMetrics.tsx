@@ -1,3 +1,4 @@
+import { Button, Card, Table } from './ui/controls';
 import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {useAuth} from '../auth';
@@ -20,13 +21,13 @@ export default function AgentMetrics(){
   const [days,setDays]=useState(7);
   const query=useQuery({queryKey:['admin-agent-metrics',userId,days],retry:false,
     queryFn:()=>api<Metrics>(`/api/admin/agent-metrics?days=${days}`)});
-  return <section className="agent-metrics" aria-label="Agent 监控">
+  return <Card className="agent-metrics" aria-label="Agent 监控">
     <div className="agent-period">
-      <div className="ranges" aria-label="统计范围">{[1,7,30].map(n=><button key={n} aria-pressed={days===n} className={days===n?'active':''} onClick={()=>setDays(n)}>{n===1?'今天':`近 ${n} 天`}</button>)}</div>
+      <div className="ranges" aria-label="统计范围">{[1,7,30].map(n=><Button key={n} aria-pressed={days===n} className={days===n?'active':''} onClick={()=>setDays(n)}>{n===1?'今天':`近 ${n} 天`}</Button>)}</div>
       <span className="muted">上海自然日{query.data&&` · 更新于 ${shanghai(query.data.generatedAt)}`}</span>
     </div>
-    {query.isPending?<p role="status">正在加载监控数据…</p>:query.error?<p role="alert">监控加载失败：{query.error.message} <button className="refresh" onClick={()=>void query.refetch()}>重试</button></p>:<Report {...query.data}/>}
-  </section>;
+    {query.isPending?<p role="status">正在加载监控数据…</p>:query.error?<p role="alert">监控加载失败：{query.error.message} <Button className="refresh" onClick={()=>void query.refetch()}>重试</Button></p>:<Report {...query.data}/>}
+  </Card>;
 }
 
 function Report({tasks,models,tools,daily,recent}:Metrics){
@@ -45,8 +46,8 @@ function Report({tasks,models,tools,daily,recent}:Metrics){
       {daily.map(day=><div key={day.date}><time dateTime={day.date}>{day.date.slice(5)}</time><span><i style={{width:`${100*day.total/peak}%`}}/>{day.total}</span><span>{day.completed}</span><span>{day.failed}</span></div>)}
     </div>}
     <h3>最近任务追踪</h3>
-    {recent.length?<div className="table-scroll"><table><thead><tr><th>追踪 ID</th><th>类型</th><th>状态</th><th>耗时</th><th>创建时间（上海）</th></tr></thead>
+    {recent.length?<div className="table-scroll"><Table><thead><tr><th>追踪 ID</th><th>类型</th><th>状态</th><th>耗时</th><th>创建时间（上海）</th></tr></thead>
       <tbody>{recent.map((row,i)=><tr key={row.traceId??i}><td><code>{row.traceId??'—'}</code></td><td>{row.kind}</td><td>{row.status}</td><td>{elapsed(row.durationMs)}</td><td>{shanghai(row.createdAt)}</td></tr>)}</tbody>
-    </table></div>:<p className="muted">暂无追踪记录</p>}
+    </Table></div>:<p className="muted">暂无追踪记录</p>}
   </>;
 }

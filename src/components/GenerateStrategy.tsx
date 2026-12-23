@@ -1,3 +1,4 @@
+import { Button } from './ui/controls';
 import CreditBalance from './CreditBalance';
 import {useRef,useState} from 'react';
 import {Link} from 'react-router-dom';
@@ -11,7 +12,7 @@ export default function GenerateStrategy({jobId}:{jobId:string}){
   return <div className="generate-strategy">
     <CreditBalance/>
     <Link className="copy-reply" to={`/ai-strategies?sourceJobId=${jobId}`}>生成回测脚本</Link>
-    {!saved&&!draft&&<button type="button" className="copy-reply" disabled={busy} onClick={()=>void generate()}>{busy?'正在生成交易策略…':'生成交易策略'}</button>}
+    {!saved&&!draft&&<Button type="button" className="copy-reply" disabled={busy} onClick={()=>void generate()}>{busy?'正在生成交易策略…':'生成交易策略'}</Button>}
     {busy&&<p role="status" className="muted">正在整理分析中的买入价、卖出价和止损价…</p>}
     {error&&<p role="alert" className="form-error">{error}</p>}
     {draft&&!saved&&<div className="chat-analysis"><h3>交易策略草稿</h3><StrategyEditor draft={draft} onSaved={setSaved} onCancel={()=>setDraft(null)}/></div>}

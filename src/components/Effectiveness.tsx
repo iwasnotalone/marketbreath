@@ -1,3 +1,4 @@
+import { Button, Card, Table } from './ui/controls';
 import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../research';
@@ -27,19 +28,19 @@ function Breakdown({data}:{data:Report}) {
   const rows = tab==='models' ? data.models.map(m=>[m.name,count(m.calls),count(m.failed),count(m.tokens),cost(m.costMicros)])
     : tab==='users' ? data.users.map(u=>[u.name,count(u.tasks),count(u.tokens),cost(u.costMicros)])
     : data.tools.map(t=>[t.name,count(t.calls),count(t.failed),count(t.cached)]);
-  return <section className="effect-box">
+  return <Card className="effect-box">
     <div className="agent-period"><h3>使用明细</h3><div role="group" aria-label="统计维度">
-      {(Object.keys(labels) as (keyof typeof labels)[]).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{labels[k]}</button>)}
+      {(Object.keys(labels) as (keyof typeof labels)[]).map(k=><Button key={k} aria-pressed={tab===k} onClick={()=>setTab(k)}>{labels[k]}</Button>)}
     </div></div>
-    {rows.length ? <div className="effect-scroll"><table aria-label={labels[tab]}>
+    {rows.length ? <div className="effect-scroll"><Table aria-label={labels[tab]}>
       <thead><tr>{headings[tab].map(h=><th key={h}>{h}</th>)}</tr></thead>
       <tbody>{rows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v ?? '—'}</td>)}</tr>)}</tbody>
-    </table></div> : <p className="muted">暂无{headings[tab][0]}记录</p>}
-  </section>;
+    </Table></div> : <p className="muted">暂无{headings[tab][0]}记录</p>}
+  </Card>;
 }
 
 function Traces({items}:{items:Trace[]}) {
-  return <section className="effect-box"><h3>最近任务</h3>
+  return <Card className="effect-box"><h3>最近任务</h3>
     <p className="muted">展开追踪编号，查看执行步骤</p>
     {!items.length && <p>暂无追踪记录</p>}
     {items.map(t=><details key={t.traceId}>
@@ -48,7 +49,7 @@ function Traces({items}:{items:Trace[]}) {
         {t.steps.length ? <ol>{t.steps.map((s,i)=><li key={i}>{s.kind} · {s.name}　{states[s.status] ?? s.status}</li>)}</ol> : <p>暂无执行步骤</p>}
       </div>
     </details>)}
-  </section>;
+  </Card>;
 }
 
 export function Effectiveness({userId}:{userId:string}) {
@@ -65,16 +66,16 @@ export function Effectiveness({userId}:{userId:string}) {
     ['回答有帮助率',rate(d.usefulRate),`已评价 ${count(d.rated)} 个任务`],
     ['工具认可率',rate(d.toolApprovalRate),`${count(d.toolRated)} 条主观评价，非准确率`],
   ];
-  return <section className="agent-metrics effectiveness" aria-label="研究效果">
+  return <Card className="agent-metrics effectiveness" aria-label="研究效果">
     <div className="agent-period"><div><h1>研究效果</h1><span className="muted">仅统计股票分析任务 · 上海时间</span></div>
-      <div role="group" aria-label="统计周期">{[1,7,30].map(n=><button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}>近 {n} 天</button>)}</div>
+      <div role="group" aria-label="统计周期">{[1,7,30].map(n=><Button key={n} aria-pressed={days===n} onClick={()=>setDays(n)}>近 {n} 天</Button>)}</div>
     </div>
     {isPending && <p role="status">正在加载研究效果…</p>}
-    {error && <p role="alert">研究效果加载失败。<button disabled={isFetching} onClick={()=>void refetch()}>重试</button></p>}
+    {error && <p role="alert">研究效果加载失败。<Button disabled={isFetching} onClick={()=>void refetch()}>重试</Button></p>}
     {!error && d && (d.tasks===0 ? <p className="effect-box" role="status">所选时段暂无研究任务，可切换统计周期查看。</p> : <>
       <div className="agent-summary">{metrics?.map(([label,value,note])=><article key={label}>{label}<strong>{value}</strong>{note}</article>)}</div>
       <div className="effect-columns"><Breakdown data={d}/><Traces key={days} items={d.recent}/></div>
       <span className="muted">费用仅计已结算的人民币金额。— 表示未上报或无可用样本，不代表零。</span>
     </>)}
-  </section>;
+  </Card>;
 }

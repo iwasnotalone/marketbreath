@@ -1,3 +1,4 @@
+import { Button, Card, Input, Textarea } from './ui/controls';
 import {useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import '../pages/recall.css';
@@ -30,29 +31,29 @@ export default function RecallPanel({userId}:{userId:string}){
   const busy=update.isPending;
   const count=Array.from(draft?.text??'').length;
   const data=recall.data;
-  return <section className="recall-panel" aria-label="自动记忆">
+  return <Card className="recall-panel" aria-label="自动记忆">
     <div className="memory-row"><strong>自动记忆</strong>
-      {data&&<label><input type="checkbox" role="switch" aria-label="自动记忆" checked={data.enabled} disabled={busy||!!draft}
+      {data&&<label><Input type="checkbox" role="switch" aria-label="自动记忆" checked={data.enabled} disabled={busy||!!draft}
         onChange={e=>update.mutate({body:{enabled:e.target.checked}})}/> {data.enabled?'已开启':'未开启'}</label>}
     </div>
     <p>默认关闭。开启后，从成功回答的问题中记录研究偏好和关注的股票，供后续分析使用。关闭不等于清空。</p>
     {recall.isPending&&<p role="status">正在读取自动记忆…</p>}
-    {recall.error&&<p role="alert">{recall.error.message} <button className="refresh" onClick={()=>void recall.refetch()}>重试</button></p>}
+    {recall.error&&<p role="alert">{recall.error.message} <Button className="refresh" onClick={()=>void recall.refetch()}>重试</Button></p>}
     {data?.items.map(item=><div className="recall-item" key={item.id}>
       <small>{item.kind==='preference'?'研究偏好':'研究主题'}{item.expiresAt&&` · ${new Date(item.expiresAt).toLocaleDateString('zh-CN')} 到期`}</small>
       {draft?.id===item.id?<>
-        <textarea aria-label="编辑自动记忆" value={draft.text} disabled={busy} onChange={e=>{setDraft({...draft,text:e.target.value});update.reset();}}/>
+        <Textarea aria-label="编辑自动记忆" value={draft.text} disabled={busy} onChange={e=>{setDraft({...draft,text:e.target.value});update.reset();}}/>
         <div className="recall-actions"><span>{count}/160</span>
-          <button className="refresh" disabled={busy} onClick={()=>{setDraft(undefined);update.reset();}}>取消</button>
-          <button className="primary" disabled={busy||!draft.text.trim()||count>160||draft.text.trim()===item.text}
-            onClick={()=>update.mutate({id:item.id,body:{text:draft.text.trim()}})}>保存修改</button>
+          <Button className="refresh" disabled={busy} onClick={()=>{setDraft(undefined);update.reset();}}>取消</Button>
+          <Button className="primary" disabled={busy||!draft.text.trim()||count>160||draft.text.trim()===item.text}
+            onClick={()=>update.mutate({id:item.id,body:{text:draft.text.trim()}})}>保存修改</Button>
         </div>
       </>:<><p>{item.text}</p><div className="recall-actions">
-        <button className="refresh" disabled={busy||!!draft} onClick={()=>{setDraft({id:item.id,text:item.text});update.reset();}}>编辑</button>
-        <button className="refresh" disabled={busy||!!draft} onClick={()=>{if(window.confirm('确定删除这条自动记忆？'))update.mutate({id:item.id});}}>删除</button>
+        <Button className="refresh" disabled={busy||!!draft} onClick={()=>{setDraft({id:item.id,text:item.text});update.reset();}}>编辑</Button>
+        <Button className="refresh" disabled={busy||!!draft} onClick={()=>{if(window.confirm('确定删除这条自动记忆？'))update.mutate({id:item.id});}}>删除</Button>
       </div></>}
     </div>)}
-    {data&&(data.items.length?<button className="refresh" disabled={busy||!!draft} onClick={()=>{if(window.confirm('确定清空全部自动记忆？手动记忆不受影响。'))update.mutate({});}}>清空自动记忆</button>:<p>暂无自动记忆</p>)}
+    {data&&(data.items.length?<Button className="refresh" disabled={busy||!!draft} onClick={()=>{if(window.confirm('确定清空全部自动记忆？手动记忆不受影响。'))update.mutate({});}}>清空自动记忆</Button>:<p>暂无自动记忆</p>)}
     {update.error&&<p role="alert">{update.error.message}</p>}
-  </section>;
+  </Card>;
 }

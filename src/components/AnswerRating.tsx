@@ -1,3 +1,4 @@
+import { Button } from './ui/controls';
 import {useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {researchRequest} from './RecallPanel';
@@ -9,7 +10,7 @@ type Response={rating:Rating|null};
 export default function AnswerRating(props:Props){
   const [open,setOpen]=useState(false);
   return <div className="answer-rating">
-    <button className="text-button" aria-expanded={open} onClick={()=>setOpen(!open)}>评价回答</button>
+    <Button className="text-button" aria-expanded={open} onClick={()=>setOpen(!open)}>评价回答</Button>
     {open&&<RatingEditor {...props}/>}
   </div>;
 }
@@ -27,16 +28,16 @@ function RatingEditor({userId,jobId,hasTools}:Props){
   const rating=query.data?.rating;
   const busy=update.isPending;
   if(query.isFetching)return <span role="status">正在读取评价…</span>;
-  if(query.error)return <span role="alert">{query.error.message} <button className="refresh" onClick={()=>void query.refetch()}>重试</button></span>;
+  if(query.error)return <span role="alert">{query.error.message} <Button className="refresh" onClick={()=>void query.refetch()}>重试</Button></span>;
   return <div className="rating-editor">
     <div className="recall-actions">
-      {[true,false].map(useful=><button key={String(useful)} className="refresh" disabled={busy} aria-pressed={rating?.useful===useful}
-        onClick={()=>update.mutate({useful,toolsOk:hasTools?rating?.toolsOk??null:null})}>{useful?'有帮助':'没帮助'}</button>)}
-      {rating&&<button className="text-button" disabled={busy} onClick={()=>update.mutate(null)}>撤销评价</button>}
+      {[true,false].map(useful=><Button key={String(useful)} className="refresh" disabled={busy} aria-pressed={rating?.useful===useful}
+        onClick={()=>update.mutate({useful,toolsOk:hasTools?rating?.toolsOk??null:null})}>{useful?'有帮助':'没帮助'}</Button>)}
+      {rating&&<Button className="text-button" disabled={busy} onClick={()=>update.mutate(null)}>撤销评价</Button>}
     </div>
     {rating&&hasTools&&<div className="recall-actions">工具使用是否合适（选填）
-      {[true,false].map(toolsOk=><button key={String(toolsOk)} className="refresh" disabled={busy} aria-pressed={rating.toolsOk===toolsOk}
-        onClick={()=>update.mutate({useful:rating.useful,toolsOk:rating.toolsOk===toolsOk?null:toolsOk})}>{toolsOk?'合适':'不合适'}</button>)}
+      {[true,false].map(toolsOk=><Button key={String(toolsOk)} className="refresh" disabled={busy} aria-pressed={rating.toolsOk===toolsOk}
+        onClick={()=>update.mutate({useful:rating.useful,toolsOk:rating.toolsOk===toolsOk?null:toolsOk})}>{toolsOk?'合适':'不合适'}</Button>)}
     </div>}
     {update.error&&<span role="alert">{update.error.message}</span>}
     {update.isSuccess&&<span role="status">{rating?'评价已保存':'评价已撤销'}</span>}

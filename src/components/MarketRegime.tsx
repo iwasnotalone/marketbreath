@@ -1,3 +1,4 @@
+import { Card } from './ui/controls';
 import {recentRegimes,type RegimeProps} from './market-regime';
 import './p1-research.css';
 
@@ -8,9 +9,9 @@ function pct(n?:number|null) {
 export default function MarketRegime(props:RegimeProps) {
   const days=recentRegimes(props);
   const today=days[0];
-  if (!today) return <section className="panel p1-card"><h2>市场环境</h2><p>暂无广度记录，无法判断。</p></section>;
+  if (!today) return <Card className="panel p1-card"><h2>市场环境</h2><p>暂无广度记录，无法判断。</p></Card>;
   const {date,row,state,warning,current,baseline,change,previous}=today;
-  return <section className="panel p1-card" aria-label="市场环境">
+  return <Card className="panel p1-card" aria-label="市场环境">
     <div className="p1-row"><h2>市场环境</h2><time>{date}</time><strong className="p1-tag">{state}</strong></div>
     <div className="p1-metrics">
       <div>上涨 / 下跌<strong>{pct(current?.up)} / {pct(current?.down)}</strong>{row.up} 家涨 · {row.down} 家跌</div>
@@ -38,5 +39,5 @@ export default function MarketRegime(props:RegimeProps) {
         <span>中证全指 {pct(day.change)}</span>
       </div>)}
     </details>
-  </section>;
+  </Card>;
 }

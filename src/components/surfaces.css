@@ -1,0 +1,229 @@
+/* Workspace structure. Keep chart series, gains, losses and warnings semantic. */
+:root {
+  --work-accent: #0f766e;
+  --work-ink: #1e293b;
+  --work-rule: #dbe3eb;
+  --work-wash: #f1f5f9;
+  --work-active: #ecfdf9;
+}
+[data-theme=dark] {
+  --work-accent: #5eead4;
+  --work-ink: #e2e8f0;
+  --work-rule: #344458;
+  --work-wash: #182436;
+  --work-active: #103635;
+}
+:is(.simulation-workspace, .knowledge-layout, .account-layout, .admin-layout, .ai-workspace, .dp-board) :is(.panel, .dp-panel, .card) {
+  min-width: 0;
+  border-color: var(--work-rule);
+  border-radius: 16px;
+}
+:is(.knowledge-layout, .simulation-workspace, .ai-workspace, .admin-layout) .intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+:is(.knowledge-layout, .simulation-workspace, .ai-workspace, .admin-layout) .intro > div:first-child {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+:is(.knowledge-layout, .simulation-workspace, .ai-workspace, .admin-layout, .analysis-shell) .eyebrow,
+.library-heading span, .simulation-group legend, .research-lab .lab-guide summary {
+  color: var(--work-accent);
+  font-weight: 650;
+}
+:is(.simulation-workspace, .knowledge-layout, .ai-workspace, .account-layout, .admin-layout) .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  font-variant-numeric: tabular-nums;
+}
+:is(.simulation-workspace, .knowledge-layout, .research-lab, .dp-board, .analysis-shell) summary {
+  cursor: pointer;
+  padding-block: 10px;
+  line-height: 1.6;
+}
+
+/* Conversation: align prompts, replies and composer on a readable measure. */
+.analysis-shell .chat-main :is(.chat-welcome, .chat-turn, .chat-composer) {
+  width: 100%;
+  max-width: 52rem;
+  margin-inline: auto;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.analysis-shell .chat-main .chat-welcome { margin-block: clamp(12px, 5dvh, 52px) 16px; }
+.analysis-shell .chat-welcome .welcome-prompts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 10px;
+  margin-block: 20px 14px;
+}
+.analysis-shell .welcome-prompts button {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  text-align: left;
+  border: 1px solid var(--work-rule);
+  background: var(--work-wash);
+  border-radius: 12px;
+  white-space: normal;
+}
+.analysis-shell .welcome-prompts button strong { color: var(--work-accent); }
+.analysis-shell .welcome-prompts button:is(:hover, :focus-visible),
+.knowledge-grid .panel .knowledge-item.selected {
+  border-color: var(--work-accent);
+  background: var(--work-active);
+  color: var(--work-ink);
+}
+.analysis-shell .chat-composer .composer-row:focus-within,
+.research-lab .lb-composer .lb-input-row:focus-within {
+  outline: 2px solid var(--work-accent);
+  outline-offset: 2px;
+}
+
+/* Keep configuration and the report side by side only when both fit. */
+.simulation-workspace .research-grid, .knowledge-layout .knowledge-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(14px, 2vw, 26px);
+}
+.simulation-workspace .research-grid > *, .knowledge-layout .knowledge-grid > * { min-width: 0; }
+.simulation-workspace .backtest-form .simulation-group {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 12px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--work-rule);
+}
+.simulation-group legend { padding: 0 10px 0 0; font-size: 14px; }
+.simulation-group :is(label, input, select) { min-width: 0; max-width: 100%; }
+.simulation-workspace .backtest-form .badge { white-space: normal; line-height: 1.6; }
+.simulation-workspace .research-work .empty {
+  padding: clamp(24px, 5vw, 60px) 18px;
+  background: var(--work-wash);
+  border: 1px dashed var(--work-rule);
+  border-radius: 16px;
+}
+.library-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.library-heading span { font-size: 13px; font-variant-numeric: tabular-nums; }
+.knowledge-grid > .panel:first-child {
+  max-height: 36dvh;
+  overflow-y: auto;
+  scroll-padding-block: 10px;
+}
+.knowledge-grid .panel .knowledge-item {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.knowledge-grid .knowledge-form textarea { min-height: clamp(180px, 32dvh, 420px); }
+.knowledge-grid .rule-actions { flex-wrap: wrap; gap: 10px; }
+@media (min-width: 980px) {
+  .simulation-workspace .research-grid, .knowledge-layout .knowledge-grid {
+    grid-template-columns: clamp(300px, 26vw, 360px) minmax(0, 1fr);
+  }
+  .knowledge-grid > .panel:first-child {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100dvh - 64px);
+  }
+}
+
+/* Keep help reachable below the composer when the side rail disappears. */
+.shell .research-lab { --accent: var(--work-accent); }
+.research-lab .lb .lb-aside {
+  padding: 16px;
+  background: var(--work-wash);
+  border: 1px solid var(--work-rule);
+  border-radius: 14px;
+}
+.research-lab .lb-aside :is(p, li) { font-size: 13px; line-height: 1.75; }
+.research-lab .lb-aside .lab-guide summary { padding-block: 6px; }
+.research-lab .lb-intro ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+}
+.research-lab .lb-intro li { padding: 14px; background: var(--work-wash); border-radius: 12px; }
+@media (max-width: 899px) {
+  .research-lab .lb .lb-aside { display: block; position: static; }
+  .research-lab .lb-aside h3 { margin: 8px 0 4px; }
+  .research-lab .lb-aside ol { padding-left: 20px; }
+}
+
+.auth-screen .auth-card {
+  max-width: 440px;
+  padding: clamp(20px, 5vw, 38px);
+  border: 1px solid var(--work-rule);
+  border-radius: 20px;
+  box-sizing: border-box;
+}
+.auth-card .signin-intro {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  text-align: left;
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--work-rule);
+}
+.auth-card .signin-intro :is(h1, p, .auth-logo) { margin: 0; }
+.auth-card .signin-intro h1 { color: var(--work-ink); font-size: clamp(22px, 5vw, 28px); }
+.auth-screen .auth-card .otp-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.auth-screen .auth-card :is(input, button) { min-width: 0; min-height: 44px; }
+.auth-screen .auth-card .primary { width: 100%; background: #0f766e; color: white; }
+
+.dp-board .dp-actions { flex-wrap: wrap; align-items: center; }
+.dp-board .batch-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--work-ink);
+  white-space: nowrap;
+}
+.dp-board .batch-picker select { min-width: 0; flex: 1; }
+.dp-board .dp-actions button:not(.dp-now) { background: var(--surface); color: var(--work-ink); border-color: var(--work-rule); }
+.dp-board .dp-actions button.dp-now, .dp-board .dp-tabs button[aria-pressed=true] {
+  color: white;
+  background: #0f766e;
+  border-color: #0f766e;
+}
+.dp-board .dp-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 10px;
+}
+.dp-board .dp-stats > div { padding: 14px; background: var(--work-wash); border: 0; border-radius: 12px; }
+.dp-board .dp-stats strong { display: block; margin-bottom: 6px; color: var(--work-ink); }
+@media (max-width: 640px) {
+  .dp-board .dp-actions .batch-picker { flex: 1 0 100%; }
+  .dp-board .dp-actions button { flex: 1; }
+  .analysis-shell .chat-welcome .welcome-prompts { grid-template-columns: 1fr; gap: 6px; }
+  .analysis-shell .welcome-prompts button {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding: 10px 12px;
+    min-height: 44px;
+  }
+  .analysis-shell .welcome-prompts button span { text-align: right; }
+  .knowledge-grid .rule-actions button, .simulation-workspace .backtest-form .primary { min-height: 44px; }
+  .auth-screen .auth-card input { font-size: 16px; }
+}

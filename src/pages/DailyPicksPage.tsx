@@ -1,3 +1,4 @@
+import { Button, Card, NativeSelect, Table } from '../components/ui/controls';
 import {Fragment, useMemo, useState, type ReactNode} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Header} from '../components/Header';
@@ -91,7 +92,7 @@ function Signals({row}:{row:PickRow}) {
 }
 
 function History({stats}:{stats:Stat[]}) {
-  return <section className="dp-panel">
+  return <Card className="dp-panel">
     <h2>模拟历史统计</h2>
     <p>仅统计同模式、同版本已闭合样本。历史表现不代表未来收益。</p>
     {!stats.some(s=>s.n>0) ? <p>暂无已闭合样本</p> : <div className="dp-stats">
@@ -101,7 +102,7 @@ function History({stats}:{stats:Stat[]}) {
         <div>单笔期望 {pct(s.expectancy)}</div>
       </div>)}
     </div>}
-  </section>;
+  </Card>;
 }
 
 function Candidates({items}:{items:PickRow[]}) {
@@ -128,22 +129,22 @@ function Candidates({items}:{items:PickRow[]}) {
     if (next.has(code)) next.delete(code); else next.add(code);
     return next;
   });
-  return <section>
+  return <Card>
     <div className="dp-toolbar">
       <div className="dp-tabs" role="group" aria-label="策略筛选">
-        {(Object.keys(tabs) as Tab[]).map(key=><button key={key} aria-pressed={key===tab} onClick={()=>setTab(key)}>{tabs[key]}</button>)}
+        {(Object.keys(tabs) as Tab[]).map(key=><Button key={key} aria-pressed={key===tab} onClick={()=>setTab(key)}>{tabs[key]}</Button>)}
       </div>
       <div className="dp-line"><span>{visible.length} 只</span><span className="dp-hint">点击表头按指标排序 · 默认成交额从高到低</span></div>
     </div>
     {!visible.length && <div className="dp-panel dp-empty">{items.length?'当前筛选暂无匹配股票':'本批次无股票入选'}</div>}
-    {!!visible.length && <div className="dp-table-wrap"><table className="dp-table">
+    {!!visible.length && <div className="dp-table-wrap"><Table className="dp-table">
       <thead><tr>{columns.map(column=><th key={column.key}
         aria-sort={column.sortable===false?'none':sort.key===column.key?(sort.dir==='asc'?'ascending':'descending'):'none'}>
-        {column.sortable===false ? <span>{column.label}</span> : <button type="button"
+        {column.sortable===false ? <span>{column.label}</span> : <Button type="button"
           className={sort.key===column.key?'is-sorted':''} aria-label={`按${column.label}排序`}
           onClick={()=>toggleSort(column.key)}>{column.label}
           <span aria-hidden="true" className="dp-sort-mark">{sort.key===column.key?(sort.dir==='asc'?' ↑':' ↓'):''}</span>
-        </button>}
+        </Button>}
       </th>)}<th><span className="dp-sr-only">操作</span></th></tr></thead>
       <tbody>{visible.map(rows=>{
         const first = rows[0];
@@ -151,16 +152,16 @@ function Candidates({items}:{items:PickRow[]}) {
         return <Fragment key={first.code}>
           <tr className="dp-pick-row">{columns.map(column=><td key={column.key} className={column.tone?.(first) ?? ''}>
             {column.render(first,rows)}
-          </td>)}<td><button type="button" aria-expanded={open} aria-label={`${open?'收起':'展开'}${first.name}详情`}
-            onClick={()=>toggleDetail(first.code)}>{open?'收起':'详情'}</button></td></tr>
+          </td>)}<td><Button type="button" aria-expanded={open} aria-label={`${open?'收起':'展开'}${first.name}详情`}
+            onClick={()=>toggleDetail(first.code)}>{open?'收起':'详情'}</Button></td></tr>
           {open && <tr className="dp-detail-row"><td colSpan={columns.length+1}><div className="dp-detail">
             <p>{first.quoteAt ? clock.format(new Date(first.quoteAt)) : '报价时间未知'} · 模拟参考价 {num(first.price)} 元 · 成交额 {amount(first.amount)}元</p>
             {rows.map(row=><Signals key={row.strategy} row={row}/>)}
           </div></td></tr>}
         </Fragment>;
       })}</tbody>
-    </table></div>}
-  </section>;
+    </Table></div>}
+  </Card>;
 }
 
 export default function DailyPicksPage() {
@@ -192,13 +193,13 @@ export default function DailyPicksPage() {
     <div className="dp-toolbar">
       <div><h1>每日选股</h1><p>沪深 A 股 · 北京时间 · 仅供研究，不下单</p></div>
       <div className="dp-actions">
-        <select aria-label="历史批次" value={id} onChange={e=>setId(e.target.value)} disabled={busy}>
+        <label className="batch-picker">历史批次<NativeSelect aria-label="历史批次" value={id} onChange={e=>setId(e.target.value)} disabled={busy}>
           <option value="">最新批次</option>
           {data?.runs.map(r=><option key={r.id} value={r.id}>{batch(r)}</option>)}
           {id && !data?.runs.some(r=>r.id===id) && <option value={id}>历史批次</option>}
-        </select>
-        <button className="dp-now" disabled={busy || !data} onClick={()=>fetchNow.mutate()}>立即获取</button>
-        {admin && <button disabled={busy || !data} onClick={()=>scan.mutate()}>手动扫描</button>}
+        </NativeSelect></label>
+        <Button className="dp-now" disabled={busy || !data} onClick={()=>fetchNow.mutate()}>立即获取</Button>
+        {admin && <Button disabled={busy || !data} onClick={()=>scan.mutate()}>手动扫描</Button>}
       </div>
     </div>
     {busy && <p role="status" className={runningMode==='now'?'dp-now-status':''}>{runningMode==='now'
@@ -206,12 +207,12 @@ export default function DailyPicksPage() {
       : runningMode==='scan' ? '扫描中，完成后自动更新…' : '处理中，完成后自动更新…'}</p>}
     {data?.notice && <p className="dp-note" role="status">{data.notice}</p>}
     {scan.error && <p role="alert">扫描请求失败：{scan.error.message}</p>}
-    {fetchNow.error && <p role="alert">实时获取失败：{/运行中|已有任务/.test(fetchNow.error.message) ? '已有任务运行中，请稍后重试' : fetchNow.error.message} <button className="dp-now" onClick={()=>fetchNow.mutate()}>重试</button></p>}
-    {error && <p role="alert">更新失败，{data?'保留上次结果。':''}{error.message} <button onClick={()=>void query.refetch()}>重试</button></p>}
+    {fetchNow.error && <p role="alert">实时获取失败：{/运行中|已有任务/.test(fetchNow.error.message) ? '已有任务运行中，请稍后重试' : fetchNow.error.message} <Button className="dp-now" onClick={()=>fetchNow.mutate()}>重试</Button></p>}
+    {error && <p role="alert">更新失败，{data?'保留上次结果。':''}{error.message} <Button onClick={()=>void query.refetch()}>重试</Button></p>}
     {query.isPending && <div className="dp-panel dp-empty" role="status">正在读取批次…</div>}
     {data && !run && <div className="dp-panel dp-empty">暂无扫描记录，等待下一次扫描。</div>}
     {data && run && <>
-      <section className="dp-panel">
+      <Card className="dp-panel">
         <div className="dp-line"><strong>{batch(run)}</strong><span>有效 {run.valid} / {run.total}</span><span>入选信号 {run.count}</span></div>
         {run.date!==today && <p className="dp-note">非今日数据 · 交易日 {run.date}，请留意时效。</p>}
         {run.warnings.length>0 && <details><summary>数据提示 · {run.warnings.length} 条（点击展开）</summary>{run.warnings.map((warning,i)=><p key={i} className="dp-note">{warning}</p>)}</details>}
@@ -222,7 +223,7 @@ export default function DailyPicksPage() {
           模拟交易每次往返固定扣除0.20个百分点，持有期最长20个交易日。
           盘中尚未收盘，日内成交量仅累计至采样时点。14:30窗口按逐股实际报价时间取价，并非所有股票都在同一秒采样。
         </details>
-      </section>
+      </Card>
       <History stats={data.stats}/>
       <Candidates items={data.items}/>
     </>}

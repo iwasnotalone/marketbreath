@@ -1,3 +1,4 @@
+import { Card } from './ui/controls';
 import './p1-research.css';
 
 type Candidate = {
@@ -20,13 +21,13 @@ function pct(value:number|null) {
 
 export default function ParameterGrid({optimization}:{optimization?:Optimization}) {
   if (!optimization) return null;
-  if ('unavailableReason' in optimization) return <section className="panel p1-card">
+  if ('unavailableReason' in optimization) return <Card className="panel p1-card">
     <h2>参数优化</h2><p>参数优化不可用：{optimization.unavailableReason}</p>
-  </section>;
+  </Card>;
   const {trainStart,trainEnd,testStart,testEnd,candidates,validation,methodology}=optimization;
   const best=candidates[0];
   const sparse=(best?.trainTrades ?? 0)<10 || (validation?.closedTrades ?? 0)<10;
-  return <section className="panel p1-card" aria-label="参数优化">
+  return <Card className="panel p1-card" aria-label="参数优化">
     <h2>参数优化</h2>
     <p>前 70% 按训练净收益率排名，仅第一名进入后 30% 样本外验证。结果不自动应用。</p>
     {!best ? <p>没有可排名的候选参数。</p> : <>
@@ -50,5 +51,5 @@ export default function ParameterGrid({optimization}:{optimization?:Optimization
       </details>
     </>}
     {methodology?.length>0 && <details><summary>优化口径</summary><ul>{methodology.map((text,i)=><li key={i}>{text}</li>)}</ul></details>}
-  </section>;
+  </Card>;
 }

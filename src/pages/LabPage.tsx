@@ -1,3 +1,4 @@
+import { Button, Card, Table, Textarea } from '../components/ui/controls';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useAuth} from '../auth';
 import './lab.css';
@@ -174,21 +175,21 @@ function Chat(){
   const pending=Boolean(id&&latestPlan&&plan&&!plan.scriptHash&&!latestPlan.scriptHash&&!steps.slice(planIndex+1).some(step=>step.node==='script'));
 
   return <div className="lb">
-    <section className="lb-head">
+    <Card className="lb-head">
       <div>
         <h2>AI 实验室</h2>
         <p>说出一个研究想法。AI 会先追问关键条件，给出研究方案；你确认后才写代码并计算。这里没有参数表单。</p>
       </div>
       <div className="lb-head-aside">
         <span className="lb-badge" aria-hidden="true">无参数设置</span>
-        {(id||hasConversation)&&<button type="button" className="lb-ghost" disabled={busy} onClick={()=>{setId(null);setSteps([]);setPlan(null);setError('');setNotice('');setQuestion('');}}>新会话</button>}
+        {(id||hasConversation)&&<Button type="button" className="lb-ghost" disabled={busy} onClick={()=>{setId(null);setSteps([]);setPlan(null);setError('');setNotice('');setQuestion('');}}>新会话</Button>}
       </div>
-    </section>
+    </Card>
 
     <div className="lb-stream" ref={scrollRef} tabIndex={0} aria-label="实验室对话记录" aria-live="polite" aria-busy={busy}>
       {restoring&&<p className="lb-status" role="status"><span className="lb-pulse" aria-hidden="true"/>正在恢复上次对话…</p>}
       {restoring&&!hasConversation&&<div className="lb-skeleton" aria-hidden="true"><p/><p/><p/></div>}
-      {restoreError&&!restoring&&<p className="lb-error" role="alert">无法恢复上次对话：{restoreError}<button type="button" className="lb-ghost" onClick={()=>{const saved=id;setId(null);window.setTimeout(()=>setId(saved),0);}}>重新加载</button></p>}
+      {restoreError&&!restoring&&<p className="lb-error" role="alert">无法恢复上次对话：{restoreError}<Button type="button" className="lb-ghost" onClick={()=>{const saved=id;setId(null);window.setTimeout(()=>setId(saved),0);}}>重新加载</Button></p>}
       {!restoring&&!restoreError&&!hasConversation&&<div className="lb-intro">
         <h3>好问题不需要填表。</h3>
         <p>直接描述想验证的规律：什么现象、什么样本、算到什么程度算成功。说得含糊也没关系，AI 会追问。</p>
@@ -210,11 +211,11 @@ function Chat(){
     <form className="lb-composer" onSubmit={send}>
       <div className="lb-input-row">
         <label className="lb-sr" htmlFor="lab-message">输入研究想法或回答 AI 的问题</label>
-        <textarea id="lab-message" ref={composer} rows={1} maxLength={2000} value={question} disabled={busy||restoring}
+        <Textarea id="lab-message" ref={composer} rows={1} maxLength={2000} value={question} disabled={busy||restoring}
           placeholder={steps.some(step=>step.node==='questions')?'回答 AI 的问题，或补一句条件':'说说你想验证的研究，例如：缩量回踩后多久反弹？'}
           onChange={e=>{setQuestion(e.target.value);e.target.style.height='auto';e.target.style.height=`${Math.min(e.target.scrollHeight,120)}px`;}}
           onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.nativeEvent.keyCode!==229){e.preventDefault();const text=question.trim();if(text&&!busy&&!restoring)void converse(text);}}}/>
-        <button type="submit" className="lb-send" disabled={!question.trim()||busy||restoring}>{phase==='sending'?'发送中…':'发送'}</button>
+        <Button type="submit" className="lb-send" disabled={!question.trim()||busy||restoring}>{phase==='sending'?'发送中…':'发送'}</Button>
       </div>
       <div className="lb-meta">
         <span>{busy?'执行中，先等这一步结束':`Enter 发送 · Shift + Enter 换行 · 本会话 ${turnCount}/10 轮`}</span>
@@ -225,13 +226,13 @@ function Chat(){
     </form>
 
     <aside className="lb-aside" aria-label="实验室说明">
-      <h3>怎么用</h3>
+      <details className="lab-guide"><summary>怎么用</summary>
       <ol>
         <li>说清现象、样本、时间和你认为算成功的口径。</li>
         <li>AI 信息不够会先追问，一次最多两个问题。</li>
         <li>方案出来后再点「开始研究」，脚本才会生成并计算。</li>
         <li>结果不满意就继续说话，重新给方案再研究。</li>
-      </ol>
+      </ol></details>
       <h3>边界</h3>
       <p>确认方案后，系统按清单联网获取行情，生成 Python 脚本并运行回测。脚本计算最长 5 分钟。</p>
       <p>支持沪深 A 股、沪深 300 和中证全指日线。市场广度使用本地数据。</p>
@@ -291,8 +292,8 @@ function PlanCard({plan,pending,confirmed,scripted,busy,onStart,onSupplement}:{p
     {plan.outputs?.length?<div className="lb-plan-list"><h4>产出</h4><ul>{plan.outputs.map((item,index)=><li key={index}>{item}</li>)}</ul></div>:null}
     {plan.limits?.length?<div className="lb-plan-list lb-plan-limits"><h4>已知局限</h4><ul>{plan.limits.map((item,index)=><li key={index}>{item}</li>)}</ul></div>:null}
     {pending?<div className="lb-plan-actions">
-      <button type="button" className="lb-primary" disabled={busy} onClick={onStart}>{shownConfirmed&&!busy?'重新生成并运行':'开始研究'}</button>
-      <button type="button" className="lb-ghost" disabled={busy} onClick={onSupplement}>继续补充</button>
+      <Button type="button" className="lb-primary" disabled={busy} onClick={onStart}>{shownConfirmed&&!busy?'重新生成并运行':'开始研究'}</Button>
+      <Button type="button" className="lb-ghost" disabled={busy} onClick={onSupplement}>继续补充</Button>
       <p className="lb-hint">{busy?'正在执行，请等待这一步结束。':'点「开始研究」后按方案取数、生成脚本并执行。'}</p>
     </div>:<p className="lb-flag">{shownScripted?'这张方案的脚本已执行过，结果在下方。你可以继续说话，让 AI 基于新条件给出方案。':shownConfirmed?'这张方案已确认，正在执行。':'这张方案已被新一轮对话替换，以最新方案为准。'}</p>}
   </div>;
@@ -326,7 +327,7 @@ function header(value:unknown,index:number){
 function cellText(value:unknown){return value===null||value===undefined?'':typeof value==='object'?JSON.stringify(value):String(value);}
 
 // 表格按列推断单位：每列独立，百分比/收益列用红绿双色，正文保持墨色。
-function Table({table,index}:{table:Run['tables'][number];index:number}){
+function ResultTable({table,index}:{table:Run['tables'][number];index:number}){
   const rows=Array.isArray(table.rows)?table.rows:[];
   const width=rows.reduce((max,row)=>Math.max(max,Array.isArray(row)?row.length:0),0);
   if(!rows.length||!width)return <div className="lb-table"><h4>{table.title||`表 ${index+1}`}</h4><p className="lb-hint">这张表没有数据行。</p></div>;
@@ -336,7 +337,7 @@ function Table({table,index}:{table:Run['tables'][number];index:number}){
   return <div className="lb-table">
     <h4>{table.title||`表 ${index+1}`}{typeof table.totalRows==='number'&&table.totalRows>rows.length?<small>（共 {table.totalRows} 行，显示前 {rows.length} 行）</small>:null}</h4>
     <div className="lb-scroll" tabIndex={0} role="region" aria-label={`${table.title||`表 ${index+1}`} 可横向滚动`}>
-      <table>
+      <Table>
         <thead><tr>{Array.from({length:width},(_,column)=><th key={column} scope="col">{header(head[column],column)}</th>)}</tr></thead>
         <tbody>{body.map((row,rowIndex)=>{
           const cells=Array.isArray(row)?row:[];
@@ -348,7 +349,7 @@ function Table({table,index}:{table:Run['tables'][number];index:number}){
               :<td key={column} className={unit==='%'?'lb-num':undefined}>{formatValue(value,unit)}</td>;
           })}</tr>;
         })}</tbody>
-      </table>
+      </Table>
     </div>
   </div>;
 }
@@ -397,12 +398,12 @@ function RunCard({run,canRerun,onRerun}:{run:Run;canRerun:boolean;onRerun:()=>vo
     <Role kind="result" provider="deepseek"/>
     {run.summary?<p className="lb-summary">{run.summary}</p>:<p className="lb-hint">脚本没有输出摘要（output.summary）。</p>}
     {charts.length>0&&charts.map((chart,index)=><ChartView key={index} chart={chart} index={index}/>)}
-    {tables.length>0&&tables.map((table,index)=><Table key={index} table={table} index={index}/>)}
+    {tables.length>0&&tables.map((table,index)=><ResultTable key={index} table={table} index={index}/>)}
     {run.notes?.length?<ul className="lb-notes">{run.notes.map((note,index)=><li key={index}>{note}</li>)}</ul>:null}
     {run.warnings?.length?<div className="lb-warnings">{run.warnings.map((warning,index)=><p key={index} role="note">{warning}</p>)}</div>:null}
     <div className="lb-foot">
       <span>{run.durationMs!==undefined?`耗时 ${(run.durationMs/1000).toFixed(1)} 秒`:'耗时未知'}{run.ranAt?` · ${new Date(run.ranAt).toLocaleString('zh-CN')}`:''}{run.snapshotVersion?` · 数据快照 ${run.snapshotVersion.slice(0,8)}`:''}</span>
-      <button type="button" className="lb-ghost" disabled={!canRerun} onClick={onRerun}>重新研究</button>
+      <Button type="button" className="lb-ghost" disabled={!canRerun} onClick={onRerun}>重新研究</Button>
     </div>
     <p className="lb-hint">结果来自沙箱对已绑定代码与数据快照的实际计算，绑定不一致时服务端会拒绝执行。结论不代表未来收益。</p>
   </div>;
