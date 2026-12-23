@@ -5,6 +5,8 @@ description: 在 market-breadth（复盘啦）仓库接手开发、定位故障�
 
 # 市场广度项目开发
 
+V5 开发入口：在任务树运行 `npm run -s harness -- start "任务标题"`，按 skills 输出执行仓库根 `.agents/protocols/superpowers.md` 对应条目；关键业务先 red 后实现，修复需 diagnose，交接前 finish。不重复建队列或计划。
+
 从本文件所在目录上溯三级到仓库根目录，以下命令在根目录运行。以 [AGENTS.md](../../../AGENTS.md) 为项目规则来源。先判断用户要只读分析、实施修改还是部署。只读任务不改文件、不建队列、不提交，对会写入或调用外部服务的测试只给验证计划。不要把开发交付扩大成线上部署。
 
 ## 接手与定位

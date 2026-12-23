@@ -1,5 +1,7 @@
 # 多 Agent 开发
 
+V5 开发入口：在任务树运行 `npm run -s harness -- start "任务标题"`，按 skills 输出执行仓库根 `.agents/protocols/superpowers.md` 对应条目；关键业务先 red 后实现，修复需 diagnose，交接前 finish。不重复建队列或计划。
+
 接手已有开发时先执行 `npm run -s agents -- next`，进入本人任务工作树后若有未结束检查点，执行 `npm run -s harness` 自动恢复。集成后按下一项提示继续已授权范围，失败有界返工，不能代替独立验收。见 [V4.3](../docs/api/dev-055.md)。
 
 默认由 Agent 在干净工作树用 `npm run -s harness -- start "任务"` 获取入口，改完用 `npm run -s harness -- finish` 自动选测，`audit` 只读核对上次证据。中断用 `resume`，不要求用户操作。只读不启动；复杂任务沿用 V3，已有等价验证时不重复叠加。见 [Harness 边界](../docs/api/harness.md)。
