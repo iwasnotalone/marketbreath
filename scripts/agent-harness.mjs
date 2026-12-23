@@ -1,3 +1,5 @@
+import { routeSkills } from './agent-skill-router.mjs'
+import { captureRed, captureGreen, validatePair } from './agent-proof.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -119,6 +121,7 @@ function audit() {
 }
 
 function validateEvidence(task, current) {
+  requireProof(task, current)
   const commands = current.impact.commands
   if (!current.files.length || current.fingerprint !== task.fingerprint ||
       !isDeepStrictEqual(current.files, task.files) || !isDeepStrictEqual(current.untracked, task.untracked) ||
@@ -181,8 +184,47 @@ function reusable(task, current) {
   return true
 }
 
+function requireProof(task, current, execute = false) {
+  const route = routeSkills(task.title, current.files, current.impact)
+  if (route.debug && ![task.diagnosis?.reproduction, task.diagnosis?.cause].every(v => typeof v === 'string' && v.trim().length >= 4)) {
+    throw Error('diagnose "reproduction" "root cause" required')
+  }
+  if (!route.critical && !task.red) return
+  if (!task.red || !current.files.includes(task.redFile)) throw Error('red <changed test file> required before implementation')
+  if (execute) task.green = captureGreen(task, task.red)
+  validatePair(task, task.red, task.green)
+}
+
+async function runtimeProbe(port = '3001') {
+  if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port)>65535) throw Error('invalid local port')
+  const base = `http://127.0.0.1:${port}`
+  const get = async path => {
+    const res = await fetch(base + path, {redirect:'error',signal:AbortSignal.timeout(6000)})
+    if (!res.ok) throw Error(`runtime ${path}: HTTP ${res.status}`)
+    return res
+  }
+  const ready = await (await get('/api/ready')).json()
+  if (ready.status !== 'ready') throw Error('service not ready')
+  const html = await (await get('/')).text()
+  const asset = html.match(/src="(\/assets\/[a-zA-Z0-9_.-]+\.js)"/)?.[1]
+  if (!asset || !readFileSync('dist/index.html','utf8').includes(`src="${asset}"`)) throw Error('served entry differs from local dist')
+  const hash = digest(Buffer.from(await (await get(asset)).arrayBuffer()))
+  if (hash !== digest(readFileSync('dist'+asset))) throw Error('served JS differs from local dist')
+  return {base,asset,hash,at:Date.now(),scope:'ready + local dist entry only; business unverified'}
+}
+
 async function main() {
   let [action = 'resume', ...args] = process.argv.slice(2)
+  if (action === 'runtime') {
+    if (args.length > 1) throw Error('runtime [port]')
+    const task = JSON.parse(readFileSync(checkpoint, 'utf8'))
+    if (task.status !== 'finished') throw Error('finish first')
+    validateEvidence(task, snapshot(task))
+    const probe = await runtimeProbe(args[0])
+    validateEvidence(task, snapshot(task))
+    save({...task, probe, delivery:'runtime-probed'})
+    console.log(JSON.stringify(probe)); return
+  }
   const fresh = action === 'finish' && args.includes('--fresh')
   if (fresh) args.splice(args.indexOf('--fresh'), 1)
   let tokens
@@ -194,8 +236,8 @@ async function main() {
   }
   if (args.includes('--tokens')) throw Error('invalid --tokens')
   const title = args.join(' ').trim()
-  if (action === 'start' ? !title : args.length || !['resume', 'check', 'finish'].includes(action)) {
-    throw Error('usage: start <title> | resume | check | finish [--fresh] [--tokens N] | audit')
+  if (action === 'start' ? !title : action === 'diagnose' ? args.length !== 2 : action === 'red' ? args.length !== 1 : args.length || !['resume', 'check', 'finish'].includes(action)) {
+    throw Error('usage: start <title> | resume | check | finish [--fresh] [--tokens N] | audit | diagnose <repro> <cause> | red <test> | runtime [port]')
   }
   let task = existsSync(checkpoint) ? JSON.parse(readFileSync(checkpoint, 'utf8')) : null
   if (action === 'start' && task?.title === title && task.status !== 'finished') action = 'resume'
@@ -204,9 +246,25 @@ async function main() {
     task = { title, base: head(), branch: branch(), startedAt: Date.now(), status: 'active', tokens: null }
   } else if (!task || task.status === 'finished') throw Error('no active task; use start')
   const before = snapshot(task)
+  const route = routeSkills(task.title, before.files, before.impact)
+  task.route = route
+  if (action === 'diagnose') {
+    if (!args.every(v => v.trim().length >= 4 && v.length <= 400)) throw Error('diagnose: provide reproduction and cause (4–400 chars)')
+    save({...task,diagnosis:{reproduction:args[0],cause:args[1]},status:'active'})
+    console.log('diagnosis recorded'); return
+  }
+  if (action === 'red') {
+    const file = args[0].replaceAll('\\','/')
+    if (!before.files.includes(file)) throw Error('red requires a changed test')
+    if (before.files.some(path => routeSkills('',[path],{}).critical)) throw Error('red must precede critical production changes')
+    const red = captureRed(task,file)
+    save({...task,red,redFile:file,green:null,status:'active'})
+    console.log('red captured'); return
+  }
   const stale = task.fingerprint && task.fingerprint !== before.fingerprint
   console.log(`${task.title} | ${task.branch} ${before.head.slice(0, 10)} | ${task.status}${stale ? ' (stale)' : ''} | ${before.files.length} files | ${before.impact.level}`.slice(0, 400))
   if (action === 'resume' || action === 'start') {
+    console.log(`skills ${route.level}/${route.kind}: ${route.skills.join(', ')} | ${route.debug?'diagnose ':''}${route.critical?'red required ':''}see .agents/protocols/superpowers.md`)
     const { moduleContext } = await import('./agent-index.mjs')
     console.log(JSON.stringify(before.impact).slice(0, 1200))
     console.log(JSON.stringify(moduleContext(task.title, before.files)).slice(0, 600))
@@ -219,7 +277,7 @@ async function main() {
   const started = performance.now()
   if (action === 'finish' && !fresh && reusable(task, before)) {
     const updatedAt = Date.now()
-    save({ ...task, status: 'finished', tokens: tokens ?? task.tokens, reused: true,
+    save({ ...task, status: 'finished', delivery:'checks-passed', tokens: tokens ?? task.tokens, reused: true,
       updatedAt, elapsedMs: updatedAt - task.startedAt })
     console.log(`finished: reused ${task.results.length} checks`)
     return
@@ -232,6 +290,7 @@ async function main() {
   save(task)
   try {
     if (!before.files.length || !before.impact.commands.length) throw Error('empty changes or verification plan')
+    requireProof(task,before,true)
     for (const file of before.untracked) {
       if (/\.mdx?$/i.test(file) && lstatSync(file).isFile() && /[ \t]+\r?$|^(?:<{7}|={7}|>{7})(?: |$)/m.test(readFileSync(file,'utf8'))) {
         throw Error(`untracked document whitespace or conflict: ${file}`)
@@ -244,6 +303,7 @@ async function main() {
       if (result.code !== 0) throw Error(`verification failed: ${result.log}`)
     }
     if (snapshot(task).fingerprint !== before.fingerprint) throw Error('stale: changed during verification')
+    task.delivery = 'checks-passed'
     task.status = action === 'finish' ? 'finished' : 'passed'
   } catch (error) {
     task.status = 'failed'

@@ -97,6 +97,7 @@ test('npm shim changes same-size content during verification; log is bounded', t
   write('.runtime/npm shim.cjs', `require('node:fs').writeFileSync('docs/a.md', 'after!'); console.log('x'.repeat(100000)); console.log('# tests 1\\n# pass 1\\n# skipped 0')`)
   write('.runtime/agent-index.mjs', `export const moduleContext = (title, files) => ['INDEX:' + title + ':' + files.join(',')]`)
   write('.runtime/agent-harness.mjs', readFileSync(new URL('./agent-harness.mjs', import.meta.url)))
+  for (const name of ['proof','skill-router']) write(`.runtime/agent-${name}.mjs`, readFileSync(new URL(`./agent-${name}.mjs`, import.meta.url)))
   write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'S',commands:[['npm','run','test:agents']]})`)
   write('.git/info/exclude', '.runtime/\n')
   run(true, 'start', 'docs')
@@ -119,6 +120,7 @@ function runner(t, command) {
   write('.git/info/exclude', '.runtime/\n')
   write('.runtime/agent-index.mjs', `export const moduleContext = (title, files) => ['INDEX:' + title + ':' + files.join(',')]`)
   write('.runtime/agent-harness.mjs', readFileSync(new URL('./agent-harness.mjs', import.meta.url)))
+  for (const name of ['proof','skill-router']) write(`.runtime/agent-${name}.mjs`, readFileSync(new URL(`./agent-${name}.mjs`, import.meta.url)))
   write('.runtime/agent-impact.mjs', `export const plan = () => ({level:'M',modules:[],commands:[${JSON.stringify(command)}]})`)
   return fixture
 }
