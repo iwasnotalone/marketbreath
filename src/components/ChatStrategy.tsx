@@ -42,6 +42,19 @@ function Draft({spec:s}:{spec:Spec}) {
   </div>;
 }
 
+export function localStrategies(userId:string){
+  const rows:{id:string;title:string}[]=[];
+  try {
+    for(const key of Object.keys(sessionStorage)){
+      if(!key.startsWith('chat-strategy:v1:['))continue;
+      const [owner,id]=JSON.parse(key.slice('chat-strategy:v1:'.length));
+      if(owner!==userId||!/^[a-f0-9-]{36}$/i.test(id))continue;
+      const data=restore(key);
+      if(data.description)rows.push({id,title:'策略 · '+(data.spec?.name||data.description).slice(0,38)});
+    }
+  }catch { /* Storage unavailable. */ }
+  return rows;
+}
 export function useChatStrategy({userId,conversationId,modelProvider,context}:Options) {
   const key = `chat-strategy:v1:${JSON.stringify([userId,conversationId])}`;
   const [state,setState] = useState(() => restore(key));
@@ -61,6 +74,7 @@ export function useChatStrategy({userId,conversationId,modelProvider,context}:Op
     try { sessionStorage.setItem(key,JSON.stringify(next)); } catch { /* Keep working in memory. */ }
   }
   function exit() {
+    if(request.current)return;
     request.current = null;
     setPending(undefined);
     update({...current.current,active:false});
@@ -69,8 +83,8 @@ export function useChatStrategy({userId,conversationId,modelProvider,context}:Op
     if (request.current) return;
     const prior = current.current;
     const seed = text?.trim();
-    update(seed ? {...prior,active:true,last:seed,description:[prior.description || context.trim().slice(-1500),seed].filter(Boolean).join('\n'),
-      guidance:{reason:'已记下你的想法。',questions:['还有哪些买卖条件需要补充？']}} : {...prior,active:true});
+    if(seed){void submit(seed);return;}
+    update({...prior,active:true});
   }
 
   async function run(action:'draft'|'save', data:Session) {
@@ -86,7 +100,9 @@ export function useChatStrategy({userId,conversationId,modelProvider,context}:Op
           ...common,spec:data.spec,parentId:data.parentId ?? null,
         });
         if (!version.id) throw Error();
-        if (request.current === token) update({...data,saved:version.id,retry:undefined});
+        const complete={...data,saved:version.id,retry:undefined};
+        if (request.current === token) update(complete);
+        else if(restore(key).description===data.description)sessionStorage.setItem(key,JSON.stringify(complete));
       } else {
         const {spec,guidance} = await api<{spec?:Spec;guidance?:Guidance}>('/api/ai-strategies/draft',{
           ...common,chat:true,previousSpec:data.spec,
@@ -108,7 +124,7 @@ export function useChatStrategy({userId,conversationId,modelProvider,context}:Op
     if (!last || request.current) return;
     const prior = current.current;
     const history = prior.description || context.trim().slice(-1500);
-    const question = prior.guidance?.questions?.[0];
+    const question = prior.guidance?.questions?.join('；');
     const prefix = [history,question && `待确认：${question}`].filter(Boolean).join('\n');
     const description = `${prefix ? `${prefix}\n` : ''}用户：${last}`.slice(-6000);
     await run('draft',{active:true,description,last,provider:modelProvider,spec:prior.spec,parentId:prior.saved ?? prior.parentId});
@@ -120,14 +136,14 @@ export function useChatStrategy({userId,conversationId,modelProvider,context}:Op
   const previous = guidance || retry === 'draft' || pending === 'draft';
   const content:ReactNode = active ? <section className="chat-strategy" aria-label="个人策略">
     <div className="chat-strategy-row"><strong>个人策略</strong>
-      <Button type="button" className="refresh" onClick={exit}>退出策略</Button></div>
+      <Button type="button" className="refresh" disabled={busy} onClick={exit}>退出策略</Button></div>
     {state.last && <div className="chat-strategy-user">{state.last}</div>}
     {spec && (previous ? <details><summary>查看上次草稿</summary><Draft spec={spec}/></details> : <Draft spec={spec}/>)}
     <div aria-live="polite">
       {pending ? (pending === 'save' ? '正在保存策略…' : '正在整理交易规则…') : retry === 'draft' ?
         <div className="chat-strategy-row">暂时没能生成草稿，已保留你的输入。
           <Button type="button" className="refresh" onClick={()=>void run('draft',state)}>重试</Button></div> : <>
-        {guidance && <div>{guidance.reason} {guidance.questions?.[0]}</div>}
+        {guidance && <div>{guidance.reason} {guidance.questions?.join(' ')}</div>}
         {!!unresolved.length && <div>以下规则还不明确或暂不支持，暂不能保存：{unresolved.join('；')}。请在对话中补充或调整。</div>}
         {!guidance && !spec && '想交易哪个标的？先说说你通常在什么情况下买入。'}
         {saved && !guidance && <div>策略已保存。<a href={`/analysis?workspace=strategy&version=${encodeURIComponent(saved)}`}>去回测</a></div>}
