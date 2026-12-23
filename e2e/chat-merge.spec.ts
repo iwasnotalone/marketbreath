@@ -9,7 +9,7 @@ async function setup(page:Page){
   let json:unknown={user,conversations:[],jobs:[],versions:[],strategies:[],items:[],messages:[],models:[{id:'deepseek',label:'DeepSeek',configured:true}]};
   if(path==='/api/ai-strategies/draft'){
     drafts.push(request.postDataJSON());
-    json=drafts.length===1?{guidance:{reason:'缺少退出条件',questions:['准备在什么情况下卖出？']}}:{spec,code:'preview'};
+    json=drafts.length===1?{guidance:{reason:'缺少退出条件',questions:['准备在什么情况下卖出？','仓位多少？']}}:{spec,code:'preview'};
   }
   if(path==='/api/ai-strategies/versions'){saves.push(request.postDataJSON());json={...saves[0],id:'01000000-0000-4000-8000-000000000103',code:'preview',createdAt:'2026-12-10T10:00:00Z'}}
   if(path==='/api/research/chat'){chats.push(request.postDataJSON());json={id:'01000000-0000-4000-8000-000000000102',status:'completed',input:{question:chats[0].question},result:{type:'message',narrative:'回复测试',aiMode:'deepseek'}}}
@@ -24,9 +24,17 @@ for(const width of [390,1440])test(`AI 对话：补问、确认和保存 ${width
  await expect(page.locator('#chat-history')).toBeHidden();await expect(page.locator('.credit-note,.chat-suggestions,.composer-help')).toHaveCount(0);
  await input.fill('帮我生成策略，600519 收盘站上20日线时买入');await input.press('Enter');
  await expect(page.getByText(/准备在什么情况下卖出/).first()).toBeVisible();expect(drafts[0].chat).toBe(true);expect(saves).toHaveLength(0);
+ await page.getByRole('button',{name:'新对话'}).click();
+ await page.getByRole('button',{name:'历史对话'}).click();
+ await page.getByRole('button',{name:/策略 · .*600519/}).click();
+ await expect(page.getByText(/仓位多少/).first()).toBeVisible();
  await input.fill('跌破20日线卖出，仓位20%，止损5%，止盈15%');await input.press('Enter');
  const save=page.getByRole('button',{name:/保存策略/}).first();await expect(save).toBeEnabled();expect(saves).toHaveLength(0);
- expect(drafts[1].description).toContain('600519');expect(drafts[1].description).toContain('跌破');await save.click();await expect.poll(()=>saves.length).toBe(1);expect(saves[0].spec.symbol).toBe('600519');
+ expect(drafts[1].description).toContain('仓位多少');expect(drafts[1].description).toContain('600519');expect(drafts[1].description).toContain('跌破');
+ let release!:()=>void;const barrier=new Promise<void>(resolve=>{release=resolve});
+ await page.route('**/api/ai-strategies/versions',async route=>{await barrier;await route.fallback()});
+ await save.click();await expect(page.getByRole('button',{name:'退出策略'}).first()).toBeDisabled();await expect(page.getByRole('button',{name:'新对话'})).toBeDisabled();release();
+ await expect.poll(()=>saves.length).toBe(1);expect(saves[0].spec.symbol).toBe('600519');
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
 });
 test('讨论策略不自动生成；旧版链接保留参数',async({page})=>{
