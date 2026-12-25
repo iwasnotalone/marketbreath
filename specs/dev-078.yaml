@@ -1,0 +1,63 @@
+name: DEV-078 Agent 核心独立化与全量迁移清单
+requirements: [研究及草稿图与工具模型独立为严格 TS，保留既有行为和旧入口兼容，建立跨批次迁移验收]
+design: 旧入口仅显式重导出，领域内依赖指向 TS，类型检查和行为回归同验
+acceptance:
+  AC-01: 研究图与编排
+  AC-02: 工具声明与节点
+  AC-03: 模型协议适配
+  AC-04: 工具中间件与预算
+  AC-05: 策略图
+  AC-06: 生产调用接线与边界
+  AC-07: 全量迁移基线
+tasks:
+  - id: TASK-7801
+    role: backend
+    title: 研究图与编排
+    objective: 保持模型与断点恢复语义
+    writeScope: [server/research-agent.mjs, server/research-graph.mjs, server/agent/graphs/research.ts, server/agent/research-agent.ts, server/agent-graph.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/agent-graph.test.mjs"]
+  - id: TASK-7802
+    role: backend
+    title: 工具注册与调用节点
+    objective: 保持 Zod 契约及执行隔离
+    writeScope: [server/agent-tools.mjs, server/agent-node.mjs, server/agent/tools/research.ts, server/agent/nodes/tools.ts, server/agent-node.test.mjs, server/agent-tools.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/agent-tools.test.mjs", "node --test server/agent-node.test.mjs"]
+  - id: TASK-7803
+    role: backend
+    title: 模型协议
+    objective: 迁移提供商适配并保留用量统计和取消
+    writeScope: [server/agent-model.mjs, server/agent/models/adapter.ts, server/agent-model.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test server/agent-model.test.mjs"]
+  - id: TASK-7804
+    role: backend
+    title: 工具预算与中间件
+    objective: 统一图状态与执行上限
+    writeScope: [server/agent-middleware.mjs, server/agent/middleware/tools.ts, server/agent/state/limits.ts, server/platform/graph-state.mjs, server/graph-state.test.mjs]
+    covers: [AC-04]
+    validation: ["node --test server/graph-state.test.mjs"]
+  - id: TASK-7805
+    role: backend
+    title: 草稿图迁移
+    objective: 保留人工确认及单次调用
+    writeScope: [server/strategy-graph.mjs, server/agent/graphs/strategy.ts, server/strategy-graph.test.mjs]
+    covers: [AC-05]
+    validation: ["node --test server/strategy-graph.test.mjs"]
+  - id: TASK-7806
+    role: backend
+    title: 统一 Agent 入口和类型契约
+    objective: 检查依赖方向，生产调用改用新模块
+    dependencies: [TASK-7801, TASK-7802, TASK-7803, TASK-7804, TASK-7805]
+    writeScope: [server/platform/pipeline.mjs, server/platform/models.mjs, server/draft-service.ts, server/agent/research-agent.ts, server/agent/middleware/tools.ts, server/agent/nodes/tools.ts, server/agent/graphs/research.ts, server/agent/tools/research.ts, server/agent/graphs/strategy.ts, server/agent/models/adapter.ts, server/agent-boundary.test.mjs]
+    covers: [AC-06]
+    validation: ["node --test server/agent-boundary.test.mjs", "node --test server/strategy-flow.test.mjs"]
+  - id: TASK-7807
+    role: coordinator
+    title: 后续全量迁移交付边界
+    objective: 逐项列出 Express 路由、领域分层、未迁移源文件，持续执行至业务实现归零
+    dependencies: [TASK-7806]
+    writeScope: [docs/api/dev-078.md, .agents/memory/progress.md]
+    covers: [AC-07]
+    validation: ["npm run lint"]
