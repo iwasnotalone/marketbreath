@@ -30,8 +30,8 @@ export function availableTools({round,count}: Budget){
 // One policy per task. Run calls sequentially so cache, budget and audit order agree.
 export function createToolMiddleware(task: Task,signal: AbortSignal,engine: 'legacy' | 'langgraph',{compute,constraints={},progress=async()=>{},record=async()=>{}}: Options){
   const cache=new Map<string,{result: Result}>();
-  let executor: ((id: string,name: string,args: Fields) => Promise<Result>) | undefined;
-  async function execute(id: string,name: string,args: Fields): Promise<Result>{
+  let executor: ((id: string,name: string,args: Fields) => Promise<unknown>) | undefined;
+  async function execute(id: string,name: string,args: Fields): Promise<unknown>{
     if(engine==='legacy')return runResearchTool(task,name,args,signal,progress,{compute,constraints});
     executor??=(await import('../../agent-node.mjs')).createToolExecutor(task,signal,progress,{compute,constraints});
     return executor(id,name,args);
@@ -51,7 +51,9 @@ export function createToolMiddleware(task: Task,signal: AbortSignal,engine: 'leg
         const cached=cache.get(key);
         if(cached!==undefined){result=cached.result;entry.cached=true;}
         else{
-          result=await execute(call.id,call.name,args);
+          const output=await execute(call.id,call.name,args);
+          if(!isToolResult(output))throw Error('研究工具返回格式无效');
+          result=output;
           if(call.name==='analyze_stock'){
             const checks=checkConstraints(constraints,result,task.input);result={...result,constraintChecks:checks};
             if(checks.some(c=>c.status!=='passed'))result.plan={...result.plan,shares:0,trigger:'强制规则未全部通过，暂不提供可执行仓位。'};
@@ -61,8 +63,13 @@ export function createToolMiddleware(task: Task,signal: AbortSignal,engine: 'leg
         entry.status='completed';entry.result=result;
       }catch(error){entry.status=signal.aborted?'cancelled':'failed';entry.error=String(typeof error==='object' && error && 'message' in error ? error.message : undefined).slice(0,1200);result={error:entry.error};}
       entry.finishedAt=new Date().toISOString();await record(entry);records.push(entry);signal.throwIfAborted();
-      history.push(toolOutput(task.input.modelProvider,call.id,result));
+      history.push(toolOutput(task.input.modelProvider==='chatgpt'?'chatgpt':'deepseek',call.id,result));
     }
     return {history,records,count};
   };
+}
+
+function isToolResult(value: unknown): value is Result {
+  return typeof value==='object' && value!==null && !Array.isArray(value) &&
+    (!('plan' in value) || value.plan==null || typeof value.plan==='object');
 }
