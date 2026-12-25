@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
-import { billing, settingsSchema } from '../../platform/billing.mjs';
+import { billing } from './ledger.service.ts';
+import { settingsSchema } from './policy.ts';
 import { assert } from '../../platform/config.mjs';
 import { modelOptions } from '../../chat-models.mjs';
 import { BillingRepository, type Client } from './billing.repository.ts';

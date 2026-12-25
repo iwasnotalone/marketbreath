@@ -8,6 +8,15 @@ import {migrate} from './platform/db.mjs';
 import {Billing,normalizeUsage,usageCost} from './platform/billing.mjs';
 import {modelConfig} from './chat-models.mjs';
 
+test('legacy billing exports share the typed ledger singleton and policy',async()=>{
+  const legacy=await import('./platform/billing.mjs');
+  const ledger=await import('./modules/billing/ledger.service.ts');
+  const policy=await import('./modules/billing/policy.ts');
+  const api=['Billing','billing','billingEnabled','meteredAnswer','normalizeUsage','settingsSchema','usageCost'];
+  assert.deepEqual(Object.keys(legacy),api);
+  for(const name of api)assert.equal(legacy[name],ledger[name]??policy[name]);
+});
+
 test('normalizes cached tokens from supported adapters and refuses missing usage',()=>{
   for(const usage of [{prompt_tokens:100,completion_tokens:20,prompt_cache_hit_tokens:40},{input_tokens:100,output_tokens:20,input_tokens_details:{cached_tokens:40}},{input_tokens:100,output_tokens:20,input_token_details:{cache_read:40}}]){
     assert.deepEqual(normalizeUsage(usage),{input:100,output:20,cached:40});
