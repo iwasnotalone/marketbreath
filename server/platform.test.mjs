@@ -15,11 +15,33 @@ import {Models,validateRanking} from './platform/models.mjs';
 import {retrieve,execute} from './platform/pipeline.mjs';
 import {publish} from './platform/broker.mjs';
 import {pool,migrate} from './platform/db.mjs';
-import authRouter,{requireAuth,requireAdmin} from './platform/auth.mjs';
+import authRouter from './platform/auth.mjs';
 import {researchRouter,knowledgeRouter,errors} from './platform/bootstrap.mjs';
 import {importRules} from './platform/import-rules.mjs';
-import {AdminService} from './modules/admin/admin.service.ts';
-import {PostgresAdminRepository} from './modules/admin/postgres.repository.ts';
+import {registerHooks} from 'node:module';
+import {NestFactory} from '@nestjs/core';
+import {ExpressAdapter} from '@nestjs/platform-express';
+
+async function loadPostgresAdminModule(){
+  // Billing keeps the original cached config. Only AdminModule reads a fresh copy.
+  const controller=new URL('./modules/admin/admin.controller.ts',import.meta.url).href;
+  const previous=process.env.AGENT_STACK;
+  const hook=registerHooks({resolve(specifier,context,next){
+    const result=next(specifier,context);
+    if(context.parentURL===controller && specifier==='../../platform/config.mjs'){
+      return {...result,url:result.url+'?platform-admin'};
+    }
+    return result;
+  }});
+  try{
+    process.env.AGENT_STACK='postgres';
+    return (await import(controller)).AdminModule;
+  }finally{
+    hook.deregister();
+    if(previous===undefined)delete process.env.AGENT_STACK;
+    else process.env.AGENT_STACK=previous;
+  }
+}
 
 test('legacy vector database upgrades without losing rules or vectors',{timeout:60000},async()=>{
   const lite=new PGlite({extensions:{vector}});await lite.waitReady;
@@ -149,15 +171,16 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
         await store.finish(claimed,{ok:true});
       }finally{for(const name of names){if(before[name]===undefined)delete process.env[name];else process.env[name]=before[name];}}
     });
-    await t.test('PostgreSQL HTTP authentication, owner checks and admin guards',async()=>{
+    await t.test('PostgreSQL HTTP authentication, owner checks and admin guards',async http=>{
+      const AdminModule=await loadPostgresAdminModule();
       const original=pool.query;pool.query=db.query.bind(db);
+      http.after(()=>{pool.query=original;});
       const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),bob]);
-      const admin=new AdminService(new PostgresAdminRepository());
       const app=express();app.use(express.json());app.use('/auth',authRouter);app.use('/research',researchRouter);app.use('/knowledge',knowledgeRouter);
-      app.use('/api/admin',requireAuth,requireAdmin);
-      app.get('/api/admin/runtime',async(_req,res)=>res.json(await admin.runtime()));
-      app.get('/api/admin/runtime/:id',async(req,res)=>res.json(await admin.inspect(req.params.id,req.user.id)));
       app.use(errors);
+      const nest=await NestFactory.create(AdminModule,new ExpressAdapter(app),{logger:false,abortOnError:false});
+      http.after(()=>nest.close());
+      await nest.init();
       const server=app.listen(0,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:'+server.address().port;const headers={Cookie:'stock_session='+token};
       try{
         assert.equal((await fetch(url+'/research/jobs?kind=analysis')).status,401);
@@ -168,7 +191,7 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
         assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,403);
         await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[bob]);assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,200);
         assert.equal((await fetch(url+'/api/admin/runtime/'+saved.task.id,{headers})).status,200);
-      }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));pool.query=original;}
+      }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
     });
   }finally{await db.end();await lite.close();}
 });
