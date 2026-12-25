@@ -1,0 +1,45 @@
+name: DEV-076 低内存全栈升级
+requirements: [独立候选栈可回退，保留核心组件和原账号，先验收再切换]
+design: 单进程串行消费三个队列，保留独立 dispatcher，隔离数据副本与原实例，生产密码登录
+acceptance:
+  AC-01: PostgreSQL 生产登录与会话
+  AC-02: 合并消费者与连接限制
+  AC-03: 低内存编排和候选部署
+  AC-04: 本地源库只读导入和核验
+  AC-05: 发布与回滚说明
+tasks:
+  - id: TASK-7601
+    role: backend
+    title: PostgreSQL 密码登录
+    objective: 复用已有密码验证，兼容旧账号
+    writeScope: [server/platform/auth.mjs, server/platform/schema.sql, server/pg-password.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/pg-password.test.mjs"]
+  - id: TASK-7602
+    role: backend
+    title: 串行多队列消费者
+    objective: 单进程串行消费与连接限制
+    writeScope: [server/platform/worker.mjs, server/platform/db.mjs, server/platform/compact.mjs, server/compact.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/compact.test.mjs"]
+  - id: TASK-7603
+    role: devops
+    title: 独立低内存编排
+    objective: 候选服务隔离
+    writeScope: [compose.compact.yaml, docs/operations/compact.md]
+    covers: [AC-03]
+    validation: ["npm run lint"]
+  - id: TASK-7604
+    role: quant
+    title: 离线迁移
+    objective: 只读导入与核验
+    writeScope: [scripts/import-sqlite.mjs, scripts/import-compact.mjs, scripts/import-compact.test.mjs]
+    covers: [AC-04]
+    validation: ["node --test scripts/import-compact.test.mjs"]
+  - id: TASK-7605
+    role: coordinator
+    title: 全栈交付说明
+    objective: 记录风险与验证
+    writeScope: [docs/api/dev-076.md, docs/decisions/DEV-076.md, .agents/memory/progress.md]
+    covers: [AC-05]
+    validation: ["npm run lint"]
