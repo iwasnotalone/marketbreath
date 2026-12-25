@@ -1,20 +1,19 @@
-import { Module } from '@nestjs/common';
-import type { Express } from 'express';
-import type { Runtime } from '../../infrastructure/runtime.ts';
-import { createDailyPicks } from '../../daily-picks.mjs';
+import { Module, type ModuleMetadata } from '@nestjs/common';
+import { enabled } from '../../platform/config.mjs';
+import { AdminModule } from '../admin/admin.controller.ts';
+import { DailyPicksModule } from '../daily-picks/daily-picks.controller.ts';
 
-export class OperationsModule {
-  async mount(app: Express, { auth, admin, platform }: Runtime) {
-    const daily = createDailyPicks(auth);
-    app.use('/api/daily-picks', daily.router);
-    app.use('/api/admin', admin);
-    if (platform) {
-      app.use('/api/feedback', (await import('../../platform/feedback.mjs')).default);
-      const billing = await import('../../platform/billing-routes.mjs');
-      app.use('/api/credits', billing.billingRouter);
-      app.use('/api/admin/billing', billing.billingAdminRouter);
-    }
-    return daily;
-  }
+// Operations controllers share one permission contract and register per backend:
+// admin runs on both stacks, billing and feedback persist only in PostgreSQL.
+const auth = enabled ? await import('../../platform/auth.mjs') : await import('../../auth.mjs');
+const imports: NonNullable<ModuleMetadata['imports']> = [AdminModule, DailyPicksModule.register(auth)];
+if (enabled) {
+  const [{ BillingModule }, { FeedbackModule }] = await Promise.all([
+    import('../billing/billing.controller.ts'),
+    import('../feedback/feedback.controller.ts'),
+  ]);
+  imports.push(BillingModule, FeedbackModule);
 }
-Module({})(OperationsModule);
+
+export class OperationsModule {}
+Module({ imports })(OperationsModule);
