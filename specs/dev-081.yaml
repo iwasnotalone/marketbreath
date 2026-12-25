@@ -1,0 +1,39 @@
+name: DEV-081 认证与会话原生 Nest 迁移
+requirements: [移除双栈认证旧路由，复用已有密码服务，保留写保护与会话契约]
+design: 原生控制器与双栈适配，兼容出口仅保留具名导出，测试直接访问生产模块
+acceptance:
+  AC-01: 双栈控制器与会话服务
+  AC-02: 认证集成测试切换
+  AC-03: 密码工具类型化
+  AC-04: 运行时与鉴权回归
+tasks:
+  - id: TASK-8101
+    role: backend
+    title: 认证会话控制器和存储
+    objective: 生产入口原生 Nest 接线，保留全局审计
+    writeScope: [server/auth.mjs, server/platform/auth.mjs, server/modules/auth/auth.module.ts, server/modules/auth/auth.controller.ts, server/modules/auth/session.service.ts, server/modules/auth/sqlite-session.repository.ts, server/modules/auth/postgres-session.repository.ts, server/modules/auth/auth.types.ts, server/modules/auth/guards.ts, server/main.ts, server/auth-controller.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/auth-controller.test.mjs", "node --test server/auth.test.mjs"]
+  - id: TASK-8102
+    role: backend
+    title: 认证回归接线
+    objective: 真实 Nest HTTP 取代旧测试路由
+    dependencies: [TASK-8101]
+    writeScope: [server/pg-password.test.mjs, server/platform.test.mjs, server/strategy-flow.test.mjs, server/reverse-study.test.mjs, server/shape-pool.test.mjs, server/lab.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/pg-password.test.mjs", "node --test server/platform.test.mjs", "node --test server/strategy-flow.test.mjs"]
+  - id: TASK-8103
+    role: backend
+    title: 密码服务类型契约
+    objective: 不变更算法及校验行为
+    writeScope: [server/password.mjs, server/modules/auth/password.ts, server/auth-service.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test server/auth-service.test.mjs"]
+  - id: TASK-8104
+    role: coordinator
+    title: 认证验收记录
+    objective: 核对跨栈覆盖与遗留
+    dependencies: [TASK-8101, TASK-8102, TASK-8103]
+    writeScope: [docs/api/dev-081.md, .agents/memory/progress.md]
+    covers: [AC-04]
+    validation: ["npm run lint"]
