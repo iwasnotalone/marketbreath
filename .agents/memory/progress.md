@@ -1,5 +1,7 @@
 # 近期进度
 
+- DEV-079：管理、每日选股、计费 API、反馈迁入 Nest 控制器，补充 TASK-7907 管理测试接线。见 docs/api/dev-079.md。
+
 - DEV-078：Agent 核心实现迁移到 server/agent，后续控制器、分层及 TS 迁移清单见 docs/api/dev-078.md。
 
 - DEV-077：Nest 主入口、广度控制器、认证和策略及研究分层；兼容路由与后续任务见 docs/api/dev-077.md。非全量 TS 迁移。
