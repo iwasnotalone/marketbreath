@@ -1,5 +1,7 @@
 # 近期进度
 
+- DEV-081：认证和会话迁移到原生 Nest 模块；专项通过，研究室两项环境失败已与基线对照，详见 docs/api/dev-081.md。
+
 - DEV-079：管理、每日选股、计费 API、反馈迁入 Nest 控制器，补充 TASK-7907 管理测试接线。见 docs/api/dev-079.md。
 
 - DEV-078：Agent 核心实现迁移到 server/agent，后续控制器、分层及 TS 迁移清单见 docs/api/dev-078.md。
