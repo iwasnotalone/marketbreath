@@ -12,13 +12,15 @@ const {pool,migrate}=await import('./platform/db.mjs');
 const {Billing}=await import('./platform/billing.mjs');
 const {Store}=await import('./platform/store.mjs');
 const {Models}=await import('./platform/models.mjs');
-const {billingRouter,billingAdminRouter}=await import('./platform/billing-routes.mjs');
+const {NestFactory}=await import('@nestjs/core');
 const {errors}=await import('./platform/bootstrap.mjs');
 test('live request paths enforce billing before provider calls and preserve immutable task reservations',{timeout:60000},async()=>{
   const lite=new PGlite();await lite.waitReady;const db=new pg.Pool({...createPgConfig(lite),max:1});const billing=new Billing(db),store=new Store(db);
   const originalQuery=pool.query,originalConnect=pool.connect;pool.query=db.query.bind(db);pool.connect=db.connect.bind(db);
-  const app=express();app.use(express.json());app.use('/credits',billingRouter);app.use('/admin/billing',billingAdminRouter);
-  const server=app.listen(0,'127.0.0.1');await once(server,'listening');const base=`http://127.0.0.1:${server.address().port}`;
+  const {BillingModule}=await import('./modules/billing/billing.controller.ts');
+  const app=await NestFactory.create(BillingModule,{logger:false,bodyParser:false,abortOnError:false});
+  app.use(express.json());
+  const server=app.getHttpServer();
   let providerCalls=0;const bodies=[];
   const provider=express();provider.use(express.json());provider.post('/responses',(req,res)=>{
     providerCalls++;bodies.push(req.body);
@@ -29,12 +31,20 @@ test('live request paths enforce billing before provider calls and preserve immu
   const owner=randomUUID(),admin=randomUUID();let cookie,adminCookie;
   try{
     await migrate(db);
-    app.use('/strategies',(await import('./strategies.mjs')).default);app.use('/knowledge/draft',(await import('./knowledge-drafts.mjs')).default);app.use(errors);
+    app.use('/api/strategies',(await import('./strategies.mjs')).default);app.use('/api/knowledge/draft',(await import('./knowledge-drafts.mjs')).default);app.use(errors);
+    await app.listen(0,'127.0.0.1');const base=`${await app.getUrl()}/api`;
     for(const [id,phone,role] of [[owner,'13822220001','user'],[admin,'13822220002','admin']]){
       await db.query('INSERT INTO app_users(id,phone,nickname,role) VALUES($1,$2,$3,$4)',[id,phone,'fixture',role]);const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(token).digest('hex'),id]);if(id===owner)cookie='stock_session='+token;else adminCookie='stock_session='+token;
     }
     const request=(route,body,session=cookie)=>fetch(base+route,{method:body?'POST':'GET',headers:{Cookie:session,'Content-Type':'application/json','X-App-Request':'stock-web'},...(body?{body:JSON.stringify(body)}:{})});
     assert.equal((await request('/admin/billing')).status,403);assert.equal((await request('/credits',null,'')).status,401);
+    for(const [session,status,payload] of [['',401,{error:'请先登录',code:'UNAUTHORIZED'}],[cookie,403,{error:'仅管理员可访问'}],[adminCookie,403,{error:'请求验证失败'}]]){
+      const response=await fetch(base+'/admin/billing/settings',{method:'POST',headers:{Cookie:session}});
+      assert.equal(response.status,status);assert.deepEqual(await response.json(),payload);
+    }
+    assert.equal((await request('/admin/billing?owner=bad',null,adminCookie)).status,400);
+    const missing=await request(`/admin/billing/users/${randomUUID()}`,{dailyCredits:null,disabled:false,addCredits:0},adminCookie);
+    assert.equal(missing.status,404);assert.deepEqual(await missing.json(),{error:'用户不存在'});
     const config={...await billing.settings(),mode:'cost',rates:{chatgpt:{model:'test-billing',input:2,output:8,cached:0.5}},backtestsPerDay:1};
     assert.equal((await request('/admin/billing/settings',config)).status,403);
     assert.equal((await request('/admin/billing/settings',config,adminCookie)).status,200);
@@ -72,6 +82,6 @@ test('live request paths enforce billing before provider calls and preserve immu
     assert.equal((await request('/strategies/draft',{sourceJobId:task.id})).status,200);assert.equal(providerCalls,4);
     const simple=await billing.summary(owner);assert.equal(simple.mode,'requests');assert.equal(simple.records[0].credits,1);assert.equal(simple.records[0].status,'settled');
   }finally{
-    server.closeAllConnections();upstream.closeAllConnections();await Promise.all([new Promise(r=>server.close(r)),new Promise(r=>upstream.close(r))]);pool.query=originalQuery;pool.connect=originalConnect;await db.end();await lite.close();
+    server.closeAllConnections();upstream.closeAllConnections();await Promise.all([app.close(),new Promise(r=>upstream.close(r))]);pool.query=originalQuery;pool.connect=originalConnect;await db.end();await lite.close();
   }
 });
