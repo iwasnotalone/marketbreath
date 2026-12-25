@@ -1,0 +1,21 @@
+name: DEV-073 架构治理
+requirements: [低风险小改单人验证并保留版本记录，其余任务独立验收]
+design: 增量检查模块边界和高风险决策，保留 quick
+acceptance:
+  AC-01: 架构门禁与自动记录
+  AC-02: 分级协议与交付说明
+tasks:
+  - id: TASK-7301
+    role: backend
+    title: 架构治理和回归测试
+    objective: 按差异验证并留痕
+    writeScope: [scripts/agent-harness.mjs, scripts/agent-architecture.mjs, scripts/agent-architecture.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test scripts/agent-architecture.test.mjs"]
+  - id: TASK-7302
+    role: coordinator
+    title: 分级协作与使用说明
+    objective: 升级条件和验收规范
+    writeScope: [.agents/README.md, docs/decisions/DEV-073.md, .agents/memory/progress.md, docs/api/dev-073.md]
+    covers: [AC-02]
+    validation: ["npm run lint"]
