@@ -1,0 +1,55 @@
+name: DEV-079 原生运营与计费控制器
+requirements: [移除运营层旧路由，拆分计费与反馈，保留权限和双栈行为]
+design: 独立控制器及服务，按运行模式注册，保留计费事务和调度约束
+acceptance:
+  AC-01: 计费路由分层
+  AC-02: 反馈分层
+  AC-03: 管理模块
+  AC-04: 每日选股控制器与服务
+  AC-05: 主干接线和验证
+  AC-06: 验收记录
+tasks:
+  - id: TASK-7901
+    role: backend
+    title: 计费 API
+    objective: 迁移计费控制器和管理用例
+    writeScope: [server/platform/billing-routes.mjs, server/modules/billing/billing.controller.ts, server/modules/billing/billing.service.ts, server/modules/billing/billing.repository.ts, server/billing-integration.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/billing-integration.test.mjs"]
+  - id: TASK-7902
+    role: backend
+    title: 反馈 API
+    objective: 迁移反馈控制器和持久化
+    writeScope: [server/platform/feedback.mjs, server/modules/feedback/feedback.controller.ts, server/modules/feedback/feedback.service.ts, server/modules/feedback/feedback.repository.ts, server/feedback-controller.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/feedback-controller.test.mjs"]
+  - id: TASK-7903
+    role: backend
+    title: 管理 API
+    objective: 迁移双栈管理接口和仓储
+    writeScope: [server/admin.mjs, server/platform/admin.mjs, server/modules/admin/admin.controller.ts, server/modules/admin/admin.service.ts, server/modules/admin/postgres.repository.ts, server/modules/admin/sqlite.repository.ts, server/admin-controller.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test server/admin-controller.test.mjs"]
+  - id: TASK-7904
+    role: backend
+    title: 每日选股 API
+    objective: 迁移控制器保留调度与规则
+    writeScope: [server/daily-picks.mjs, server/modules/daily-picks/daily-picks.controller.ts, server/modules/daily-picks/daily-picks.service.ts, server/modules/daily-picks/daily-picks.repository.ts, server/daily-picks.test.mjs]
+    covers: [AC-04]
+    validation: ["node --test server/daily-picks.test.mjs"]
+  - id: TASK-7905
+    role: backend
+    title: 运行时接线
+    objective: 动态注册和权限契约
+    dependencies: [TASK-7901, TASK-7902, TASK-7903, TASK-7904]
+    writeScope: [server/modules/operations/operations.module.ts, server/main.ts, server/app.module.ts, server/infrastructure/runtime.ts, server/http-bootstrap.test.mjs, server/operations-http.test.mjs]
+    covers: [AC-05]
+    validation: ["node --test server/http-bootstrap.test.mjs", "node --test server/operations-http.test.mjs"]
+  - id: TASK-7906
+    role: coordinator
+    title: 记录分层与验证
+    objective: 核实迁移范围与剩余业务
+    dependencies: [TASK-7905]
+    writeScope: [docs/api/dev-079.md, .agents/memory/progress.md]
+    covers: [AC-06]
+    validation: ["npm run lint"]
