@@ -86,3 +86,22 @@ test('DeepSeek propagates caller cancellation and timeouts', async () => {
     assert.equal(request.aborted, true);
   }
 });
+
+test('legacy entry exposes the native TS adapter unchanged', async () => {
+  const adapter = await import('./agent/models/adapter.ts');
+  assert.equal(agentTurn, adapter.agentTurn);
+  assert.equal(toolOutput, adapter.toolOutput);
+});
+
+test('Responses keeps public continuation and incomplete-event usage', async () => {
+  process.env.CODEXCN_API_KEY = 'test';
+  const call = {type: 'function_call', call_id: '1', name: 'lookup', arguments: '{bad'};
+  const output = [{type: 'reasoning'}, {type: 'message', content: [{type: 'output_text', text: 'ok'}]}, call];
+  const turn = type => agentTurn('chatgpt', [], definitions, signal, async () =>
+    new Response('data: ' + JSON.stringify({type, response: {status: 'completed', output, usage}}) + '\r\n\r\n'));
+  const result = await turn('response.completed');
+  assert.deepEqual(result.value.continuation, [{role: 'assistant', content: 'ok'}, call]);
+  assert.deepEqual(result.usage, usage);
+  assert.deepEqual(toolOutput('chatgpt', '1', {}), {type: 'function_call_output', call_id: '1', output: '{}'});
+  await assert.rejects(turn('response.incomplete'), {usage});
+});
