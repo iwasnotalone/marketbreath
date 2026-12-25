@@ -1,5 +1,6 @@
 import {Router} from 'express';
-import {randomUUID} from 'node:crypto';
+import {createVersionRepository} from './modules/strategy/version.repository.ts';
+import {createVersionService} from './modules/strategy/version.service.ts';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {z} from 'zod';
@@ -13,17 +14,13 @@ import {chatStrategyPrompt} from './strategy-guidance.mjs';
 
 const auth=await import(enabled?'./platform/auth.mjs':'./auth.mjs');
 const pg=enabled?(await import('./platform/db.mjs')).pool:null;
-const sqlite=enabled?null:auth.authDb;
-const ddl=`CREATE TABLE IF NOT EXISTS ai_strategy_versions(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,parent_id TEXT,payload TEXT NOT NULL,created_at TEXT NOT NULL); CREATE INDEX IF NOT EXISTS ai_strategy_owner ON ai_strategy_versions(owner_id,created_at)`;
-if(pg)await pg.query(ddl);else sqlite.exec(ddl);
-async function rows(sql,args=[]){let i=0;return pg?(await pg.query(sql.replace(/\?/g,()=>`$${++i}`),args)).rows:sqlite.prepare(sql).all(...args);}
-const view=r=>r?{...JSON.parse(r.payload),id:r.id,parentId:r.parent_id,createdAt:r.created_at}:null;
-export async function getAiVersion(id,owner){return view((await rows('SELECT * FROM ai_strategy_versions WHERE id=? AND owner_id=?',[id,owner]))[0]);}
+const versions=createVersionService(await createVersionRepository(pg ? {pg} : {sqlite:auth.authDb}));
+export const getAiVersion=versions.get;
 const router=Router();router.use(auth.requireAuth,auth.protectWrite);
 router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
 const busy=new Set();
 router.post('/preview',(req,res)=>{const spec=aiSpecSchema.parse(req.body);res.json({spec,...(!spec.unresolved.length?compileStrategy(spec):{})});});
-router.get('/',async(req,res)=>res.json({versions:(await rows('SELECT * FROM ai_strategy_versions WHERE owner_id=? ORDER BY created_at DESC LIMIT 100',[req.user.id])).map(view)}));
+router.get('/',async(req,res)=>res.json({versions:await versions.list(req.user.id)}));
 router.post('/draft',async(req,res)=>{
   const {chat,...body}=z.object({chat:z.boolean().optional(),description:z.string().trim().min(req.body?.chat===true?1:5).max(6000),modelProvider:z.enum(['deepseek','chatgpt']),previousSpec:aiSpecSchema.optional()}).strict().parse(req.body);
   if(busy.has(req.user.id))return res.status(409).json({error:'策略正在生成，请稍候'});
@@ -51,12 +48,9 @@ router.post('/draft',async(req,res)=>{
   }finally{busy.delete(req.user.id);res.off('close',close);}
 });
 router.post('/versions',async(req,res)=>{
-  const body=z.object({spec:aiSpecSchema,description:z.string().max(6000),parentId:z.string().uuid().nullable().optional(),modelProvider:z.enum(['deepseek','chatgpt'])}).strict().parse(req.body);
-  if(body.parentId&&!await getAiVersion(body.parentId,req.user.id))return res.status(404).json({error:'原策略版本不存在'});
-  const compiled=compileStrategy(body.spec),id=randomUUID(),createdAt=new Date().toISOString();
-  const payload={...compiled,description:body.description,modelProvider:body.modelProvider,model:modelConfig(body.modelProvider).model};
-  await rows('INSERT INTO ai_strategy_versions(id,owner_id,parent_id,payload,created_at) VALUES(?,?,?,?,?) RETURNING id',[id,req.user.id,body.parentId||null,JSON.stringify(payload),createdAt]);
-  res.status(201).json({...payload,id,parentId:body.parentId||null,createdAt});
+  const version=await versions.create(req.body,req.user.id);
+  if(!version)return res.status(404).json({error:'原策略版本不存在'});
+  res.status(201).json(version);
 });
 router.get('/versions/:id/script',async(req,res)=>{
   const version=await getAiVersion(z.string().uuid().parse(req.params.id),req.user.id);
