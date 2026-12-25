@@ -1,5 +1,16 @@
 # 变更日志
 
+## DEV-075 NestJS 与 TypeScript 渐进迁移（2026-12-25）
+
+- 需求：策略草稿服务接入 Nest 独立上下文，不新开端口，不改变业务和模型调用
+- TASK-7501 · Nest 基础依赖与决策（`793fbd39a1`）
+- TASK-7502 · 类型化策略应用服务（`8a408b5a4d`）
+- TASK-7503 · 兼容性与交付（`790c29ffcb`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；npm run lint、node --test server/draft-service.test.mjs、node --test server/strategy-flow.test.mjs。不代表已部署。
+- Git 范围：`38e19b3ad4..790c29ffcb`；回滚参考：`38e19b3ad4`。
+
 ## DEV-074 策略研究工作流第一阶段（2026-12-25）
 
 - 需求：对话策略接入共享 LangGraph 工作流，保留显式审批，不增加模型次数
