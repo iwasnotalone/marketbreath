@@ -39,7 +39,9 @@ export class KnowledgeDraftService {
     if (this.active.has(owner)) return { status: 409, error: '正在提炼，请稍候' };
     this.active.add(owner);
     try {
-      const result = await this.answer(owner, 'summary', jobs.at(-1)!.input.modelProvider || 'deepseek', [
+      const provider = jobs.at(-1)!.input.modelProvider || 'deepseek';
+      if (provider !== 'deepseek' && provider !== 'chatgpt') return { status: 400, error: '对话模型不受支持' };
+      const result = await this.answer(owner, 'summary', provider, [
         { role: 'system', content: prompt }, { role: 'user', content },
       ], AbortSignal.any([signal, AbortSignal.timeout(90000)]), async () => {});
       return { title: `${title} · 核心内容`, content: result.value };
