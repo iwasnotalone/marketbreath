@@ -4,6 +4,21 @@ import {createToolExecutor} from './agent-node.mjs';
 import {createResearchTools,toolDefinitions} from './agent-tools.mjs';
 import {z} from 'zod';
 
+test('legacy exports share the typed registry and isolate concurrent research tasks',async()=>{
+  await assert.doesNotReject(import('./agent/tools/research.ts'));
+  const registry=await import('./agent/tools/research.ts');
+  const node=await import('./agent/nodes/tools.ts');
+  assert.equal(node.createToolExecutor,createToolExecutor);
+  assert.equal(registry.toolDefinitions,toolDefinitions);
+  assert.equal(registry.createResearchTools,createResearchTools);
+  const execute=id=>createToolExecutor({id,input:{privateRule:id}},new AbortController().signal,null,{
+    compute:async ({id,input})=>({id,input})
+  });
+  const args={symbol:'600000',asOf:'2024-01-05'};
+  assert.deepEqual(await Promise.all(['a','b'].map(id=>execute(id)('same','analyze_stock',args))),
+    ['a','b'].map(id=>({id,input:{privateRule:id,...args}})));
+});
+
 test('LangChain tools use the research catalog and strict argument schemas',()=>{
   const tools=createResearchTools(()=>{});
   assert.deepEqual(tools.map(({name,description,schema})=>({
