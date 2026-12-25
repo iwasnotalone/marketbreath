@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { KnowledgeModule } from '../knowledge/knowledge.module.ts';
 import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
 import type { Runtime } from '../../infrastructure/runtime.ts';
 import { createReverseStudy } from '../../reverse-study.mjs';
@@ -29,12 +30,7 @@ export class ResearchModule {
     const { createLab } = await import('../../lab.mjs');
     app.use('/api/research/lab', (createLab as LabFactory)({auth: {requireAuth, protectWrite}, limit: rateLimit}));
     app.use('/api/research', protectWrite, research);
-    if (platform) {
-      app.use('/api/knowledge', platform.knowledgeRouter);
-      app.get('/api/ready', platform.readiness);
-    } else {
-      app.use('/api/knowledge', (await import('../../knowledge.mjs')).default);
-    }
+    if (platform) app.get('/api/ready', platform.readiness);
   }
 }
-Module({})(ResearchModule);
+Module({imports: [KnowledgeModule]})(ResearchModule);

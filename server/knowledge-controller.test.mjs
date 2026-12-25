@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {NestFactory} from '@nestjs/core';
+
+test('ResearchModule exposes native SQLite knowledge HTTP, immutable versions and soft deletion',async t=>{
+  process.env.AGENT_STACK='sqlite';
+  const dir=process.env.DATA_DIR=await mkdtemp(join(tmpdir(),'knowledge-'));
+  const {ResearchModule}=await import('./modules/research/research.module.ts');
+  const {authDb:db}=await import('./auth.mjs');
+  const nest=await NestFactory.create(ResearchModule,{logger:false,abortOnError:false});
+  t.after(async()=>{await nest.close();db.close();await rm(dir,{recursive:true,force:true});});
+  await nest.listen(0,'127.0.0.1');
+  const url=await nest.getUrl()+'/api/knowledge';
+  assert.equal((await fetch(url)).status,401);
+  const owner=randomUUID(),token=randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO users(id,username,nickname,password,created_at) VALUES(?,?,?,?,?)').run(owner,'alice','Alice','unused',new Date().toISOString());
+  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(createHash('sha256').update(token).digest('hex'),owner,Date.now()+60000);
+  const headers={Cookie:`stock_session=${token}`,'Content-Type':'application/json','X-App-Request':'stock-web'};
+  const call=(path,body)=>fetch(url+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body)});
+  assert.equal((await call('',{})).status,400);
+  const body={title:'Rule',content:'Exit'};
+  const first=await call('',body);assert.equal(first.status,201);
+  const {baseId,indexing,task}=await first.json();assert.equal(indexing,'unavailable');assert.equal(task,null);
+  const path='/'+baseId;
+  assert.equal((await call(path+'/state',{enabled:false})).status,200);
+  assert.equal((await (await call('',{...body,baseId})).json()).number,2);
+  assert.equal((await (await call('')).json()).bases[0].enabled,false);
+  assert.deepEqual((await (await call(path)).json()).versions.map(v=>v.number),[2,1]);
+  assert.equal((await call(path+'/delete',{})).status,200);
+  assert.equal((await call(path)).status,404);
+  assert.equal((await call('',{...body,baseId})).status,404);
+  assert.deepEqual(await (await call('')).json(),{bases:[]});
+});

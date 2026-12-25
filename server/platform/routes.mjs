@@ -1,19 +1,19 @@
 import {Router} from 'express';
-import {randomUUID} from 'node:crypto';
-import {mkdir,writeFile,readdir,readFile} from 'node:fs/promises';
+import {readdir,readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pool} from './db.mjs';
 import {store,jobView} from './store.mjs';
 import {requireAuth,sessionUser,protectWrite} from './auth.mjs';
 import {rateLimit,cache} from './redis.mjs';
 import {assert,terminal,AppError,rerankMethod} from './config.mjs';
-import {uuid,chatSchema,backtestSchema,knowledgeSchema} from './schemas.mjs';
+import {uuid,chatSchema,backtestSchema} from './schemas.mjs';
 import {modelOptions,modelConfig} from '../chat-models.mjs';
 import {resolveStock} from '../chat-context.mjs';
 import {marketDataForJob} from '../backtest-market-data.mjs';
 const dataDir=process.env.DATA_DIR||path.resolve('data');
-export const researchRouter=Router();export const knowledgeRouter=Router();
-for(const router of [researchRouter,knowledgeRouter]){router.use(requireAuth,protectWrite);router.use(async(req,_res,next)=>{if(req.method==='POST'&&!await rateLimit('write:'+req.user.id,30,60))throw new AppError('提交过于频繁，请稍后重试',429);next();});}
+export const researchRouter=Router();
+researchRouter.use(requireAuth,protectWrite);
+researchRouter.use(async(req,_res,next)=>{if(req.method==='POST'&&!await rateLimit('write:'+req.user.id,30,60))throw new AppError('提交过于频繁，请稍后重试',429);next();});
 import {registerMemory} from './research-memory.mjs';
 registerMemory(researchRouter,pool);
 researchRouter.get('/capabilities',(_req,res)=>res.json({researchMemory:true,recall:true,answerRating:true,models:modelOptions(),stack:'postgres',knowledge:true,knowledgeIndexing:true,retrievalMethod:'keyword',rerankMethod,embeddingModel:process.env.EMBEDDING_MODEL||'Xenova/bge-small-zh-v1.5',modelConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:modelConfig().model,provider:'DeepSeek',dataSource:'AKShare',mode:'after-close'}));
@@ -101,18 +101,3 @@ async function submitChat(req,res){
 }
 researchRouter.post('/chat',submitChat);researchRouter.post('/analysis',submitChat);
 researchRouter.post('/backtests',async(req,res)=>{const key=req.get('Idempotency-Key');assert(!key||key.length<=100,'幂等键过长');res.status(202).json(jobView(await store.submit(req.user.id,'backtest',backtestSchema.parse(req.body),key,req.traceId)));});
-knowledgeRouter.get('/',async(req,res)=>res.json({bases:(await pool.query(`SELECT b.*,v.number AS active_number,l.number AS latest_number,l.status AS latest_status,l.error AS latest_error,(SELECT count(*)::int FROM knowledge_chunks c WHERE c.version_id=b.active_version) AS chunks FROM knowledge_bases b LEFT JOIN knowledge_versions v ON v.id=b.active_version LEFT JOIN knowledge_versions l ON l.id=b.latest_version WHERE b.owner_id=$1 AND b.deleted_at IS NULL ORDER BY b.created_at DESC`,[req.user.id])).rows}));
-knowledgeRouter.get('/:id',async(req,res)=>{uuid.parse(req.params.id);const base=(await pool.query('SELECT * FROM knowledge_bases WHERE id=$1 AND owner_id=$2 AND deleted_at IS NULL',[req.params.id,req.user.id])).rows[0];assert(base,'知识库不存在',404);res.json({base,versions:(await pool.query('SELECT * FROM knowledge_versions WHERE base_id=$1 ORDER BY number DESC',[base.id])).rows});});
-knowledgeRouter.post('/:id/state',async(req,res)=>{
-  uuid.parse(req.params.id);assert(typeof req.body?.enabled==='boolean','enabled 必须是布尔值');
-  res.json(await store.changeKnowledge(req.user.id,req.params.id,{enabled:req.body.enabled}));
-});
-knowledgeRouter.post('/:id/delete',async(req,res)=>{
-  uuid.parse(req.params.id);res.json(await store.changeKnowledge(req.user.id,req.params.id,{remove:true}));
-});
-knowledgeRouter.post('/',async(req,res)=>{
-  const body=knowledgeSchema.parse(req.body);let fileRef=null;
-  if(body.baseId)assert((await pool.query('SELECT 1 FROM knowledge_bases WHERE id=$1 AND owner_id=$2 AND deleted_at IS NULL',[body.baseId,req.user.id])).rowCount,'知识库不存在',404);
-  if(body.filename){const relative=path.join('documents',req.user.id,randomUUID()+path.extname(body.filename).toLowerCase());const absolute=path.join(dataDir,relative);await mkdir(path.dirname(absolute),{recursive:true});await writeFile(absolute,body.content,{encoding:'utf8',flag:'wx'});fileRef=relative;}
-  res.status(202).json(await store.saveKnowledge(req.user.id,{...body,fileRef},req.traceId));
-});

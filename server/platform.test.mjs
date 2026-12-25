@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import express from 'express';
-import {once} from 'node:events';
+
 import {readFile} from 'node:fs/promises';
 import {EventEmitter} from 'node:events';
 import pg from 'pg';
@@ -16,26 +16,34 @@ import {retrieve,execute} from './platform/pipeline.mjs';
 import {publish} from './platform/broker.mjs';
 import {pool,migrate} from './platform/db.mjs';
 import authRouter from './platform/auth.mjs';
-import {researchRouter,knowledgeRouter,errors} from './platform/bootstrap.mjs';
+import {researchRouter,errors} from './platform/bootstrap.mjs';
+import {Module} from '@nestjs/common';
 import {importRules} from './platform/import-rules.mjs';
 import {registerHooks} from 'node:module';
 import {NestFactory} from '@nestjs/core';
 import {ExpressAdapter} from '@nestjs/platform-express';
 
-async function loadPostgresAdminModule(){
-  // Billing keeps the original cached config. Only AdminModule reads a fresh copy.
+async function loadPostgresHttpModule(){
+  // Billing keeps the original cached config. Select PostgreSQL for both HTTP modules.
+  const knowledge=new URL('./modules/knowledge/knowledge.module.ts',import.meta.url).href;
   const controller=new URL('./modules/admin/admin.controller.ts',import.meta.url).href;
   const previous=process.env.AGENT_STACK;
   const hook=registerHooks({resolve(specifier,context,next){
+    if(context.parentURL===knowledge && specifier==='../../platform/redis.mjs'){
+      const source=`export const calls=[]; export function rateLimit(...args){calls.push(args);return calls.length<=4;}`;
+      return {url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true};
+    }
     const result=next(specifier,context);
-    if(context.parentURL===controller && specifier==='../../platform/config.mjs'){
+    if([controller,knowledge].includes(context.parentURL) && specifier==='../../platform/config.mjs'){
       return {...result,url:result.url+'?platform-admin'};
     }
     return result;
   }});
   try{
     process.env.AGENT_STACK='postgres';
-    return (await import(controller)).AdminModule;
+    class HttpModule {}
+    Module({imports:[(await import(controller)).AdminModule,(await import('./modules/research/research.module.ts')).ResearchModule]})(HttpModule);
+    return HttpModule;
   }finally{
     hook.deregister();
     if(previous===undefined)delete process.env.AGENT_STACK;
@@ -172,26 +180,36 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
       }finally{for(const name of names){if(before[name]===undefined)delete process.env[name];else process.env[name]=before[name];}}
     });
     await t.test('PostgreSQL HTTP authentication, owner checks and admin guards',async http=>{
-      const AdminModule=await loadPostgresAdminModule();
-      const original=pool.query;pool.query=db.query.bind(db);
-      http.after(()=>{pool.query=original;});
+      const HttpModule=await loadPostgresHttpModule();
+      http.mock.method(pool,'query',db.query.bind(db));
+      http.mock.method(pool,'connect',db.connect.bind(db));
       const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),bob]);
-      const app=express();app.use(express.json());app.use('/auth',authRouter);app.use('/research',researchRouter);app.use('/knowledge',knowledgeRouter);
+      const app=express();app.use(express.json());app.use('/auth',authRouter);app.use('/research',researchRouter);
       app.use(errors);
-      const nest=await NestFactory.create(AdminModule,new ExpressAdapter(app),{logger:false,abortOnError:false});
+      const nest=await NestFactory.create(HttpModule,new ExpressAdapter(app),{logger:false,abortOnError:false});
       http.after(()=>nest.close());
-      await nest.init();
-      const server=app.listen(0,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:'+server.address().port;const headers={Cookie:'stock_session='+token};
-      try{
+      await nest.listen(0,'127.0.0.1');
+      const url=await nest.getUrl();const headers={Cookie:'stock_session='+token};
+      {
         assert.equal((await fetch(url+'/research/jobs?kind=analysis')).status,401);
         assert.equal((await (await fetch(url+'/auth/me',{headers})).json()).user.id,bob);
-        assert.equal((await fetch(url+'/knowledge/'+saved.baseId,{headers})).status,404);
+        assert.equal((await fetch(url+'/api/knowledge',{headers})).status,200);
+        const denied=await fetch(url+'/api/knowledge/'+saved.baseId,{headers});
+        assert.equal(denied.status,404);assert.deepEqual(await denied.json(),{error:'知识库不存在'});
+        const submit=(suffix,body)=>fetch(url+'/api/knowledge'+suffix,{method:'POST',headers:{...headers,'Content-Type':'application/json','X-App-Request':'stock-web'},body:JSON.stringify(body)});
+        assert.equal((await submit('',{})).status,400);
+        const created=await submit('',{title:'HTTP',content:'Exit'});
+        assert.equal(created.status,202);
+        const rule=await created.json();assert.equal(rule.task.kind,'index');
+        assert.equal((await submit('/'+rule.baseId+'/state',{enabled:false})).status,200);
+        assert.equal((await submit('/'+rule.baseId+'/delete',{})).status,200);
+        assert.equal((await submit('',{})).status,429);
         for(const suffix of ['','/debug','/events'])assert.equal((await fetch(url+'/research/jobs/'+saved.task.id+suffix,{headers})).status,404);
         assert.equal((await fetch(url+'/research/jobs/not-a-uuid',{headers})).status,400);
         assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,403);
         await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[bob]);assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,200);
         assert.equal((await fetch(url+'/api/admin/runtime/'+saved.task.id,{headers})).status,200);
-      }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
+      }
     });
   }finally{await db.end();await lite.close();}
 });
