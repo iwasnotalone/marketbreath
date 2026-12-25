@@ -18,7 +18,8 @@ test('changed browser specs are selected directly', () => {
 });
 test('titles guide context but only changed files select tests', () => {
   const result = plan('每日选股', ['scripts/agent-coordinator.mjs']);
-  assert.ok(result.context.includes('server/daily-picks.mjs'));
+  assert.ok(result.context.includes('server/modules/daily-picks/daily-picks.controller.ts'));
+  assert.ok(plan('计费', []).context.includes('server/modules/billing/billing.controller.ts'));
   assert.deepEqual(result.commands, [['npm', 'run', 'test:agents']]);
 });
 

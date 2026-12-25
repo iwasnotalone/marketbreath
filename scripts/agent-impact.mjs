@@ -2,7 +2,7 @@ const rules = {
   'daily-picks': {
     hint: /选股|尾盘|每日推荐|daily[- ]?picks/i,
     path: /^(?:src\/(?:pages\/)?daily-?picks|server\/daily-picks|scripts\/(?:test_)?daily_|e2e\/daily-picks)/i,
-    context: ['server/daily-picks.mjs', 'scripts/daily_picks.py', 'src/pages/DailyPicksPage.tsx'],
+    context: ['server/modules/daily-picks/daily-picks.controller.ts', 'scripts/daily_picks.py', 'src/pages/DailyPicksPage.tsx'],
     tests: ['daily-picks'], python: 'test_daily_*.py', spec: 'daily-picks'
   },
   breadth: {
@@ -21,7 +21,7 @@ const rules = {
   'auth-billing': {
     hint: /登录|注册|鉴权|认证|权限|计费|支付|充值|额度|积分|账户|账号|auth|billing/i,
     path: /^(?:server\/(?:platform\/)?|src\/(?:(?:pages|components)\/)?|e2e\/)(?:auth|billing|credit|account|admin|request-quota)/i,
-    context: ['server/platform/auth.mjs', 'server/platform/billing-routes.mjs'],
+    context: ['server/platform/auth.mjs', 'server/modules/billing/billing.controller.ts'],
     tests: ['auth', 'billing', 'billing-integration', 'request-quota'], spec: 'auth'
   },
   harness: {
