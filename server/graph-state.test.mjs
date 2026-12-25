@@ -93,3 +93,14 @@ test('Postgres graph retries',{timeout:60000},async t=>{
     assert.equal(await snapshot(task),undefined);
   });
 });
+
+test('middleware and checkpoint limits reserve the final round and cap calls',async()=>{
+  const legacy=await import('./agent-middleware.mjs');
+  const tools=await import('./agent/middleware/tools.ts');
+  const {MAX_ROUNDS,MAX_CALLS}=await import('./agent/state/limits.ts');
+  assert.deepEqual([MAX_ROUNDS,MAX_CALLS],[7,8]);
+  for(const key of Object.keys(tools))assert.equal(legacy[key],tools[key]);
+  assert.ok(tools.availableTools({round:MAX_ROUNDS-2,count:MAX_CALLS-1}).length);
+  assert.deepEqual(tools.availableTools({round:MAX_ROUNDS-1,count:0}),[]);
+  assert.deepEqual(tools.availableTools({round:0,count:MAX_CALLS}),[]);
+});

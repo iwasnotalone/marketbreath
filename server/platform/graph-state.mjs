@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
+import {MAX_ROUNDS,MAX_CALLS} from '../agent/state/limits.ts';
 import {transaction} from './db.mjs';
 
 // Self-managed explicit snapshots, not an official LangGraph saver.
 export const GRAPH_STATE_VERSION='research-graph-v1';
-const MAX_ROUNDS=7,MAX_CALLS=8;
 const uncertain=message=>Object.assign(Error(message),{uncertain:true});
 const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])):value;
 
