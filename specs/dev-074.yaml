@@ -1,0 +1,31 @@
+name: DEV-074 策略研究工作流第一阶段
+requirements: [对话策略接入共享 LangGraph 工作流，保留显式审批，不增加模型次数]
+design: 服务层按需加载，规划与分支校验，结构化追踪和离线评测，后续按决策记录演进
+acceptance:
+  AC-01: 有界生成及校验图
+  AC-02: 双栈共享入口和接口回归
+  AC-03: 设计和验收边界
+tasks:
+  - id: TASK-7401
+    role: backend
+    title: 研究图和离线评测
+    objective: 规划、单次生成、分支、并行检查、脱敏轨迹
+    writeScope: [server/strategy-graph.mjs, server/strategy-graph.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/strategy-graph.test.mjs"]
+  - id: TASK-7402
+    role: backend
+    title: 共享草稿入口和回归
+    objective: 兼容非聊天和审批，连接图服务
+    dependencies: [TASK-7401]
+    writeScope: [server/ai-strategies.mjs, server/strategy-flow.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/strategy-flow.test.mjs"]
+  - id: TASK-7403
+    role: coordinator
+    title: 研究架构与阶段验收
+    objective: 分层与演进路线
+    dependencies: [TASK-7402]
+    writeScope: [docs/decisions/DEV-074.md, docs/api/dev-074.md, .agents/memory/progress.md]
+    covers: [AC-03]
+    validation: ["npm run lint"]
