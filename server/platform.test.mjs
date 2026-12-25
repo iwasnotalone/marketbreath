@@ -15,10 +15,11 @@ import {Models,validateRanking} from './platform/models.mjs';
 import {retrieve,execute} from './platform/pipeline.mjs';
 import {publish} from './platform/broker.mjs';
 import {pool,migrate} from './platform/db.mjs';
-import authRouter from './platform/auth.mjs';
+import authRouter,{requireAuth,requireAdmin} from './platform/auth.mjs';
 import {researchRouter,knowledgeRouter,errors} from './platform/bootstrap.mjs';
-import adminRouter from './platform/admin.mjs';
 import {importRules} from './platform/import-rules.mjs';
+import {AdminService} from './modules/admin/admin.service.ts';
+import {PostgresAdminRepository} from './modules/admin/postgres.repository.ts';
 
 test('legacy vector database upgrades without losing rules or vectors',{timeout:60000},async()=>{
   const lite=new PGlite({extensions:{vector}});await lite.waitReady;
@@ -151,7 +152,12 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
     await t.test('PostgreSQL HTTP authentication, owner checks and admin guards',async()=>{
       const original=pool.query;pool.query=db.query.bind(db);
       const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),bob]);
-      const app=express();app.use(express.json());app.use('/auth',authRouter);app.use('/research',researchRouter);app.use('/knowledge',knowledgeRouter);app.use('/admin',adminRouter);app.use(errors);
+      const admin=new AdminService(new PostgresAdminRepository());
+      const app=express();app.use(express.json());app.use('/auth',authRouter);app.use('/research',researchRouter);app.use('/knowledge',knowledgeRouter);
+      app.use('/api/admin',requireAuth,requireAdmin);
+      app.get('/api/admin/runtime',async(_req,res)=>res.json(await admin.runtime()));
+      app.get('/api/admin/runtime/:id',async(req,res)=>res.json(await admin.inspect(req.params.id,req.user.id)));
+      app.use(errors);
       const server=app.listen(0,'127.0.0.1');await once(server,'listening');const url='http://127.0.0.1:'+server.address().port;const headers={Cookie:'stock_session='+token};
       try{
         assert.equal((await fetch(url+'/research/jobs?kind=analysis')).status,401);
@@ -159,9 +165,9 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
         assert.equal((await fetch(url+'/knowledge/'+saved.baseId,{headers})).status,404);
         for(const suffix of ['','/debug','/events'])assert.equal((await fetch(url+'/research/jobs/'+saved.task.id+suffix,{headers})).status,404);
         assert.equal((await fetch(url+'/research/jobs/not-a-uuid',{headers})).status,400);
-        assert.equal((await fetch(url+'/admin/runtime',{headers})).status,403);
-        await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[bob]);assert.equal((await fetch(url+'/admin/runtime',{headers})).status,200);
-        assert.equal((await fetch(url+'/admin/runtime/'+saved.task.id,{headers})).status,200);
+        assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,403);
+        await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[bob]);assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,200);
+        assert.equal((await fetch(url+'/api/admin/runtime/'+saved.task.id,{headers})).status,200);
       }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));pool.query=original;}
     });
   }finally{await db.end();await lite.close();}

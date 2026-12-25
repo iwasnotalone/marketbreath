@@ -1,30 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {once} from 'node:events';
 import express from 'express';
 import pg from 'pg';
 import {PGlite} from '@electric-sql/pglite';
 import {createPgConfig} from '@electric-sql/pglite/node-postgres';
-import {pool,migrate} from './platform/db.mjs';
-import {researchRouter} from './platform/routes.mjs';
-import admin from './platform/admin.mjs';
-import {errors} from './platform/bootstrap.mjs';
+process.env.AGENT_STACK='postgres';
+const {pool,migrate}=await import('./platform/db.mjs');
+const {researchRouter}=await import('./platform/routes.mjs');
+const {errors}=await import('./platform/bootstrap.mjs');
+const {AdminModule}=await import('./modules/admin/admin.controller.ts');
+const {NestFactory}=await import('@nestjs/core');
 
 test('platform agent effectiveness',{timeout:60000},async t=>{
   const lite=new PGlite();await lite.waitReady;
   const db=new pg.Pool({...createPgConfig(lite),max:1});
   const original=pool.query;
   pool.query=db.query.bind(db);
-  const app=express();app.use('/api/admin',admin);
+  const app=await NestFactory.create(AdminModule,{logger:false,bodyParser:false,abortOnError:false});
   app.use('/api/research',express.json(),researchRouter);app.use(errors);
-  const server=app.listen(0,'127.0.0.1');
+  await app.listen(0,'127.0.0.1');
+  const base=await app.getUrl();
+  const server=app.getHttpServer();
   t.after(async()=>{
     pool.query=original;
-    await new Promise(resolve=>server.close(resolve));
+    server.closeAllConnections();
+    await app.close();
     await db.end();await lite.close();
   });
-  await once(server,'listening');await migrate(db);
+  await migrate(db);
   const owner=randomUUID(),cookies={};
   for(const role of ['admin','user']){
     const id=role==='user'?owner:randomUUID(),token=randomBytes(32).toString('hex');
@@ -32,7 +36,7 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
     await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(token).digest('hex'),id]);
     cookies[role]='stock_session='+token;
   }
-  const get=(query='',role='admin')=>fetch(`http://127.0.0.1:${server.address().port}/api/admin/agent-effectiveness${query}`,{headers:{Cookie:cookies[role]||''}});
+  const get=(query='',role='admin')=>fetch(`${base}/api/admin/agent-effectiveness${query}`,{headers:{Cookie:cookies[role]||''}});
   await t.test('requires an admin session and validates the whole query',async()=>{
     assert.equal((await get('','guest')).status,401);
     assert.equal((await get('','user')).status,403);
@@ -51,8 +55,8 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
   await t.test('rating CRUD is owner-only and tool opinions require actual calls',async()=>{
     const id=randomUUID();
     await db.query(`INSERT INTO agent_tasks(id,owner_id,kind,status,input,result,trace_id,idempotency_key)
-      VALUES($1,$2,'analysis','completed','{}','{"toolCalls":[]}','rating','rating')`,[id,owner]);
-    const request=(method,body,role='user')=>fetch(`http://127.0.0.1:${server.address().port}/api/research/jobs/${id}/rating`,{
+      VALUES($1,$2,'analysis','completed','{}','{\"toolCalls\":[]}','rating','rating')`,[id,owner]);
+    const request=(method,body,role='user')=>fetch(`${base}/api/research/jobs/${id}/rating`,{
       method,headers:{Cookie:cookies[role]||'','Content-Type':'application/json','X-App-Request':'stock-web'},body:JSON.stringify(body)});
     async function check(method,body,rating){
       const response=await request(method,body);
@@ -70,7 +74,7 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
       assert.equal((await request(method,method==='PUT'?{useful:true}:method==='DELETE'?{}:undefined,'admin')).status,404);
     }
     await check('GET',undefined,first);
-    await db.query(`UPDATE agent_tasks SET result='{"toolCalls":[{"name":"analyze_stock"}]}' WHERE id=$1`,[id]);
+    await db.query(`UPDATE agent_tasks SET result='{\"toolCalls\":[{\"name\":\"analyze_stock\"}]}' WHERE id=$1`,[id]);
     await check('PUT',edited,edited);
     await check('GET',undefined,edited);
     const report=await (await get('?days=7')).json();
@@ -81,7 +85,7 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
   });
   await t.test('Shanghai midnight, independent fan-outs, terminal durations and privacy',async()=>{
     await db.query(`INSERT INTO agent_tasks(id,owner_id,kind,status,input,error,trace_id,idempotency_key,created_at,updated_at)
-      SELECT gen_random_uuid(),$1,'analysis',status,'{"question":"private"}','private',k,k,ts,ts+ms*interval '1 ms'
+      SELECT gen_random_uuid(),$1,'analysis',status,'{\"question\":\"private\"}','private',k,k,ts,ts+ms*interval '1 ms'
       FROM (VALUES ('old','completed',timestamptz '2026-01-01 15:59:59.999Z',100),
         ('start','completed','2026-01-01 16:00Z',100),('bad','failed','2026-01-02 01:00Z',200),
         ('review','needs_review','2026-01-02 02:00Z',300),('stop','cancelled','2026-01-02 03:00Z',400),
@@ -90,11 +94,11 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
       SELECT gen_random_uuid(),id,1,status FROM agent_tasks WHERE trace_id IN ('old','start')`);
     await db.query(`INSERT INTO model_calls(id,task_id,attempt_id,kind,model,status,usage)
       SELECT gen_random_uuid(),task_id,id,'answer','model-a',s,u::jsonb FROM task_attempts CROSS JOIN
-      (VALUES ('completed','{"total_tokens":8}'),('completed','{"input_tokens":3,"output_tokens":2}'),
-        ('completed','{"prompt_tokens":4,"completion_tokens":0}'),('rejected',null),('unknown','{"total_tokens":"bad"}')) v(s,u)`);
+      (VALUES ('completed','{\"total_tokens\":8}'),('completed','{\"input_tokens\":3,\"output_tokens\":2}'),
+        ('completed','{\"prompt_tokens\":4,\"completion_tokens\":0}'),('rejected',null),('unknown','{\"total_tokens\":\"bad\"}')) v(s,u)`);
     await db.query(`INSERT INTO tool_runs(task_id,attempt_id,call_id,detail)
-      SELECT task_id,id,k,d::jsonb FROM task_attempts CROSS JOIN (VALUES ('a','{"name":"analyze_stock","status":"failed","error":"private"}'),
-        ('b','{"name":"analyze_stock","status":"completed","cached":true}')) v(k,d)`);
+      SELECT task_id,id,k,d::jsonb FROM task_attempts CROSS JOIN (VALUES ('a','{\"name\":\"analyze_stock\",\"status\":\"failed\",\"error\":\"private\"}'),
+        ('b','{\"name\":\"analyze_stock\",\"status\":\"completed\",\"cached\":true}')) v(k,d)`);
     await db.query(`INSERT INTO ai_budgets(id,owner_id,task_id,kind,provider,model,status,daily_reserved,bonus_reserved,reserved_micros,cost_micros,policy)
       SELECT gen_random_uuid(),owner_id,id,kind,'provider','model-a',CASE WHEN trace_id='bad' THEN 'review' ELSE 'settled' END,
         1,0,900,123,'{}' FROM agent_tasks WHERE trace_id IN ('start','old','bad')`);
@@ -121,7 +125,7 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
     await db.query(`INSERT INTO task_attempts(id,task_id,number,status)
       SELECT gen_random_uuid(),id,1,status FROM agent_tasks WHERE trace_id='25'`);
     await db.query(`INSERT INTO model_calls(id,task_id,attempt_id,kind,model,status,usage)
-      SELECT gen_random_uuid(),a.task_id,a.id,'answer','model-'||n,'completed','{"total_tokens":1}'
+      SELECT gen_random_uuid(),a.task_id,a.id,'answer','model-'||n,'completed','{\"total_tokens\":1}'
       FROM task_attempts a JOIN agent_tasks t ON t.id=a.task_id CROSS JOIN generate_series(1,45) n WHERE trace_id='25'`);
     const {agentEffectiveness}=await import('./platform/effectiveness.mjs');
     const m=await agentEffectiveness(db,7,new Date('2026-03-01T05:00Z'));
