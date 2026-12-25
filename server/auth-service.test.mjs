@@ -3,10 +3,30 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {PGlite} from '@electric-sql/pglite';
 import {randomUUID} from 'node:crypto';
-import {encodePassword,matchesPassword} from './password.mjs';
+import * as compat from './password.mjs';
+import {encodePassword,matchesPassword} from './modules/auth/password.ts';
 import {passwordLogin} from './modules/auth/auth.service.ts';
 import {sqliteRepository} from './modules/auth/sqlite.repository.ts';
 import {postgresRepository} from './modules/auth/postgres.repository.ts';
+
+test('password service accepts synthetic pre-port records and preserves named exports',async ()=>{
+  const legacy='scrypt:e33c3ebccc793c0e6fcd5e4b317422cc:438e206d568afe04457974c7d18d0cb7cdc66f1efdcf34190adda006889badabd2e91d27d8ab667dd55b2a15c5baec8f93cf1c433cd388aee58306c10af3a0ad';
+  assert.equal(compat.encodePassword,encodePassword);
+  assert.equal(compat.matchesPassword,matchesPassword);
+  assert.equal(await matchesPassword('synthetic-8103',legacy),true);
+  for(const stored of [null,undefined,'malformed'])assert.equal(await matchesPassword('synthetic-8103',stored),false);
+});
+
+test('password length and whitespace rules remain unchanged',async ()=>{
+  for(const value of ['x'.repeat(9),' '.repeat(10),'x'.repeat(129)]){
+    await assert.rejects(encodePassword(value),{message:'密码需为 10 至 128 个字符'});
+  }
+  for(const value of ['x'.repeat(9)+' ','x'.repeat(128)]){
+    const stored=await encodePassword(value);
+    assert.match(stored,/^scrypt:[a-f0-9]{32}:[a-f0-9]{128}$/);
+    assert.equal(await compat.matchesPassword(value,stored),true);
+  }
+});
 
 for(const engine of ['sqlite','postgres'])test(`${engine}: verify then recheck the same credential`,async t=>{
   const sqlite=engine==='sqlite';
