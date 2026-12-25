@@ -1,5 +1,17 @@
 # 变更日志
 
+## DEV-081 认证与会话原生 Nest 迁移（2026-12-25）
+
+- 需求：移除双栈认证旧路由，复用已有密码服务，保留写保护与会话契约
+- TASK-8101 · 认证会话控制器和存储（`f98526053c`）
+- TASK-8103 · 密码服务类型契约（`a82364c2c0`）
+- TASK-8102 · 认证回归接线（`e3bee5dbbf`）
+- TASK-8104 · 认证验收记录（`b8da1ec73f`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；node --test server/auth-controller.test.mjs、node --test server/auth.test.mjs、node --test server/auth-service.test.mjs、node --test server/pg-password.test.mjs、node --test server/platform.test.mjs、node --test server/strategy-flow.test.mjs、npm run lint。不代表已部署。
+- Git 范围：`308f0b1239..b8da1ec73f`；回滚参考：`308f0b1239`。
+
 ## DEV-080 计费核心与知识库分层（2026-12-25）
 
 - 需求：计费核心类型化与持久化分离，双栈知识库和草稿原生控制器，保持权限与事务
