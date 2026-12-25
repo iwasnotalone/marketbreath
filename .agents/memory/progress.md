@@ -1,5 +1,7 @@
 # 近期进度
 
+- DEV-075：首个 Nest 独立上下文与 TypeScript 草稿服务，离线 37 项通过；详见 docs/api/dev-075.md。其他模块仍使用原架构。
+
 - DEV-074：TASK-7401/7402 对话策略草稿接入 LangGraph，36 项离线测试通过；TASK-7403 记录边界与后续计划，见 docs/api/dev-074.md。未做线上模型联调。
 
 DEV-073：TASK-7302 补齐[架构治理、部署矩阵与债务台账](../../docs/api/dev-073.md)及[决策记录](../../docs/decisions/DEV-073.md)。门禁实现与回归归 TASK-7301，待集成验收。
