@@ -1,0 +1,63 @@
+name: DEV-077 后端模块化主干与业务迁移
+requirements: [Nest 接管唯一 HTTP 入口，分离业务与持久化，保持双栈契约与交易规则，保留原启动命令]
+design: Node 原生可擦除 TS，Nest ExpressAdapter，逐域接管，双栈适配不双写，外部契约测试
+acceptance:
+  AC-01: 依赖与架构边界
+  AC-02: 市场广度控制器服务与仓储
+  AC-03: 账号认证跨栈共享服务
+  AC-04: 策略版本存取与业务隔离
+  AC-05: 研究工作流与数据访问拆分
+  AC-06: Nest 主入口装配各业务域并覆盖实际 HTTP
+  AC-07: 服务端类型检查和打包边界与验收清单
+tasks:
+  - id: TASK-7701
+    role: coordinator
+    title: HTTP 适配与依赖锁定
+    objective: 复用 Nest11 和现有 Express
+    writeScope: [package.json, package-lock.json, docs/decisions/DEV-077.md]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-7702
+    role: backend
+    title: 广度模块
+    objective: 提取原始接口并保留数据口径
+    writeScope: [server/modules/breadth/breadth.module.ts, server/modules/breadth/breadth.controller.ts, server/modules/breadth/breadth.service.ts, server/modules/breadth/breadth.repository.ts, server/breadth-module.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/breadth-module.test.mjs"]
+  - id: TASK-7703
+    role: backend
+    title: 双栈认证服务
+    objective: 两端复用同一密码登录流程
+    writeScope: [server/auth.mjs, server/platform/auth.mjs, server/modules/auth/auth.service.ts, server/modules/auth/sqlite.repository.ts, server/modules/auth/postgres.repository.ts, server/auth-service.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test server/auth-service.test.mjs", "node --test server/pg-password.test.mjs"]
+  - id: TASK-7704
+    role: backend
+    title: 策略版本模块
+    objective: 分离版本存储与创建用例
+    writeScope: [server/ai-strategies.mjs, server/modules/strategy/version.repository.ts, server/modules/strategy/version.service.ts, server/version-service.test.mjs]
+    covers: [AC-04]
+    validation: ["node --test server/version-service.test.mjs", "node --test server/strategy-flow.test.mjs"]
+  - id: TASK-7705
+    role: backend
+    title: 研究上下文与仓储
+    objective: 独立研究上下文服务，保留任务与记忆语义
+    writeScope: [server/platform/pipeline.mjs, server/modules/research/context.service.ts, server/modules/research/context.repository.ts, server/research-context.test.mjs]
+    covers: [AC-05]
+    validation: ["node --test server/research-context.test.mjs"]
+  - id: TASK-7706
+    role: backend
+    title: Nest 应用主干与各业务域装配
+    objective: 替换旧入口，保留鉴权中间件顺序和静态站点
+    dependencies: [TASK-7701, TASK-7702, TASK-7703, TASK-7704, TASK-7705]
+    writeScope: [server/index.mjs, server/main.ts, server/app.module.ts, server/tsconfig.json, server/infrastructure/runtime.ts, server/modules/auth/auth.module.ts, server/modules/research/research.module.ts, server/modules/strategy/strategy.module.ts, server/modules/operations/operations.module.ts, server/http-bootstrap.test.mjs]
+    covers: [AC-06]
+    validation: ["node --test server/http-bootstrap.test.mjs", "node --test server/auth.test.mjs"]
+  - id: TASK-7707
+    role: coordinator
+    title: 运行契约与剩余迁移台账
+    objective: 明确原生 Nest 与过渡适配器的边界
+    dependencies: [TASK-7706]
+    writeScope: [README.md, docs/api/dev-077.md, .agents/memory/progress.md]
+    covers: [AC-07]
+    validation: ["npm run lint"]
