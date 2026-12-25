@@ -1,0 +1,38 @@
+name: DEV-080 计费核心与知识库分层
+requirements: [计费核心类型化与持久化分离，双栈知识库和草稿原生控制器，保持权限与事务]
+design: 按业务域分层，显式依赖注入，双栈运行时择一，保留计费兼容导出
+acceptance:
+  AC-01: 计费核心与仓储
+  AC-02: 知识库双栈接线
+  AC-03: 知识草稿服务
+  AC-04: 类型与 HTTP 联合回归
+tasks:
+  - id: TASK-8001
+    role: backend
+    title: 计费核心类型化
+    objective: 计费业务和 SQL 隔离，保持锁与预算语义
+    writeScope: [server/platform/billing.mjs, server/modules/billing/ledger.service.ts, server/modules/billing/ledger.repository.ts, server/modules/billing/policy.ts, server/modules/billing/billing.service.ts, server/billing.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/billing.test.mjs", "node --test server/billing-integration.test.mjs"]
+  - id: TASK-8002
+    role: backend
+    title: 知识库双栈迁移
+    objective: 控制器、共享用例、双库仓储、生产接线和原有测试
+    writeScope: [server/knowledge.mjs, server/platform/routes.mjs, server/platform/bootstrap.mjs, server/modules/research/research.module.ts, server/modules/knowledge/knowledge.controller.ts, server/modules/knowledge/knowledge.service.ts, server/modules/knowledge/sqlite.repository.ts, server/modules/knowledge/postgres.repository.ts, server/modules/knowledge/knowledge.module.ts, server/platform.test.mjs, server/knowledge-controller.test.mjs, server/rule-controls.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/knowledge-controller.test.mjs", "node --test server/platform.test.mjs"]
+  - id: TASK-8003
+    role: backend
+    title: 知识草稿迁移
+    objective: 移除旧挂载并保留模型预算
+    writeScope: [server/knowledge-drafts.mjs, server/modules/strategy/strategy.module.ts, server/modules/knowledge/draft.controller.ts, server/modules/knowledge/draft.service.ts, server/modules/knowledge/draft.repository.ts, server/knowledge-draft.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test server/knowledge-draft.test.mjs"]
+  - id: TASK-8004
+    role: backend
+    title: 回归与兼容性
+    objective: 核验旧入口消除与兼容调用
+    dependencies: [TASK-8001, TASK-8002, TASK-8003]
+    writeScope: [server/knowledge-http.test.mjs, server/modules/knowledge/knowledge.module.ts, server/modules/billing/ledger.service.ts, server/modules/knowledge/draft.service.ts, server/modules/knowledge/knowledge.service.ts]
+    covers: [AC-04]
+    validation: ["node --test server/knowledge-http.test.mjs", "node --test server/request-quota.test.mjs"]
