@@ -57,11 +57,19 @@ export class DailyPicksModule implements NestModule {
     };
   }
 
-  configure(consumer: MiddlewareConsumer) {
+  async configure(consumer: MiddlewareConsumer) {
     const {requireAuth,protectWrite,requireAdmin} = this.auth;
-    consumer.apply(requireAuth).forRoutes({path:base,method:RequestMethod.GET});
-    consumer.apply(protectWrite,requireAuth,requireAdmin).forRoutes({path:`${base}/scan`,method:RequestMethod.POST});
-    consumer.apply(protectWrite,requireAuth).forRoutes({path:`${base}/now`,method:RequestMethod.POST});
+    // Controller filters do not see errors thrown by session middleware.
+    async function authenticate(...args: Parameters<typeof requireAuth>) {
+      try { await requireAuth(...args); }
+      catch (error) {
+        const { errors } = await import('../../platform/bootstrap.mjs');
+        errors(error, ...args);
+      }
+    }
+    consumer.apply(authenticate).forRoutes({path:base,method:RequestMethod.GET});
+    consumer.apply(protectWrite,authenticate,requireAdmin).forRoutes({path:`${base}/scan`,method:RequestMethod.POST});
+    consumer.apply(protectWrite,authenticate).forRoutes({path:`${base}/now`,method:RequestMethod.POST});
   }
 }
 Inject(AUTH)(DailyPicksModule,undefined,0);
