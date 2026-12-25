@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import express from 'express';
+import {NestFactory} from '@nestjs/core';
 import {PGlite} from '@electric-sql/pglite';
 import {encodePassword} from './password.mjs';
-import {pool} from './platform/db.mjs';
-import {redis} from './platform/redis.mjs';
-import router,{sessionUser} from './platform/auth.mjs';
+
 
 test('PG production password login, session and development OTP',async t=>{
+  process.env.AGENT_STACK='postgres';
+  const {AuthModule}=await import('./modules/auth/auth.module.ts');
+  const {pool}=await import('./platform/db.mjs');
+  const {redis}=await import('./platform/redis.mjs');
+  const {sessionUser,auditUsage}=await import('./platform/auth.mjs');
   const db=new PGlite();
   t.after(()=>db.close());
   const schema=await readFile(new URL('./platform/schema.sql',import.meta.url),'utf8');
@@ -29,13 +32,12 @@ test('PG production password login, session and development OTP',async t=>{
     withAbortSignal:{value:()=>({eval:async(_,options)=>{keys.push(options.keys[0]);return count;}})}});
   process.env.NODE_ENV='production';
   process.env.OTP_MODE='mock';
-  const app=express();
-  app.use(express.json(),router);
-  app.use((err,req,res,next)=>res.status(err.status|| (err.name==='ZodError'?400:500)).json({error:err.message}));
-  const server=app.listen(0,'127.0.0.1');
-  t.after(()=>server.close());
-  await new Promise(resolve=>server.once('listening',resolve));
-  const request=(path,body,cookie='')=>fetch(`http://127.0.0.1:${server.address().port}/${path}`,{
+  const app=await NestFactory.create(AuthModule,{logger:false,abortOnError:false});
+  t.after(()=>app.close());
+  app.use(auditUsage);
+  await app.listen(0,'127.0.0.1');
+  const url=await app.getUrl();
+  const request=(path,body,cookie='')=>fetch(`${url}/api/auth/${path}`,{
     method:body?'POST':'GET',headers:{cookie,'Content-Type':'application/json','X-App-Request':'stock-web'},body:JSON.stringify(body)});
   const login=body=>request('login',body);
   assert.equal((await (await request('capabilities')).json()).passwordLogin,true);

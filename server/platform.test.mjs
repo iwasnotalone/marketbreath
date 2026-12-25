@@ -15,8 +15,7 @@ import {Models,validateRanking} from './platform/models.mjs';
 import {retrieve,execute} from './platform/pipeline.mjs';
 import {publish} from './platform/broker.mjs';
 import {pool,migrate} from './platform/db.mjs';
-import authRouter from './platform/auth.mjs';
-import {researchRouter,errors} from './platform/bootstrap.mjs';
+import {auditUsage} from './platform/auth.mjs';
 import {Module} from '@nestjs/common';
 import {importRules} from './platform/import-rules.mjs';
 import {registerHooks} from 'node:module';
@@ -24,7 +23,8 @@ import {NestFactory} from '@nestjs/core';
 import {ExpressAdapter} from '@nestjs/platform-express';
 
 async function loadPostgresHttpModule(){
-  // Billing keeps the original cached config. Select PostgreSQL for both HTTP modules.
+  // Only the HTTP modules select PostgreSQL; billing keeps its cached config.
+  const auth=new URL('./modules/auth/auth.module.ts',import.meta.url).href;
   const knowledge=new URL('./modules/knowledge/knowledge.module.ts',import.meta.url).href;
   const controller=new URL('./modules/admin/admin.controller.ts',import.meta.url).href;
   const previous=process.env.AGENT_STACK;
@@ -34,7 +34,7 @@ async function loadPostgresHttpModule(){
       return {url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true};
     }
     const result=next(specifier,context);
-    if([controller,knowledge].includes(context.parentURL) && specifier==='../../platform/config.mjs'){
+    if([auth,controller,knowledge].includes(context.parentURL) && specifier==='../../platform/config.mjs'){
       return {...result,url:result.url+'?platform-admin'};
     }
     return result;
@@ -42,8 +42,9 @@ async function loadPostgresHttpModule(){
   try{
     process.env.AGENT_STACK='postgres';
     class HttpModule {}
-    Module({imports:[(await import(controller)).AdminModule,(await import('./modules/research/research.module.ts')).ResearchModule]})(HttpModule);
-    return HttpModule;
+    const {researchRouter,errors}=await import('./platform/bootstrap.mjs');
+    Module({imports:[(await import(auth)).AuthModule,(await import(controller)).AdminModule,(await import('./modules/research/research.module.ts')).ResearchModule]})(HttpModule);
+    return {HttpModule,researchRouter,errors};
   }finally{
     hook.deregister();
     if(previous===undefined)delete process.env.AGENT_STACK;
@@ -180,11 +181,11 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
       }finally{for(const name of names){if(before[name]===undefined)delete process.env[name];else process.env[name]=before[name];}}
     });
     await t.test('PostgreSQL HTTP authentication, owner checks and admin guards',async http=>{
-      const HttpModule=await loadPostgresHttpModule();
+      const {HttpModule,researchRouter,errors}=await loadPostgresHttpModule();
       http.mock.method(pool,'query',db.query.bind(db));
       http.mock.method(pool,'connect',db.connect.bind(db));
       const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),bob]);
-      const app=express();app.use(express.json());app.use('/auth',authRouter);app.use('/research',researchRouter);
+      const app=express();app.use(auditUsage);app.use(express.json());app.use('/research',researchRouter);
       app.use(errors);
       const nest=await NestFactory.create(HttpModule,new ExpressAdapter(app),{logger:false,abortOnError:false});
       http.after(()=>nest.close());
@@ -192,7 +193,7 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
       const url=await nest.getUrl();const headers={Cookie:'stock_session='+token};
       {
         assert.equal((await fetch(url+'/research/jobs?kind=analysis')).status,401);
-        assert.equal((await (await fetch(url+'/auth/me',{headers})).json()).user.id,bob);
+        assert.equal((await (await fetch(url+'/api/auth/me',{headers})).json()).user.id,bob);
         assert.equal((await fetch(url+'/api/knowledge',{headers})).status,200);
         const denied=await fetch(url+'/api/knowledge/'+saved.baseId,{headers});
         assert.equal(denied.status,404);assert.deepEqual(await denied.json(),{error:'知识库不存在'});

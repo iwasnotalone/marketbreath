@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {once} from 'node:events';
+import {NestFactory} from '@nestjs/core';
 import {mkdtemp,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -21,22 +21,25 @@ test('authenticated draft HTTP flow: one model call, metadata only, no save or r
   const dir=await mkdtemp(join(tmpdir(),'strategy-flow-'));
   Object.assign(process.env,{DATA_DIR:dir,AGENT_STACK:'sqlite',NODE_ENV:'test',OTP_MODE:'mock',
     CODEXCN_API_KEY:'offline',CODEXCN_BASE_URL:'https://model.invalid',CODEXCN_MODEL:'offline-model'});
-  const {default:auth,authDb}=await import('./auth.mjs');
+  const {AuthModule}=await import('./modules/auth/auth.module.ts');
+  const {auditUsage,authDb}=await import('./auth.mjs');
   const {default:strategies}=await import('./ai-strategies.mjs');
-  const app=express().use(express.json()).use('/auth',auth).use('/api/ai-strategies',strategies);
+  const app=await NestFactory.create(AuthModule,{logger:false,abortOnError:false});
+  app.use(auditUsage);
+  app.use(express.json());
+  app.use('/api/ai-strategies',strategies);
   app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
-  const server=app.listen(0,'127.0.0.1');
   t.after(async()=>{
-    await new Promise(resolve=>server.close(resolve));
+    await app.close();
     authDb.close();
     await rm(dir,{recursive:true,force:true});
   });
-  await once(server,'listening');
-  const origin=`http://127.0.0.1:${server.address().port}`;
+  await app.listen(0,'127.0.0.1');
+  const origin=await app.getUrl();
   const headers={'Content-Type':'application/json','X-App-Request':'stock-web',origin};
   const http=globalThis.fetch;
   const post=(path,body)=>http(origin+path,{method:'POST',headers,body:JSON.stringify(body)});
-  const login=await post('/auth/register',{phone:'13800000001',code:'111111'});
+  const login=await post('/api/auth/register',{phone:'13800000001',code:'111111'});
   assert.equal(login.status,201);
   headers.cookie=login.headers.get('set-cookie').split(';')[0];
   const calls=[];
