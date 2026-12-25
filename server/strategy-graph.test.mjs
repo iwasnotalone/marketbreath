@@ -4,6 +4,13 @@ import {compileStrategy} from './ai-strategy-compiler.mjs';
 import {parseChatDraft} from './strategy-guidance.mjs';
 import {runStrategyDraft} from './strategy-graph.mjs';
 
+test('legacy strategy entry exposes only the native graph implementation',async()=>{
+  const native=await import('./agent/graphs/strategy.ts');
+  const legacy=await import('./strategy-graph.mjs');
+  assert.deepEqual(Object.keys(legacy),['runStrategyDraft']);
+  assert.equal(legacy.runStrategyDraft,native.runStrategyDraft);
+});
+
 const spec={
   name:'private strategy',symbol:'000001',assetType:'stock',
   entry:{match:'all',conditions:[{left:{kind:'field',name:'close'},op:'cross_above',right:{kind:'sma',period:20},multiplier:1}]},
