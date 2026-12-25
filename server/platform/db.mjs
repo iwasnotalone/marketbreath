@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import pg from 'pg';
 import {readFile} from 'node:fs/promises';
-export const pool = new pg.Pool({connectionString:process.env.DATABASE_URL, max:10, connectionTimeoutMillis:5000, statement_timeout:15000});
+const requestedMax = Number(process.env.PG_POOL_MAX?.trim() || 10);
+const max = Number.isSafeInteger(requestedMax) ? Math.max(1, Math.min(10, requestedMax)) : 10;
+export const pool = new pg.Pool({connectionString:process.env.DATABASE_URL, max, connectionTimeoutMillis:5000, statement_timeout:15000});
 pool.on('error',error=>console.error(JSON.stringify({event:'database_connection_error',code:error.code})));
 export async function transaction(fn, db=pool) {
   const client=await db.connect();
