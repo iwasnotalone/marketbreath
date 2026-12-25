@@ -29,15 +29,28 @@ dc config -q && dc up -d --wait postgres redis rabbitmq && dc run --rm --no-deps
 ```bash
 read -rp '手机号：' mobile
 read -rsp '密码：' pw; echo
-printf '%s' "$pw" | dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e DATA_DIR=/legacy web node scripts/set-password.mjs "$mobile"
+printf '%s' "$pw" | dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e AGENT_STACK=sqlite -e DATA_DIR=/legacy web node scripts/set-password.mjs "$mobile"
 unset pw
 # 仅全新建库、明确授权管理员时执行下一行：
-# dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e DATA_DIR=/legacy web node scripts/set-admin.mjs "$mobile"
+# dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e AGENT_STACK=sqlite -e DATA_DIR=/legacy web node scripts/set-admin.mjs "$mobile"
 ```
 
 确保目标是空业务库，不要提前启动 web 或 worker。先预览，核对 users 和 passwordHashes，至少一个可登录的管理员，逐个确认需登录的账号已设置密码；缺失则停止，先修复副本再预览。禁止在运行中的源库执行。仅核对通过才执行 apply。此流程不重置已有 PG 账号。登录会话不迁移。源站重新开放写入后，旧副本不再适合正式切换。
 
 ```bash
+# 必做：仅对独立副本执行，初始化或重设密码后须重新执行。失败时停止，不删除 WAL。
+dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e AGENT_STACK=sqlite web node --input-type=module <<'JS'
+import {DatabaseSync} from 'node:sqlite';
+import {existsSync,lstatSync} from 'node:fs';
+for(const file of ['/legacy/auth.sqlite','/legacy/research.sqlite']){
+  if(file.endsWith('research.sqlite')&&!existsSync(file))continue;
+  if(!lstatSync(file).isFile())throw Error('expected regular file');
+  const db=new DatabaseSync(file);
+  try {
+    if(db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy || db.prepare('PRAGMA journal_mode=DELETE').get().journal_mode!=='delete' || db.prepare('PRAGMA quick_check').get().quick_check!=='ok')throw Error('SQLite copy not ready');
+  } finally {db.close()}
+}
+JS
 import_copy() { dc run --rm -T --no-deps -v "$PWD/legacy:/legacy:ro" -e LEGACY_DATA_DIR=/legacy web node scripts/import-compact.mjs "$@"; }
 import_copy
 ```
