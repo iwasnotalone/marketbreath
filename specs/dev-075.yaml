@@ -18,7 +18,7 @@ tasks:
     title: 类型化策略应用服务
     objective: 将对话草稿流程移入独立 Nest 容器并验证服务隔离
     dependencies: [TASK-7501]
-    writeScope: [server/ai-strategies.mjs, server/draft-service.ts, server/draft-service.test.mjs, tsconfig.server.json]
+    writeScope: [server/ai-strategies.mjs, server/draft-service.ts, server/draft-service.test.mjs, server/tsconfig.json]
     covers: [AC-02]
     validation: ["node --test server/draft-service.test.mjs", "node --test server/strategy-flow.test.mjs"]
   - id: TASK-7503
