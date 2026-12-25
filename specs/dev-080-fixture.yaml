@@ -1,0 +1,13 @@
+name: DEV-080A 计费夹具
+requirements: [实际知识草稿计费 HTTP 链路]
+design: Nest 集成夹具
+acceptance:
+  AC-01: 保留原断言
+tasks:
+  - id: TASK-8005
+    role: qa
+    title: 草稿计费夹具
+    objective: 生产模块集成
+    writeScope: [server/billing-integration.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/billing-integration.test.mjs"]
