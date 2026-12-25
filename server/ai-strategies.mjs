@@ -39,10 +39,9 @@ router.post('/draft',async(req,res)=>{
       return response.value;
     };
     if(chat){
-      const {runStrategyDraft}=await import('./strategy-graph.mjs');
-      const {draft,trace}=await runStrategyDraft({body,generate,signal});
-      if('guidance' in draft)return res.json(draft);
-      return res.json({...draft,model:modelConfig(body.modelProvider).model,workflow:trace});
+      const {getDraftService}=await import('./draft-service.ts');
+      const service=await getDraftService();
+      return res.json(await service.execute({body,generate,signal}));
     }
     const value=await generate();
     let spec;

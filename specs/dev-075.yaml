@@ -1,0 +1,31 @@
+name: DEV-075 NestJS 与 TypeScript 渐进迁移
+requirements: [策略草稿服务接入 Nest 独立上下文，不新开端口，不改变业务和模型调用]
+design: 现有 Express 保持身份与 HTTP 契约，按需加载类型化应用服务和注入的图执行器
+acceptance:
+  AC-01: 依赖锁定及架构决策
+  AC-02: 策略草稿经类型化 Nest 服务，保持双栈兼容
+  AC-03: 真实 HTTP 离线回归和部署说明
+tasks:
+  - id: TASK-7501
+    role: coordinator
+    title: Nest 基础依赖与决策
+    objective: 锁定依赖与验证运行环境
+    writeScope: [package.json, package-lock.json, docs/decisions/DEV-075.md]
+    covers: [AC-01]
+    validation: ["npm run lint"]
+  - id: TASK-7502
+    role: backend
+    title: 类型化策略应用服务
+    objective: 将对话草稿流程移入独立 Nest 容器并验证服务隔离
+    dependencies: [TASK-7501]
+    writeScope: [server/ai-strategies.mjs, server/draft-service.ts, server/draft-service.test.mjs, server/tsconfig.json]
+    covers: [AC-02]
+    validation: ["node --test server/draft-service.test.mjs", "node --test server/strategy-flow.test.mjs"]
+  - id: TASK-7503
+    role: coordinator
+    title: 兼容性与交付
+    objective: 记录运行时、测试和迁移边界
+    dependencies: [TASK-7502]
+    writeScope: [docs/api/dev-075.md, .agents/memory/progress.md]
+    covers: [AC-03]
+    validation: ["node --test server/strategy-flow.test.mjs"]

@@ -133,7 +133,7 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 
 ## 本地启动
 
-要求 Node.js >= 22.12（建议 24 LTS）、Python >= 3.9。
+要求 Node.js `^22.18.0 || >=23.6.0`（建议 24 LTS，原生加载 TypeScript）、Python >= 3.9。
 
 ```powershell
 cd C:\Users\Administrator\Desktop\Project\stock\market-breadth
