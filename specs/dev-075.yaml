@@ -20,7 +20,7 @@ tasks:
     dependencies: [TASK-7501]
     writeScope: [server/ai-strategies.mjs, server/draft-service.ts, server/draft-service.test.mjs, tsconfig.server.json]
     covers: [AC-02]
-    validation: ["node --test server/draft-service.test.mjs server/strategy-flow.test.mjs"]
+    validation: ["node --test server/draft-service.test.mjs", "node --test server/strategy-flow.test.mjs"]
   - id: TASK-7503
     role: coordinator
     title: 兼容性与交付
