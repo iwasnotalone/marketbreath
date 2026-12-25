@@ -1,3 +1,5 @@
+import {passwordLogin} from '../modules/auth/auth.service.ts';
+import {postgresRepository} from '../modules/auth/postgres.repository.ts';
 import {matchesPassword} from '../password.mjs';
 import {Router} from 'express';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
@@ -33,11 +35,7 @@ router.post('/login',limit,async(req,res,next)=>{
   if(mockEnabled())return next();
   if(!req.body?.password)return res.status(400).json({error:'请输入密码'});
   const body=z.object({phone,password:z.string().min(1).max(128)}).strict().parse(req.body);
-  const user=(await pool.query('SELECT id,password_hash FROM app_users WHERE phone=$1',[body.phone])).rows[0];
-  const ok=await matchesPassword(body.password,user?.password_hash);
-  const current=ok&&(await pool.query(
-    'SELECT id,phone,nickname,role,created_at FROM app_users WHERE id=$1 AND password_hash=$2',
-    [user.id,user.password_hash])).rows[0];
+  const current=await passwordLogin(body,postgresRepository(pool),matchesPassword);
   if(!current)return res.status(401).json({error:'手机号或密码错误'});
   await issueSession(req,res,current);
   res.json({user:publicUser(current)});

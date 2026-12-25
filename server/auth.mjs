@@ -1,3 +1,5 @@
+import {passwordLogin} from './modules/auth/auth.service.ts';
+import {sqliteRepository} from './modules/auth/sqlite.repository.ts';
 import {Router} from 'express';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,randomUUID,createHash} from 'node:crypto';
@@ -50,9 +52,7 @@ router.post('/login',async(req,res,next)=>{
   if(mockEnabled())return next();
   const body=parse(z.object({phone,password:z.string().min(1).max(128)}).strict(),req,res);
   if(!body)return;
-  const user=db.prepare('SELECT id,password FROM users WHERE phone=?').get(body.phone);
-  const ok=await matchesPassword(body.password,user?.password);
-  const current=ok&&db.prepare('SELECT * FROM users WHERE id=? AND password=?').get(user.id,user.password);
+  const current=await passwordLogin(body,sqliteRepository(db),matchesPassword);
   if(!current)return res.status(401).json({error:'手机号或密码错误'});
   issueSession(req,res,current.id);
   res.json({user:publicUser(current)});
