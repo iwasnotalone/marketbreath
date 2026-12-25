@@ -160,3 +160,15 @@ test('concurrent tasks with identical calls keep separate histories, records and
     }
   }
 });
+
+test('compatibility exports share the TS implementation; completed checkpoints never replay nodes', async () => {
+  await assert.doesNotReject(import('./agent/research-agent.ts'));
+  const core = await import('./agent/research-agent.ts');
+  const graph = await import('./agent/graphs/research.ts');
+  assert.equal(agent.runAgent, core.runAgent);
+  assert.equal(agent.resolveAgentEngine, core.resolveAgentEngine);
+  assert.equal((await import('./research-graph.mjs')).runGraph, graph.runGraph);
+  const state = {history:[], records:[], calls:[], round:1, count:0, narrative:'done', resume:'end'};
+  const unexpected = async () => assert.fail('replayed completed node');
+  assert.deepEqual(await graph.runGraph(state, {model:unexpected, tools:unexpected, maxRounds:2}), state);
+});
