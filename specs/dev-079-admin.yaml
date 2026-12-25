@@ -1,0 +1,13 @@
+name: DEV-079A 管理测试接线
+requirements: [保留原管理接口测试断言，去除旧路由导入]
+design: 测试通过真实 Nest 模块访问管理员接口
+acceptance:
+  AC-01: 三套原有管理回归可执行
+tasks:
+  - id: TASK-7907
+    role: qa
+    title: 管理回归迁移
+    objective: 保留断言并使用 Nest HTTP
+    writeScope: [server/effectiveness.test.mjs, server/observability.test.mjs, server/platform.test.mjs, server/admin-fixture.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/effectiveness.test.mjs", "node --test server/observability.test.mjs", "node --test server/platform.test.mjs"]
