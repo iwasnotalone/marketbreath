@@ -1,4 +1,4 @@
-import {MAX_ROUNDS,availableTools,createToolMiddleware} from '../agent-middleware.mjs';
+import {MAX_ROUNDS,availableTools,createToolMiddleware} from './middleware/tools.ts';
 import type {Message, Nodes, State, ToolRecord} from './graphs/research.ts';
 
 type Task = {id:string; input:Record<string, unknown>};

@@ -12,7 +12,7 @@ import {chunks,tokens} from './text.mjs';
 import {assert,tokenizerVersion,chunkVersion} from './config.mjs';
 import {calculate} from './python.mjs';
 import {span} from './telemetry.mjs';
-import {runAgent} from '../research-agent.mjs';
+import {runAgent} from '../agent/research-agent.ts';
 import {modelConfig} from '../chat-models.mjs';
 
 function contextFor(db){return new ResearchContextService(new ResearchContextRepository(db));}

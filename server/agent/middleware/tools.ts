@@ -1,5 +1,5 @@
-import {toolDefinitions,runResearchTool,validateTool} from '../../agent-tools.mjs';
-import {toolOutput} from '../../agent-model.mjs';
+import {toolDefinitions,runResearchTool,validateTool} from '../tools/research.ts';
+import {toolOutput} from '../models/adapter.ts';
 import {checkConstraints} from '../../platform/text.mjs';
 
 import {MAX_ROUNDS,MAX_CALLS} from '../state/limits.ts';
@@ -33,7 +33,7 @@ export function createToolMiddleware(task: Task,signal: AbortSignal,engine: 'leg
   let executor: ((id: string,name: string,args: Fields) => Promise<unknown>) | undefined;
   async function execute(id: string,name: string,args: Fields): Promise<unknown>{
     if(engine==='legacy')return runResearchTool(task,name,args,signal,progress,{compute,constraints});
-    executor??=(await import('../../agent-node.mjs')).createToolExecutor(task,signal,progress,{compute,constraints});
+    executor??=(await import('../nodes/tools.ts')).createToolExecutor(task,signal,progress,{compute,constraints});
     return executor(id,name,args);
   }
   return async function processCalls(state: CallState){

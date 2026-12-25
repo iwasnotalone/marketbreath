@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import {Module} from '@nestjs/common';
 import {NestFactory} from '@nestjs/core';
 import {modelConfig} from './chat-models.mjs';
-import {runStrategyDraft} from './strategy-graph.mjs';
+import {runStrategyDraft} from './agent/graphs/strategy.ts';
 
 type StrategyGraph = typeof runStrategyDraft;
 type DraftRequest = Parameters<StrategyGraph>[0] & {
