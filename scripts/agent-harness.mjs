@@ -59,6 +59,29 @@ function snapshot(task) {
   return { head: current, files, untracked: layers[3].split('\0').filter(Boolean), impact, fingerprint: hash.digest('hex') }
 }
 
+async function enforceArchitecture({ files, head }) {
+  const candidates = files.filter(file => /^(?:package\.json$|docs\/decisions\/[^/]+\.md$|server\/platform\/migrations\/[^/]+\.sql$|(?:src|server)\/.*\.[cm]?[jt]sx?$)/.test(file))
+  if (!candidates.length) return
+  const tracked = new Set(git('ls-tree', '-r', '--name-only', '-z', head, '--',
+    'src', 'server', 'package.json', 'docs/decisions').split('\0'))
+  const changes = []
+  for (const file of candidates) {
+    if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) continue
+    const after = readFileSync(file, 'utf8')
+    // Only parent traversal can cross layers. Skip loading old blobs for unrelated edits.
+    if (/\.[cm]?[jt]sx?$/.test(file) && !after.includes('../') &&
+        !/(?:^|[/-])routes?[/.]/.test(file) &&
+        (tracked.has(file) || !file.startsWith('server/') || /\.(test|spec)\./.test(file) || /tsx?$/.test(file))) continue
+    const before = tracked.has(file) ? git('show', `${head}:${file}`) : null
+    if (before?.replaceAll('\r\n', '\n') !== after.replaceAll('\r\n', '\n')) changes.push({ file, before, after })
+  }
+  if (!changes.length) return
+  const { checkArchitecture } = await import('./agent-architecture.mjs')
+  const { errors, warnings } = checkArchitecture(changes)
+  for (const warning of warnings) console.warn(`architecture warning: ${warning}`)
+  if (errors.length) throw Error(`architecture: ${errors.join('\n')}`)
+}
+
 const digest = tail => createHash('sha256').update(tail).digest('hex')
 
 function executedTests(command, output) {
@@ -280,6 +303,7 @@ async function main() {
     return
   }
   const started = performance.now()
+  await enforceArchitecture(before)
   if (action === 'finish' && !fresh && reusable(task, before)) {
     const updatedAt = Date.now()
     save({ ...task, status: 'finished', delivery:'checks-passed', tokens: tokens ?? task.tokens, reused: true,
