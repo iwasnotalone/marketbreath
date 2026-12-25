@@ -21,7 +21,29 @@ swapon --show
 
 ```sh
 dc() { docker compose -p fupanla-compact -f compose.compact.yaml "$@"; }
-dc config -q && dc up -d --no-build
+dc config -q && dc up -d --wait postgres redis rabbitmq && dc run --rm --no-deps migrate
+```
+
+**导入前置条件，不能跳过**：停止旧库写入、备份并核验，另建独立 `./legacy` 可写副本（不能是原目录或链接，确保 SQLite 已 checkpoint，无残留 WAL；镜像 node 用户可读写副本）。首次安装使用空 legacy 目录。首次安装或原先仅验证码登录时，在受信任的服务器 Bash 终端对副本初始化密码；核对手机号，已有密码无需重设。仅首次安装需在副本运行 set-admin；原库角色保持不变。
+
+```bash
+read -rp '手机号：' mobile
+read -rsp '密码：' pw; echo
+printf '%s' "$pw" | dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e DATA_DIR=/legacy web node scripts/set-password.mjs "$mobile"
+unset pw
+# 仅全新建库、明确授权管理员时执行下一行：
+# dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e DATA_DIR=/legacy web node scripts/set-admin.mjs "$mobile"
+```
+
+确保目标是空业务库，不要提前启动 web 或 worker。先预览，核对 users 和 passwordHashes，至少一个可登录的管理员，逐个确认需登录的账号已设置密码；缺失则停止，先修复副本再预览。禁止在运行中的源库执行。仅核对通过才执行 apply。此流程不重置已有 PG 账号。登录会话不迁移。源站重新开放写入后，旧副本不再适合正式切换。
+
+```bash
+import_copy() { dc run --rm -T --no-deps -v "$PWD/legacy:/legacy:ro" -e LEGACY_DATA_DIR=/legacy web node scripts/import-compact.mjs "$@"; }
+import_copy
+```
+
+```bash
+import_copy --apply && dc up -d --no-build
 dc ps -a
 curl -fsS http://127.0.0.1:3101/api/ready
 curl -fsS http://127.0.0.1:3101/api/auth/capabilities
