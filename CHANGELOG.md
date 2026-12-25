@@ -1,5 +1,19 @@
 # 变更日志
 
+## DEV-079 原生运营与计费控制器（2026-12-25）
+
+- 需求：移除运营层旧路由，拆分计费与反馈，保留权限和双栈行为
+- TASK-7901 · 计费 API（`16786216b7`）
+- TASK-7902 · 反馈 API（`03e8d8a995`）
+- TASK-7903 · 管理 API（`d2ef27e444`）
+- TASK-7904 · 每日选股 API（`5443550331`）
+- TASK-7905 · 运行时接线（`7245f2787a`）
+- TASK-7906 · 记录分层与验证（`150fdc4479`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；node --test server/billing-integration.test.mjs、node --test server/feedback-controller.test.mjs、node --test server/admin-controller.test.mjs、node --test server/daily-picks.test.mjs、node --test server/http-bootstrap.test.mjs、node --test server/operations-http.test.mjs、npm run lint。不代表已部署。
+- Git 范围：`1ccbf63b69..150fdc4479`；回滚参考：`1ccbf63b69`。
+
 ## DEV-078 Agent 核心独立化与全量迁移清单（2026-12-25）
 
 - 需求：研究及草稿图与工具模型独立为严格 TS，保留既有行为和旧入口兼容，建立跨批次迁移验收
