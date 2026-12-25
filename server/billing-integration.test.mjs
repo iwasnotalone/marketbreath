@@ -18,7 +18,11 @@ test('live request paths enforce billing before provider calls and preserve immu
   const lite=new PGlite();await lite.waitReady;const db=new pg.Pool({...createPgConfig(lite),max:1});const billing=new Billing(db),store=new Store(db);
   const originalQuery=pool.query,originalConnect=pool.connect;pool.query=db.query.bind(db);pool.connect=db.connect.bind(db);
   const {BillingModule}=await import('./modules/billing/billing.controller.ts');
-  const app=await NestFactory.create(BillingModule,{logger:false,bodyParser:false,abortOnError:false});
+  const {KnowledgeDraftModule}=await import('./modules/knowledge/draft.controller.ts');
+  const {Module}=await import('@nestjs/common');
+  class BillingFixture {}
+  Module({imports:[BillingModule,KnowledgeDraftModule]})(BillingFixture);
+  const app=await NestFactory.create(BillingFixture,{logger:false,bodyParser:false,abortOnError:false});
   app.use(express.json());
   const server=app.getHttpServer();
   let providerCalls=0;const bodies=[];
@@ -31,7 +35,7 @@ test('live request paths enforce billing before provider calls and preserve immu
   const owner=randomUUID(),admin=randomUUID();let cookie,adminCookie;
   try{
     await migrate(db);
-    app.use('/api/strategies',(await import('./strategies.mjs')).default);app.use('/api/knowledge/draft',(await import('./knowledge-drafts.mjs')).default);app.use(errors);
+    app.use('/api/strategies',(await import('./strategies.mjs')).default);app.use(errors);
     await app.listen(0,'127.0.0.1');const base=`${await app.getUrl()}/api`;
     for(const [id,phone,role] of [[owner,'13822220001','user'],[admin,'13822220002','admin']]){
       await db.query('INSERT INTO app_users(id,phone,nickname,role) VALUES($1,$2,$3,$4)',[id,phone,'fixture',role]);const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(token).digest('hex'),id]);if(id===owner)cookie='stock_session='+token;else adminCookie='stock_session='+token;
