@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import express from 'express';
-import * as daily from './daily-picks.mjs';
+import { NestFactory } from '@nestjs/core';
+import { DailyPicksModule } from './modules/daily-picks/daily-picks.controller.ts';
+import { DailyPicksService } from './modules/daily-picks/daily-picks.service.ts';
+import * as daily from './modules/daily-picks/daily-picks.repository.ts';
 
 const empty = {runs:[],run:null,items:[],stats:[]};
 const auth = {
@@ -11,13 +12,12 @@ const auth = {
   protectWrite(req,res,next){ return req.get('X-App-Request') === 'stock-web' ? next() : res.sendStatus(403); },
 };
 async function fixture(t, options) {
-  const service = daily.createDailyPicks(auth, {env:{}, ...options});
-  const app = express();
-  app.use(express.json(), service.router);
-  const server = app.listen(0,'127.0.0.1');
-  await once(server,'listening');
-  t.after(() => server.close());
-  const url = `http://127.0.0.1:${server.address().port}/`;
+  const app = await NestFactory.create(DailyPicksModule.register(auth,{env:{},...options}),
+    {logger:false,abortOnError:false});
+  t.after(() => app.close());
+  await app.listen(0,'127.0.0.1');
+  const service = app.get(DailyPicksService);
+  const url = `${await app.getUrl()}/api/daily-picks/`;
   const get = (query='',role='user') => fetch(url + query,{headers:{role}});
   const post = (role='admin',body={},header='stock-web') => fetch(url+'scan', {
     method:'POST',headers:{role,'Content-Type':'application/json','X-App-Request':header},body:JSON.stringify(body),
@@ -25,7 +25,7 @@ async function fixture(t, options) {
   const postNow = (role='user',body={},header='stock-web',query='') => fetch(url+'now'+query, {
     method:'POST',headers:{role,'Content-Type':'application/json','X-App-Request':header},body:JSON.stringify(body),
   });
-  return {...service,get,post,postNow};
+  return {tick:service.tick.bind(service),start:service.start.bind(service),get,post,postNow};
 }
 
 test('authenticated list validates id and bounds concurrent readers', async t => {
@@ -38,12 +38,15 @@ test('authenticated list validates id and bounds concurrent readers', async t =>
   assert.deepEqual(await started.promise,['list','a-12']);
   assert.equal((await get('?id=b')).status,503);
   pending.resolve(empty);
-  assert.deepEqual(await (await first).json(),{...empty,busy:false});
+  const response = await first;
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await response.json(),{...empty,busy:false});
 });
 
 test('manual scan requires protected admin write, returns immediately, excludes overlap and cools down', async t => {
   const pending = Promise.withResolvers();
   const {post,get} = await fixture(t,{run:mode => mode==='list' ? empty : pending.promise});
+  assert.equal((await post('',{},'')).status,403);
   assert.equal((await post('')).status,401);
   assert.equal((await post('user')).status,403);
   assert.equal((await post('admin',{},'')).status,403);
@@ -66,6 +69,7 @@ test('now filter allows ordinary users, validates empty input, shares busy lock 
     now:()=>123_456,
     run:(mode)=>{ modes.push(mode); return mode==='list' ? empty : pending.promise; },
   });
+  assert.equal((await postNow('',{},'')).status,403);
   assert.equal((await postNow('')).status,401);
   assert.equal((await postNow('user',{},'')).status,403);
   assert.equal((await postNow('user',{mode:'now'})).status,400);
@@ -104,7 +108,7 @@ test('opt-in Shanghai weekday schedule fires once per slot, never backfills, sha
   const calls = [];
   const run = mode => { calls.push(mode); return empty; };
   const stamp = when => Date.parse(when+'Z');
-  const off = daily.createDailyPicks(auth,{env:{},run});
+  const off = await fixture(t,{env:{},run});
   assert.equal(off.start(),undefined);
   await off.tick(stamp('2026-12-16T06:30'));
   const {tick,post,get} = await fixture(t,{env:{DAILY_PICKS_SCHEDULE:'1'},run});
