@@ -4,6 +4,14 @@ import { checkArchitecture } from './agent-architecture.mjs'
 
 const change = (file, after, before = null) => ({ file, before, after })
 
+test('commented dynamic imports still cross layers', () => {
+  assert.equal(checkArchitecture([change('src/a.ts', `import(/* comment */ '../server/api')`)]).errors.length, 1)
+})
+
+test('optional runtime packages require a decision', () => {
+  assert.equal(checkArchitecture([change('package.json', '{"optionalDependencies":{"native":"1"}}')]).errors.length, 1)
+})
+
 test('only new relative cross-layer edges block, in either direction', () => {
   const old = "import '../server/legacy'"
   const { errors } = checkArchitecture([

@@ -5,7 +5,9 @@ function edges(file, source) {
   const targets = new Set()
   // Consume comments and unrelated literals before matching module specifiers.
   const modules = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|\b(?:from|import|(?:import|require)\s*\()\s*(['"`])(\.\.?\/[^'"`\r\n]+)\1|(['"`])(?:\\[\s\S]|(?!\3)[^\\])*\3/g
-  for (const [, , specifier] of source.matchAll(modules)) {
+  const clean = source.replace(/(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    token => token.startsWith('/') ? ' ' : token)
+  for (const [, , specifier] of clean.matchAll(modules)) {
     if (!specifier) continue
     const target = path.join(path.dirname(file), specifier.split(/[?#]/)[0])
     if (target.split('/')[0].toLowerCase() === other) targets.add(target)
@@ -24,8 +26,9 @@ export function checkArchitecture(changes) {
   })
   for (const { file, before, after } of changes) {
     if (file === 'package.json') {
-      const previous = JSON.parse(before ?? '{}').dependencies ?? {}
-      for (const name of Object.keys(JSON.parse(after).dependencies ?? {})) {
+      const runtime = pkg => ({ ...pkg.dependencies, ...pkg.optionalDependencies })
+      const previous = runtime(JSON.parse(before ?? '{}'))
+      for (const name of Object.keys(runtime(JSON.parse(after)))) {
         if (!Object.hasOwn(previous, name)) risks.push(`package.json: ${name}`)
       }
     }
