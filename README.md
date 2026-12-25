@@ -114,7 +114,7 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 
 测试涵盖信号/成交时序、T+1、费用影响、未来价格不影响之前成交、涨停不成交、除权区间拒绝、过时分析禁止给出数量、任务重启恢复。浏览器测试会用真实 AKShare 数据完成分析与回测，并验证桌面、手机和刷新恢复。
 
-历史日线使用 AKShare，当日可由恢恢量化快照临时补充。React + TypeScript + Vite + TanStack Query + ECharts 前端，Node.js / Express 只读 API，Python 采集与汇总。
+历史日线使用 AKShare，当日可由恢恢量化快照临时补充。React + TypeScript + Vite + TanStack Query + ECharts 前端，NestJS 主应用通过 ExpressAdapter 接收 HTTP 请求，Python 采集与汇总。详见[后端模块与迁移清单](docs/api/dev-077.md)。
 
 ## 数据如何得到
 
