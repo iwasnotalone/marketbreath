@@ -1,5 +1,20 @@
 # 变更日志
 
+## DEV-078 Agent 核心独立化与全量迁移清单（2026-12-25）
+
+- 需求：研究及草稿图与工具模型独立为严格 TS，保留既有行为和旧入口兼容，建立跨批次迁移验收
+- TASK-7801 · 研究图与编排（`9a45e501b9`）
+- TASK-7802 · 工具注册与调用节点（`1416701819`）
+- TASK-7803 · 模型协议（`688d992213`）
+- TASK-7804 · 工具预算与中间件（`b57519d95c`）
+- TASK-7805 · 草稿图迁移（`52c0e2a935`）
+- TASK-7806 · 统一 Agent 入口和类型契约（`c71d565ca4`）
+- TASK-7807 · 后续全量迁移交付边界（`05c9252fde`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；node --test server/agent-graph.test.mjs、node --test server/agent-tools.test.mjs、node --test server/agent-node.test.mjs、node --test server/agent-model.test.mjs、node --test server/graph-state.test.mjs、node --test server/strategy-graph.test.mjs、node --test server/agent-boundary.test.mjs、node --test server/strategy-flow.test.mjs、npm run lint。不代表已部署。
+- Git 范围：`49ca1669c6..05c9252fde`；回滚参考：`49ca1669c6`。
+
 ## DEV-077 后端模块化主干与业务迁移（2026-12-25）
 
 - 需求：Nest 接管唯一 HTTP 入口，分离业务与持久化，保持双栈契约与交易规则，保留原启动命令
