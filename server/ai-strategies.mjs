@@ -9,7 +9,7 @@ import {modelConfig} from './chat-models.mjs';
 import {aiSpecSchema,aiRunConfigSchema,aiStrategyPrompt} from './ai-strategy-spec.mjs';
 import {compileStrategy} from './ai-strategy-compiler.mjs';
 
-import {chatStrategyPrompt,parseChatDraft} from './strategy-guidance.mjs';
+import {chatStrategyPrompt} from './strategy-guidance.mjs';
 
 const auth=await import(enabled?'./platform/auth.mjs':'./auth.mjs');
 const pg=enabled?(await import('./platform/db.mjs')).pool:null;
@@ -30,13 +30,23 @@ router.post('/draft',async(req,res)=>{
   busy.add(req.user.id);const controller=new AbortController();
   const close=()=>{if(!res.writableEnded)controller.abort();};res.on('close',close);
   try{
-    const response=await meteredAnswer(req.user.id,'strategy',body.modelProvider,[{role:'system',content:chat?chatStrategyPrompt:aiStrategyPrompt},{role:'user',content:JSON.stringify(body)}],AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]),async()=>{});
-    let spec;
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(120000)]);
+    const generate=async()=>{
+      const response=await meteredAnswer(req.user.id,'strategy',body.modelProvider,[
+        {role:'system',content:chat?chatStrategyPrompt:aiStrategyPrompt},
+        {role:'user',content:JSON.stringify(body)},
+      ],signal,async()=>{});
+      return response.value;
+    };
     if(chat){
-      const draft=parseChatDraft(response.value);
-      if(draft.guidance)return res.json(draft);
-      spec=draft.spec;
-    }else try{spec=aiSpecSchema.parse(JSON.parse(response.value.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'')));}
+      const {runStrategyDraft}=await import('./strategy-graph.mjs');
+      const {draft,trace}=await runStrategyDraft({body,generate,signal});
+      if('guidance' in draft)return res.json(draft);
+      return res.json({...draft,model:modelConfig(body.modelProvider).model,workflow:trace});
+    }
+    const value=await generate();
+    let spec;
+    try{spec=aiSpecSchema.parse(JSON.parse(value.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'')));}
     catch(error){const detail=error instanceof z.ZodError?'：'+error.issues.slice(0,4).map(x=>`${x.path.join('.')||'spec'} ${x.message}`).join('；'):'';throw Object.assign(new Error('模型返回的规则格式无效，请重试；未保存或运行任何代码'+detail),{status:502});}
     res.json({spec,model:modelConfig(body.modelProvider).model,...(!spec.unresolved.length?compileStrategy(spec):{})});
   }finally{busy.delete(req.user.id);res.off('close',close);}
