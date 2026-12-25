@@ -6,7 +6,6 @@ import { NestFactory } from '@nestjs/core';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { AppModule } from './app.module.ts';
 import { loadRuntime } from './infrastructure/runtime.ts';
-import { AuthModule } from './modules/auth/auth.module.ts';
 import { DailyPicksService } from './modules/daily-picks/daily-picks.service.ts';
 import { ResearchModule } from './modules/research/research.module.ts';
 import { StrategyModule } from './modules/strategy/strategy.module.ts';
@@ -28,7 +27,7 @@ export async function bootstrap({ host = '0.0.0.0', dist = join(import.meta.dirn
   http.disable('x-powered-by');
   if (runtime.platform) http.use(runtime.platform.requests);
   http.use(express.json({ limit: '512kb' }));
-  app.get(AuthModule).mount(http, runtime);
+  http.use(runtime.auth.auditUsage);
   await app.get(StrategyModule).mount(http);
   await app.get(ResearchModule).mount(http, runtime);
   await app.listen(Number(process.env.PORT || 3001), host);
