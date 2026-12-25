@@ -7,8 +7,9 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true,
     "allowJs": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "files": ["draft-service.ts"]
+  "include": ["**/*.ts"]
 }
