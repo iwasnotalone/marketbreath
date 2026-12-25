@@ -1,5 +1,19 @@
 # 变更日志
 
+## DEV-077 后端模块化主干与业务迁移（2026-12-25）
+
+- 需求：Nest 接管唯一 HTTP 入口，分离业务与持久化，保持双栈契约与交易规则，保留原启动命令
+- TASK-7701 · HTTP 适配与依赖锁定（`7ff9e8c038`）
+- TASK-7702 · 广度模块（`76007032d8`）
+- TASK-7703 · 双栈认证服务（`d6df42261f`）
+- TASK-7704 · 策略版本模块（`7f114a6a75`）
+- TASK-7705 · 研究上下文与仓储（`c5a2cbe654`）
+- TASK-7706 · Nest 应用主干与各业务域装配（`3bce03ce6f`）
+- TASK-7707 · 运行契约与剩余迁移台账（`79d997a2bf`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；npm run lint、node --test server/breadth-module.test.mjs、node --test server/auth-service.test.mjs、node --test server/pg-password.test.mjs、node --test server/version-service.test.mjs、node --test server/strategy-flow.test.mjs、node --test server/research-context.test.mjs、node --test server/http-bootstrap.test.mjs、node --test server/auth.test.mjs。不代表已部署。
+- Git 范围：`fd228198e4..79d997a2bf`；回滚参考：`fd228198e4`。
 
 ## DEV-076 低内存全栈升级（2026-12-25）
 
