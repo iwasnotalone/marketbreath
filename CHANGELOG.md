@@ -1,5 +1,18 @@
 # 变更日志
 
+## DEV-076 低内存全栈升级（2026-12-25）
+
+- 需求：独立候选栈可回退，保留核心组件和原账号，先验收再切换
+- TASK-7601 · PostgreSQL 密码登录（`86737ca864`）
+- TASK-7602 · 串行多队列消费者（`c7a704e388`）
+- TASK-7603 · 独立低内存编排（`8314cb8fc8`）
+- TASK-7604 · 离线迁移（`ef0c640e96`）
+- TASK-7605 · 全栈交付说明（`0e32153890`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；node --test server/pg-password.test.mjs、node --test server/compact.test.mjs、npm run lint、node --test scripts/import-compact.test.mjs。不代表已部署。
+- Git 范围：`839282bd9f..0e32153890`；回滚参考：`839282bd9f`。
+
 ## DEV-074 策略研究工作流第一阶段（2026-12-25）
 
 - 需求：对话策略接入共享 LangGraph 工作流，保留显式审批，不增加模型次数
