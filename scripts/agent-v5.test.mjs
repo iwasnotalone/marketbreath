@@ -12,6 +12,11 @@ function fixture(t){
   for(const name of ['.runtime','scripts','server'])mkdirSync(join(cwd,name))
   write('.gitignore','.runtime/\n')
   write('server/billing.mjs','export default 0\n')
+  for (const name of ['principle-fix-root-causes','tdd','how','principle-prove-it-works']) {
+    const dir = `.agents/pstack/skills/${name}`
+    mkdirSync(join(cwd,dir),{recursive:true})
+    copyFileSync(new URL(`../${dir}/SKILL.ref.md`,import.meta.url),join(cwd,dir,'SKILL.ref.md'))
+  }
   const env={...process.env}
   for(const key of Object.keys(env))if(/^GIT_|^NODE_TEST_CONTEXT/.test(key))delete env[key]
   const git=(...args)=>execFileSync('git',args,{cwd,env})
