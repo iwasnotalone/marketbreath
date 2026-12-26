@@ -45,12 +45,12 @@ test('allow same-layer code, shared modules, packages and non-import text', () =
 
 test('the performance contract test has one exact cross-layer edge, not a directory exemption', () => {
   const violations = checkBoundaries({
-    'server/ai-performance.test.mjs': `import '../src/ai-performance.ts'; import '../src/main'`,
-    'server/ai-performance.mjs': `import '../src/ai-performance.ts'`,
+    'server/modules/strategy/tests/ai-performance.test.mjs': `import '../../../../src/ai-performance.ts'; import '../../../../src/main'`,
+    'server/modules/strategy/tests/ai-performance.mjs': `import '../../../../src/ai-performance.ts'`,
   })
   assert.equal(violations.length, 2)
   assert.match(violations[0], /main/)
-  assert.match(violations[1], /server\/ai-performance\.mjs/)
+  assert.match(violations[1], /ai-performance\.mjs/)
 })
 
 test('mixed-case Windows layer names and separators cannot bypass the rule', () => {

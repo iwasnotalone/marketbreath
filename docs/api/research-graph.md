@@ -12,4 +12,4 @@
 
 DeepSeek 通过 ChatOpenAI.bindTools 声明工具，禁用 SDK 自动重试。ChatGPT 沿用 Responses SSE。两者沿用 Models.call 的额度检查和结算，响应到达后取消仍传回已知用量。
 
-agent-tools.mjs 从同一份 Zod 定义创建工具。agent-middleware.mjs 负责顺序、限次、缓存、约束和记录。默认引擎每次向 ToolNode 传一个调用，读取 ToolMessage.artifact 以保留结构化结果。切勿把整个批次直接交给 ToolNode 并行执行，否则重复调用可能绕过缓存。
+agent/tools/research.ts 从同一份 Zod 定义创建工具。agent/middleware/tools.ts 负责顺序、限次、缓存、约束和记录。默认引擎每次向 ToolNode 传一个调用，读取 ToolMessage.artifact 以保留结构化结果。切勿把整个批次直接交给 ToolNode 并行执行，否则重复调用可能绕过缓存。

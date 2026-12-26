@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {annualReturns,tradePerformance} from '../src/ai-performance.ts';
+import {annualReturns,tradePerformance} from '../../../../src/ai-performance.ts';
 const fill=(date,side,price,quantity,commission=0)=>({date,side,price,quantity,commission});
 test('trade returns include both fees, dividends and partial fills; open trades do not affect win rate',()=>{
   const r=tradePerformance([fill('2023-01-01','buy',10,100,1),fill('2023-01-02','buy',10,100,1),fill('2023-01-05','sell',9,100,1),fill('2023-01-06','sell',9,100,1),fill('2023-02-01','buy',10,100,1)], [{date:'2023-01-05',cashPerShare:2,shareMultiplier:1}],12);

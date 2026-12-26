@@ -1,6 +1,7 @@
 import {z} from 'zod';
 const stockPattern=/^(000|001|002|003|300|301|600|601|603|605|688)\d{3}$/;
-function validAsset(v){
+type AssetInput={assetType:string;symbol:string;exchange?:string};
+function validAsset(v:AssetInput):boolean{
   if(v.assetType==='index')return Boolean(v.exchange)&& (v.exchange==='sh'?/^000\d{3}$/:/^(399|980)\d{3}$/).test(v.symbol);
   const pattern=v.assetType==='stock'?stockPattern:v.assetType==='etf'?/^(15|51|52|56|58)\d{4}$/:/^(16|50)\d{4}$/;
   const exchange=/^[56]/.test(v.symbol)?'sh':'sz';
@@ -27,7 +28,8 @@ export const aiSpecSchema=z.object({
   rationale:z.string().max(3000),assumptions:notes,
   unresolved:notes,
 }).strict().refine(validAsset,'资产类型、交易所或代码不匹配；指数必须明确 sh/sz，基金仅支持场内 ETF/LOF').refine(v=>v.unresolved.length||v.entry.conditions.length>0,'至少一个买入条件').refine(v=>v.unresolved.length||v.exit.conditions.length||v.stopLossPct||v.takeProfitPct||v.maxHoldingBars,'至少一个退出条件');
-const validSizing=v=>v.sizingMode!=='fixed_amount'||(Number.isFinite(v.fixedBuyAmount)&&v.fixedBuyAmount<=v.capital);
+type SizingInput={sizingMode:string;fixedBuyAmount?:number;capital:number};
+const validSizing=(v:SizingInput)=>v.sizingMode!=='fixed_amount'||(Number.isFinite(v.fixedBuyAmount)&&v.fixedBuyAmount! <= v.capital);
 const date=z.string().regex(/^20\d{2}-\d{2}-\d{2}$/).refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'日期无效');
 export const aiRunConfigSchema=z.object({sizingMode:z.enum(['fixed_amount','equity_pct']).default('equity_pct'),fixedBuyAmount:z.number().min(100).max(1e8).optional(),fundSettlement:z.enum(['t1','t0']).default('t1'),fundLimitPct:z.union([z.literal(10),z.literal(20)]).default(10),start:date,end:date,capital:z.number().min(10000).max(1e8),commissionBps:z.number().min(0).max(100),minCommission:z.number().min(0).max(100),stampTaxBps:z.number().min(0).max(100),slippageBps:z.number().min(0).max(100),volumeLimitPct:z.number().min(0.1).max(10)}).strict().refine(validSizing,'固定买入预算不能为空，且不能超过初始资金').refine(v=>v.start<v.end&&Date.parse(v.end)-Date.parse(v.start)<=366*10*86400000,'日期范围无效（最多十年）');
 export const aiBacktestSchema=z.object({strategyType:z.literal('ai'),aiVersionId:z.string().uuid(),symbol:z.string().regex(/^\d{6}$/),spec:aiSpecSchema,codeHash:z.string().regex(/^[a-f0-9]{64}$/),compilerVersion:z.literal('akquant-dsl-5'),...aiRunConfigSchema.shape}).refine(validSizing,'固定买入预算不能为空，且不能超过初始资金').refine(v=>v.start<v.end&&Date.parse(v.end)-Date.parse(v.start)<=366*10*86400000,'日期范围无效（最多十年）');

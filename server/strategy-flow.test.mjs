@@ -5,9 +5,9 @@ import {mkdtemp,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import express from 'express';
-import {compileStrategy} from './ai-strategy-compiler.mjs';
+import {compileStrategy} from './modules/strategy/ai-strategy-compiler.ts';
 import {chatStrategyPrompt} from './strategy-guidance.mjs';
-import {aiStrategyPrompt} from './ai-strategy-spec.mjs';
+import {aiStrategyPrompt} from './modules/strategy/ai-strategy-spec.ts';
 
 const spec={
   name:'private strategy',symbol:'000001',assetType:'stock',

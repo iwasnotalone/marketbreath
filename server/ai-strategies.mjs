@@ -7,8 +7,8 @@ import {z} from 'zod';
 import {enabled} from './platform/config.mjs';
 import {meteredAnswer} from './platform/billing.mjs';
 import {modelConfig} from './chat-models.mjs';
-import {aiSpecSchema,aiRunConfigSchema,aiStrategyPrompt} from './ai-strategy-spec.mjs';
-import {compileStrategy} from './ai-strategy-compiler.mjs';
+import {aiSpecSchema,aiRunConfigSchema,aiStrategyPrompt} from './modules/strategy/ai-strategy-spec.ts';
+import {compileStrategy} from './modules/strategy/ai-strategy-compiler.ts';
 
 import {chatStrategyPrompt} from './strategy-guidance.mjs';
 

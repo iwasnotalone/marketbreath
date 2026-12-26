@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {mainBoardPattern,analysisPattern} from '../stock-scope.mjs';
 import {priceFields,validPrices,entryFields,validEntry} from '../strategy-schema.mjs';
-import {aiBacktestSchema} from '../ai-strategy-spec.mjs';
+import {aiBacktestSchema} from '../modules/strategy/ai-strategy-spec.ts';
 export const uuid=z.string().uuid();
 const date=z.string().regex(/^20\d{2}-\d{2}-\d{2}$/).refine(v=>!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'日期无效');
 export const chatSchema=z.object({modelProvider:z.enum(['deepseek','chatgpt']).optional(),question:z.string().trim().min(1).max(2000),conversationId:uuid,symbol:z.union([z.string().regex(analysisPattern),z.literal('')]).optional(),asOf:date.optional(),capital:z.number().min(1000).max(1e8).optional(),riskPct:z.number().min(0.1).max(2).optional(),baseId:uuid.nullable().optional()});
