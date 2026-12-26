@@ -1,0 +1,13 @@
+name: DEV-083 补充 V5 测试夹具
+requirements: [保留 V5 原断言并提供离线资料]
+design: 将最小真实资料复制进临时仓库基线
+acceptance:
+  AC-01: V5 诊断红绿及运行探测契约不变
+tasks:
+  - id: TASK-8304
+    role: qa
+    title: V5 离线技能测试夹具
+    objective: 提供真实 pstack 资料给复制的工具
+    writeScope: [scripts/agent-v5.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test scripts/agent-v5.test.mjs"]
