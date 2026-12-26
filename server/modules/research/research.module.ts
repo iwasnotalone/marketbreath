@@ -1,13 +1,16 @@
 import { Module } from '@nestjs/common';
-import { KnowledgeModule } from '../knowledge/knowledge.module.ts';
+import type { MiddlewareConsumer, NestModule } from '@nestjs/common';
+import type { NextFunction, Request, Response } from 'express';
 import type { ErrorRequestHandler, Express, RequestHandler } from 'express';
+import { KnowledgeModule } from '../knowledge/knowledge.module.ts';
+import { enabled } from '../../platform/config.mjs';
 import type { Runtime } from '../../infrastructure/runtime.ts';
-import { createReverseStudy } from '../../reverse-study.mjs';
-import { createShapePool } from '../../shape-pool.mjs';
+import { StudyController } from './study.controller.ts';
+import { StudyService, localLimit as reverseLimit } from './study.service.ts';
+import { ShapeService, localLimit as shapeLimit } from './shape.service.ts';
+import { StudyRunner } from './study.runner.ts';
 
-// JS inference sees only synchronous defaults; both handlers await the limiter.
 type Limiter = (key: string, limit: number, seconds: number) => boolean | Promise<boolean>;
-type StudyFactory = (options: { rateLimit?: Limiter }) => RequestHandler;
 type LabFactory = (options: {
   auth: Pick<Runtime['auth'], 'protectWrite' | 'requireAuth'>;
   limit?: Limiter;
@@ -20,17 +23,44 @@ const bodyErrors: ErrorRequestHandler = (err, _req, res, next) => {
   next(err);
 };
 
-export class ResearchModule {
+export class ResearchModule implements NestModule {
+  async configure(consumer: MiddlewareConsumer) {
+    const { requireAuth, protectWrite } = enabled ? await import('../../platform/auth.mjs') : await import('../../auth.mjs');
+    const errors = enabled ? (await import('../../platform/bootstrap.mjs')).errors : null;
+    async function authenticate(req: Request, res: Response, next: NextFunction) {
+      try { await requireAuth(req, res, next); }
+      catch (error) { if (errors) errors(error, req, res, next); else next(error); }
+    }
+    // 写保护先于登录，保持跨站请求返回 403 而非 401。
+    consumer.apply(protectWrite, authenticate).forRoutes(StudyController);
+  }
+
   async mount(app: Express, { auth, research, platform }: Runtime) {
     const { protectWrite, requireAuth } = auth;
-    const rateLimit = platform ? (await import('../../platform/redis.mjs')).rateLimit : undefined;
     app.use(['/api/research/reverse-study', '/api/research/shape-pool'], bodyErrors);
-    app.post('/api/research/reverse-study', protectWrite, requireAuth, (createReverseStudy as StudyFactory)({rateLimit}));
-    app.post('/api/research/shape-pool', protectWrite, requireAuth, (createShapePool as StudyFactory)({rateLimit}));
     const { createLab } = await import('../../lab.mjs');
+    const rateLimit = platform ? (await import('../../platform/redis.mjs')).rateLimit : undefined;
     app.use('/api/research/lab', (createLab as LabFactory)({auth: {requireAuth, protectWrite}, limit: rateLimit}));
-    app.use('/api/research', protectWrite, research);
+    // 反向/形态已由 StudyController 原生接管，跳过旧研究前缀路由的鉴权与处理。
+    app.use('/api/research', (req, res, next) => {
+      if (req.path === '/reverse-study' || req.path === '/shape-pool') return next();
+      return protectWrite(req, res, () => research(req, res, next));
+    });
     if (platform) app.get('/api/ready', platform.readiness);
   }
 }
-Module({imports: [KnowledgeModule]})(ResearchModule);
+Module({
+  imports: [KnowledgeModule],
+  controllers: [StudyController],
+  providers: [
+    StudyRunner,
+    { provide: StudyService, useFactory: async (runner: StudyRunner) => {
+        const rateLimit = enabled ? (await import('../../platform/redis.mjs')).rateLimit : reverseLimit();
+        return new StudyService(runner, rateLimit);
+      }, inject: [StudyRunner] },
+    { provide: ShapeService, useFactory: async (runner: StudyRunner) => {
+        const rateLimit = enabled ? (await import('../../platform/redis.mjs')).rateLimit : shapeLimit();
+        return new ShapeService(runner, Date.now, rateLimit);
+      }, inject: [StudyRunner] },
+  ],
+})(ResearchModule);
