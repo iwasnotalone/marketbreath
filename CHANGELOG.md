@@ -1,5 +1,11 @@
 # 变更日志
 
+## DEV-083 项目级 pstack（离线）
+
+- 入口 `.agents/README.md` → `.agents/pstack/README.md`；Harness start/resume 提示，check/finish/audit 校验所选引用，不自动执行第三方工具。无业务 UI 或部署变更。
+- 2bd22cb..3e25b1f；TASK-8301/8302/8303/8304 均 DONE。主规格与夹具补单摘要不同，自动日志拒绝合批，人工核对补记，未改队列证据。8303 reviewer sa-0-cce293d8 / QA sa-1-91532781；其余分工、失败修复、90 通过 1 跳过及未测范围见 docs/api/dev-083.md。
+- 回退见 docs/decisions/DEV-083.md。保留原 TASK-8207 已审查的导航修正，不影响独立迁移树。
+
 ## DEV-081 认证与会话原生 Nest 迁移（2026-12-25）
 
 - 需求：移除双栈认证旧路由，复用已有密码服务，保留写保护与会话契约
