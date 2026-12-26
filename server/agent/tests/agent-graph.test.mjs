@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as agent from './research-agent.mjs';
+import * as agent from '../research-agent.ts';
 
 const analyze = (id, symbol = '603893') => ({
   id: String(id), name: 'analyze_stock', arguments: JSON.stringify({symbol, asOf:'2026-12-10'}),
@@ -161,13 +161,8 @@ test('concurrent tasks with identical calls keep separate histories, records and
   }
 });
 
-test('compatibility exports share the TS implementation; completed checkpoints never replay nodes', async () => {
-  await assert.doesNotReject(import('./agent/research-agent.ts'));
-  const core = await import('./agent/research-agent.ts');
-  const graph = await import('./agent/graphs/research.ts');
-  assert.equal(agent.runAgent, core.runAgent);
-  assert.equal(agent.resolveAgentEngine, core.resolveAgentEngine);
-  assert.equal((await import('./research-graph.mjs')).runGraph, graph.runGraph);
+test('completed checkpoints never replay nodes', async () => {
+  const graph = await import('../graphs/research.ts');
   const state = {history:[], records:[], calls:[], round:1, count:0, narrative:'done', resume:'end'};
   const unexpected = async () => assert.fail('replayed completed node');
   assert.deepEqual(await graph.runGraph(state, {model:unexpected, tools:unexpected, maxRounds:2}), state);

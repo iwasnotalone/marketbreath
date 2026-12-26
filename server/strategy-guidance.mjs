@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {aiSpecSchema,aiStrategyPrompt} from './ai-strategy-spec.mjs';
+import {aiSpecSchema,aiStrategyPrompt} from './modules/strategy/ai-strategy-spec.ts';
 
 const guidanceSchema=z.object({
   reason:z.string().trim().min(1).max(240),

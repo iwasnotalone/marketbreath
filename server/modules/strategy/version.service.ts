@@ -1,8 +1,8 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {modelConfig} from '../../chat-models.mjs';
-import {aiSpecSchema} from '../../ai-strategy-spec.mjs';
-import {compileStrategy} from '../../ai-strategy-compiler.mjs';
+import {aiSpecSchema} from './ai-strategy-spec.ts';
+import {compileStrategy} from './ai-strategy-compiler.ts';
 import type {VersionRepository} from './version.repository.ts';
 
 const request=z.object({

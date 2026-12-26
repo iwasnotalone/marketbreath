@@ -1,15 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileStrategy} from './ai-strategy-compiler.mjs';
-import {parseChatDraft} from './strategy-guidance.mjs';
-import {runStrategyDraft} from './strategy-graph.mjs';
-
-test('legacy strategy entry exposes only the native graph implementation',async()=>{
-  const native=await import('./agent/graphs/strategy.ts');
-  const legacy=await import('./strategy-graph.mjs');
-  assert.deepEqual(Object.keys(legacy),['runStrategyDraft']);
-  assert.equal(legacy.runStrategyDraft,native.runStrategyDraft);
-});
+import {compileStrategy} from '../../modules/strategy/ai-strategy-compiler.ts';
+import {parseChatDraft} from '../../strategy-guidance.mjs';
+import {runStrategyDraft} from '../graphs/strategy.ts';
 
 const spec={
   name:'private strategy',symbol:'000001',assetType:'stock',

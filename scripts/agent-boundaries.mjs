@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url)).replaceAll('\\', '/'
 
 function forbiddenTarget(file, specifier) {
   // Existing Node contract test exercises the browser's return calculations directly.
-  if (file === 'server/ai-performance.test.mjs' && specifier === '../src/ai-performance.ts') return
+  if (file === 'server/modules/strategy/tests/ai-performance.test.mjs' && specifier === '../../../../src/ai-performance.ts') return
   if (file.startsWith('src/') && isBuiltin(specifier)) return 'Node builtin'
   const other = file.startsWith('src/') ? 'server' : 'src'
   const normalized = specifier.replaceAll('\\', '/').split(/[?#]/, 1)[0]

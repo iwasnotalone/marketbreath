@@ -29,7 +29,7 @@ test('fixes require diagnosis before regression tests', () => {
 test('production overrides cosmetic intent, including mixed Windows paths', () => {
   for (const path of ['server\\platform\\auth.mjs', 'server/billing.mjs', 'server/orders/create.ts',
     'server/account-isolation.js', 'scripts/daily_picks.py', 'server/trading-rules.ts',
-    'scripts/ai_backtest_worker.py', 'scripts/quant_engine.py', 'server/ai-strategy-compiler.mjs']) {
+    'scripts/ai_backtest_worker.py', 'scripts/quant_engine.py', 'server/modules/strategy/ai-strategy-compiler.ts']) {
     const result = routeSkills('更新文档和样式', ['README.md', path, 'src/App.css'], { level: 'S' });
     assert.equal(result.critical, true, path);
     assert.ok(result.skills.includes(tdd));

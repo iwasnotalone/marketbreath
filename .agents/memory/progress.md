@@ -1,5 +1,7 @@
 # 近期进度
 
+- DEV-086：删除 7 个 Agent 纯转发壳并把调用者迁到 server/agent TS；ai-strategy-spec/compiler 迁到严格 TS；测试搬到 server/agent/tests/ 与 server/modules/strategy/tests/，修正 npm test 嵌套发现。见 docs/api/dev-086.md。未动 ai-strategies/ai-backtest 业务逻辑（DEV-082 另有迁移）。
+
 - DEV-083：项目内离线 pstack 推荐与交付引用检查，见 docs/api/dev-083.md。与 DEV-082 的业务迁移独立。
 
 - DEV-081：认证和会话迁移到原生 Nest 模块；专项通过，研究室两项环境失败已与基线对照，详见 docs/api/dev-081.md。
