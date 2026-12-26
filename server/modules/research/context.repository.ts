@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
-import {readMemory} from '../../platform/research-memory.mjs';
-import {recall} from '../../platform/recall.mjs';
+import {MemoryRepository} from './memory.repository.ts';
+import {RecallRepository} from './recall.repository.ts';
+import {RecallService} from './recall.service.ts';
 
 export type Constraints = {maxPositionPct?:number; requireExit?:boolean; noLossAveraging?:boolean};
 export type Version = {id:string; base_id:string; number:number; constraints:Constraints};
@@ -43,10 +44,10 @@ export class ResearchContextRepository {
   }
 
   async manual(owner:string):Promise<string>{
-    return (await readMemory(this.db,owner)).text;
+    return (await new MemoryRepository(this.db).read(owner)).text;
   }
 
-  automatic(task:Task,manual:string):Promise<unknown[]>{
-    return recall(this.db,task,manual);
+  automatic(task:Task,manual:string):Promise<string[]>{
+    return new RecallService(new RecallRepository(this.db)).recall(task,manual);
   }
 }

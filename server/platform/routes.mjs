@@ -14,8 +14,6 @@ const dataDir=process.env.DATA_DIR||path.resolve('data');
 export const researchRouter=Router();
 researchRouter.use(requireAuth,protectWrite);
 researchRouter.use(async(req,_res,next)=>{if(req.method==='POST'&&!await rateLimit('write:'+req.user.id,30,60))throw new AppError('提交过于频繁，请稍后重试',429);next();});
-import {registerMemory} from './research-memory.mjs';
-registerMemory(researchRouter,pool);
 researchRouter.get('/capabilities',(_req,res)=>res.json({researchMemory:true,recall:true,answerRating:true,models:modelOptions(),stack:'postgres',knowledge:true,knowledgeIndexing:true,retrievalMethod:'keyword',rerankMethod,embeddingModel:process.env.EMBEDDING_MODEL||'Xenova/bge-small-zh-v1.5',modelConfigured:Boolean(process.env.DEEPSEEK_API_KEY),model:modelConfig().model,provider:'DeepSeek',dataSource:'AKShare',mode:'after-close'}));
 researchRouter.get('/stats',async(req,res)=>{const {rows}=await pool.query("SELECT (SELECT count(*)::int FROM app_conversations WHERE owner_id=$1) AS conversations,count(*) FILTER(WHERE kind='analysis')::int AS analysis,count(*) FILTER(WHERE kind='backtest')::int AS backtests FROM agent_tasks WHERE owner_id=$1 AND deleted_at IS NULL",[req.user.id]);res.json(rows[0]);});
 const conversationView=c=>c?{id:c.id,title:c.title,context:c.context,createdAt:c.created_at,updatedAt:c.updated_at}:null;
