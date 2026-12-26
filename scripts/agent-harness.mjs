@@ -1,4 +1,4 @@
-import { routeSkills } from './agent-skill-router.mjs'
+import { routePstack, routeSkills } from './agent-skill-router.mjs'
 import { captureRed, captureGreen, validatePair } from './agent-proof.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -127,6 +127,21 @@ async function verify(command, index) {
   return { command, code, durationMs, log, executed, digest: digest(tail) }
 }
 
+function checkPstack(title, route) {
+  const work = routePstack(title, route)
+  const delivery = routePstack(title, route, 'delivery')
+  for (const path of [...work, ...delivery]) {
+    const file = new URL(`../${path}`, import.meta.url)
+    if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw Error(`missing pstack reference: ${path}`)
+    const header = /^---\r?\n([\s\S]*?)\r?\n---\r?$/m.exec(readFileSync(file, 'utf8'))
+    const names = header?.[1].split(/\r?\n/).filter(line => line.startsWith('name:'))
+    if (header?.index !== 0 || names.length !== 1 || names[0] !== `name: ${path.split('/').at(-2)}`) {
+      throw Error(`invalid pstack name: ${path}`)
+    }
+  }
+  if (delivery.length) console.log(`pstack delivery: ${delivery.join(', ')}`)
+}
+
 function audit() {
   if (process.argv.length !== 3) throw Error('usage: audit')
   if (existsSync(lock)) throw Error('harness busy')
@@ -138,6 +153,7 @@ function audit() {
   if (!task.title?.trim() || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(task.base)) throw Error('invalid checkpoint')
   if (task.head !== head()) throw Error('stale HEAD')
   const current = snapshot(task)
+  checkPstack(task.title, routeSkills(task.title, current.files, current.impact))
   validateEvidence(task, current)
   if (existsSync(lock) || readFileSync(checkpoint, 'utf8') !== raw) throw Error('checkpoint changed during audit')
   console.log(`audit passed: ${current.impact.commands.length} checks`)
@@ -293,6 +309,8 @@ async function main() {
   console.log(`${task.title} | ${task.branch} ${before.head.slice(0, 10)} | ${task.status}${stale ? ' (stale)' : ''} | ${before.files.length} files | ${before.impact.level}`.slice(0, 400))
   if (action === 'resume' || action === 'start') {
     console.log(`skills ${route.level}/${route.kind}: ${route.skills.join(', ')} | ${route.debug?'diagnose ':''}${route.critical?'red required ':''}see .agents/protocols/superpowers.md`)
+    const refs = routePstack(task.title, route)
+    if (refs.length) console.log(`pstack: ${refs.join(', ')}`)
     const { moduleContext } = await import('./agent-index.mjs')
     console.log(JSON.stringify(before.impact).slice(0, 1200))
     console.log(JSON.stringify(moduleContext(task.title, before.files)).slice(0, 600))
@@ -304,6 +322,7 @@ async function main() {
   }
   const started = performance.now()
   await enforceArchitecture(before)
+  checkPstack(task.title, route)
   if (action === 'finish' && !fresh && reusable(task, before)) {
     const updatedAt = Date.now()
     save({ ...task, status: 'finished', delivery:'checks-passed', tokens: tokens ?? task.tokens, reused: true,

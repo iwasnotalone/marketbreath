@@ -41,3 +41,21 @@ export function routeSkills(title, files = [], impact = {}) {
   skills.push(verify);
   return { level, kind, skills, critical, debug };
 }
+
+// Only fixed names may become paths; titles are classification hints, never filenames.
+export function routePstack(title, route, stage = 'work') {
+  if (route.level === 'S' || stage === 'quick') return [];
+  const refs = (...names) => names.map(name => `.agents/pstack/skills/${name}/SKILL.ref.md`);
+  const sequence = 'principle-sequence-verifiable-units';
+  const behavior = 'principle-test-behavior-not-implementation';
+  if (stage === 'delivery') return refs('principle-prove-it-works');
+  if (route.debug) return refs('principle-fix-root-causes', 'tdd');
+  if (/迁移|切换框架|\bmigrat(?:e|ing|ion)s?\b/i.test(title)) {
+    return refs('principle-migrate-callers-then-delete-legacy-apis', 'blast-radius');
+  }
+  if (route.kind === 'refactor') return refs('blast-radius', behavior);
+  if (/并行|多智能体|多\s*agent|\b(?:parallel|swarm|multi[- ]agent)\b/i.test(title)) return refs('swarm', sequence);
+  if (route.skills.includes('brainstorming')) return refs('sharpen', sequence);
+  if (route.kind === 'feature' || route.critical) return refs('tdd', behavior);
+  return refs('how');
+}

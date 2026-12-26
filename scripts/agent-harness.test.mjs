@@ -187,6 +187,34 @@ test('audit is read-only and requires exact finished evidence', t => {
   assert.match(run(false, 'audit'), /HEAD/)
 })
 
+test('pstack rechecks local references before reuse and during read-only audit', t => {
+  const { cwd, run, write, state } = runner(t, ['git','diff','--check'])
+  write('.git/info/exclude', '.runtime/\n.agents/\n')
+  const ref = name => `.agents/pstack/skills/${name}/SKILL.ref.md`
+  const copy = name => {
+    mkdirSync(join(cwd, '.agents/pstack/skills', name), { recursive: true })
+    write(ref(name), readFileSync(new URL(`../${ref(name)}`, import.meta.url)))
+  }
+  const proof = 'principle-prove-it-works'
+  assert.ok(run(true, 'start', '新增入口').includes(ref('tdd')))
+  write('entry.js', 'export const entry = 1')
+  assert.ok(run(true, 'resume').includes(ref('tdd')))
+  copy('tdd')
+  copy(proof)
+  assert.match(run(false, 'check'), /principle-test-behavior-not-implementation/)
+  copy('principle-test-behavior-not-implementation')
+  run(true, 'check')
+  rmSync(join(cwd, ref(proof)))
+  assert.match(run(false, 'finish'), /principle-prove-it-works/)
+  copy(proof)
+  assert.match(run(true, 'finish'), /reused/)
+  const saved = state()
+  run(true, 'audit')
+  write(ref('tdd'), '---\nname: wrong\n---\nname: tdd\n')
+  assert.match(run(false, 'audit'), /tdd/)
+  assert.deepEqual(state(), saved)
+})
+
 test('pickup is read-only and finish reuses audited check evidence', t => {
   const { run, state, write } = runner(t, ['git','diff','--check'])
   assert.match(run(true, 'start', 'docs'), /INDEX:docs/)
