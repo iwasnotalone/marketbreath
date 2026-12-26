@@ -1,5 +1,17 @@
 # 变更日志
 
+## DEV-084 研究记忆与任务执行迁移（2026-12-26）
+
+- 需求：迁移平台消费调度与研究接口，保留双栈原契约和隔离
+- TASK-8401 · compact 与 worker 严格类型迁移（`38382a0c59`）
+- TASK-8404 · 平台队列调度迁移（`092b7ca159`）
+- TASK-8403 · 反向与形态研究原生接管（`a8affe3cac`）
+- TASK-8402 · 研究记忆与召回原生接管（`6168ce690e`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；node --test server/compact.test.mjs、server/worker.test.mjs、server/dispatcher.test.mjs、server/reverse-study.test.mjs、server/shape-pool.test.mjs、server/study-controller.test.mjs、server/research-memory.test.mjs、server/recall.test.mjs、server/research-context.test.mjs、server/memory-controller.test.mjs 全绿；typecheck:server 与 typecheck 均 exit 0。全量 server 262 通过、3 环境失败（auth 并跑时序、lab 快照根 safe-delete 预算、Windows 沙箱，均与本次迁移无关）、1 跳过。不代表已部署，真实 RabbitMQ/PG/Python worker 联调按隔离夹具约束未执行。
+- Git 范围：`71352cc042..6168ce690e`；回滚参考：`71352cc042`。
+
 ## DEV-083 项目级 pstack（离线）
 
 - 入口 `.agents/README.md` → `.agents/pstack/README.md`；Harness start/resume 提示，check/finish/audit 校验所选引用，不自动执行第三方工具。无业务 UI 或部署变更。
