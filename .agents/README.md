@@ -1,5 +1,7 @@
 # 分级开发
 
+非 S 任务按 [项目内 pstack](pstack/README.md) 读取 Harness 推荐的参考文档，按阶段应用到现有任务，不另起队列。
+
 **M+ 必读：[架构治理与验收](../docs/api/dev-073.md)**。由 Agent 随现有流程审查；S 级 quick 不变。
 
 S 仅限[低风险小改](../docs/api/dev-067.md)：单 Agent，不写规格、不入队、不另建工作树、不派 reviewer 或 QA。只暂存自己的修改，运行 `npm run -s harness -- quick "标题"`，核对并暂存自动生成的日志后仅提交本次文件。
