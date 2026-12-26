@@ -1,8 +1,8 @@
 # 近期进度
 
-- DEV-084 进行中（集成树现 092b7ca，未推送）。TASK-8401（compact/worker 严格 TS，38382a0）与 TASK-8404（dispatcher 严格 TS，092b7ca）已完成独立委派+独立审查+独立 QA 并集成 DONE：实现者/审查者/QA 均为独立 hermes chat --oneshot 真进程（开发者 /dev084/backend-8401、/dev084/backend-8404；审查 reviewer-8401=local-289768ec、reviewer-8404=local-a13a2d77；QA qa-8401=local-e6724ed5、qa-8404=local-f5a9eb26），全部 pass；专项+typecheck:server 通过，真实 RabbitMQ/PG 联调因夹具约束/无 docker 明确未执行。
-- TASK-8402（记忆召回原生 Nest）与 TASK-8403（反向形态原生 Nest）实现进程仍在运行（proc_ef322c8a、proc_daa861c），尚未 handoff。完成后按同流程 reviewer/QA/integrate。dev-085.yaml（本地 SQLite 仓储、嵌入重排）已建规格待 plan。
+- DEV-084 已完成（集成树 5f113d7，未推送）。TASK-8401/8402/8403/8404 全部 DONE：compact/worker、调度器、反向/形态、记忆/召回四个域严格 TS + 原生 Nest 迁移，均经独立实现者+审查者+QA（各自独立 hermes chat --oneshot 真进程）三身份验收 pass。专项测试全绿、typecheck:server 与 client typecheck 均 exit 0。全量 server 262 通过、3 环境失败（auth 并跑时序、lab 快照根 safe-delete 预算、Windows 沙箱，均与迁移无关）、1 跳过。真实 RabbitMQ/PG/Python worker 联调按隔离夹具约束未执行。详见 CHANGELOG 与 specs/dev-084.yaml。
 - 已核实 server/platform/compact.mjs 是 RabbitMQ 跨队列串行消费者（非研究上下文文本裁剪），平台研究上下文在 server/modules/research/context.service.ts，旧版裁剪在 chat-context.mjs。
+- dev-085.yaml（本地 SQLite 研究仓储、平台嵌入重排严格 TS）已建规格待 plan，为下一批迁移切片。
 
 - DEV-083：项目内离线 pstack 推荐与交付引用检查，见 docs/api/dev-083.md。与 DEV-082 的业务迁移独立。
 
