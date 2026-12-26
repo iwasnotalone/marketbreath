@@ -9,7 +9,7 @@ import {once} from 'node:events';
 import {setTimeout as delay} from 'node:timers/promises';
 import {randomUUID,createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {ResearchStore} from './research-store.mjs';
+import {ResearchStore} from './modules/research/sqlite-research.repository.ts';
 test('direct mock login auto-registers, persists sessions, isolates data and protects admin access',{timeout:60000},async()=>{
  const directory=mkdtempSync(path.join(tmpdir(),'fupan-auth-test-'));
  const research=new ResearchStore(path.join(directory,'research.sqlite'));

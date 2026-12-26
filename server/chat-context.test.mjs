@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resolveStock,conversationHistory} from './chat-context.mjs';
-import {ResearchStore} from './research-store.mjs';
+import {ResearchStore} from './modules/research/sqlite-research.repository.ts';
 import {mainBoardPattern,analysisPattern} from './stock-scope.mjs';
 test('ChiNext is supported for analysis but not main-board backtests',()=>{
   for(const code of ['300308','301001']){assert.equal(resolveStock(`${code}咋样`).symbol,code);assert.ok(analysisPattern.test(code));assert.ok(!mainBoardPattern.test(code));}
