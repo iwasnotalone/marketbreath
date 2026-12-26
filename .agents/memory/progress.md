@@ -1,5 +1,8 @@
 # 近期进度
 
+- DEV-084 进行中（集成树 43fcd17 含规格/决策，未推送）：将全量迁移按独立域拆为严格 TS 切片。已核实 server/platform/compact.mjs 是 RabbitMQ 跨队列串行消费者（非研究上下文文本裁剪），平台研究上下文已在 server/modules/research/context.service.ts，旧版裁剪在 chat-context.mjs。规格 specs/dev-084.yaml 建 TASK-8401..8404（compact/worker、记忆召回、反向形态、调度器），dev-085.yaml 待 plan（本地 SQLite 仓储、嵌入重排）。
+- 本会话一次性委派额度 1/2 已耗尽，不能用自建 hermes chat 冒充独立实现/审查/QA 身份。实现已另用独立 hermes chat --oneshot 真进程派发（proc_e89fb0a3、proc_12b8e144、proc_ef322c8a、proc_daa861c 对应 8401..8404），其中 8401 已落地 compact 服务接线与 worker.test.mjs，8404 有 dispatcher.test.mjs，8402/8403 尚未动。后续会话：等进程输出→handoff→verify(reviewer/qa)→integrate，评审/QA 需重新取得真实独立委派额度。
+
 - DEV-083：项目内离线 pstack 推荐与交付引用检查，见 docs/api/dev-083.md。与 DEV-082 的业务迁移独立。
 
 - DEV-081：认证和会话迁移到原生 Nest 模块；专项通过，研究室两项环境失败已与基线对照，详见 docs/api/dev-081.md。

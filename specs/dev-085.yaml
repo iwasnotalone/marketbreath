@@ -1,0 +1,21 @@
+name: DEV-085 研究持久化与重排适配迁移
+requirements: [迁移独立的本地研究仓储与平台重排，保留历史和查询契约]
+design: SQLite 沿用 DatabaseSync 和旧表升级路径，平台复用现有上下文服务，按原条件动态加载可选提取器；不合并两栈历史轮数，不修改交易规则。
+acceptance:
+  AC-01: 本地仓储重启恢复、旧表、归属、事件游标与对话顺序不变
+  AC-02: 平台向量重排保持惰性加载、相似度、降级和证据预算
+tasks:
+  - id: TASK-8501
+    role: backend
+    title: 本地研究 SQLite 仓储严格类型化
+    objective: 迁移研究持久化与所有调用者，验证隔离临时库重启与历史升级，平台路径不变
+    writeScope: [server/research-store.mjs, server/modules/research/sqlite-research.repository.ts, server/modules/research/sqlite-research.types.ts, server/research.mjs, server/auth.test.mjs, server/chat-context.test.mjs, server/research-store.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/research-store.test.mjs", "node --test server/chat-context.test.mjs", "node --test server/auth.test.mjs"]
+  - id: TASK-8502
+    role: backend
+    title: 平台本地嵌入重排严格类型化
+    objective: 上下文服务直接调用类型化适配器，保留排序与失败语义，仅注入离线提取器验收
+    writeScope: [server/platform/embed-rerank.mjs, server/modules/research/embedding.service.ts, server/modules/research/context.service.ts, server/embed-rerank.test.mjs, server/retrieve.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/embed-rerank.test.mjs", "node --test server/retrieve.test.mjs", "node --test server/research-context.test.mjs"]
