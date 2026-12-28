@@ -45,6 +45,6 @@ test('password registration, login, profile, password change, logout, themes and
   await page.getByRole('button',{name:'退出登录',exact:true}).click();await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByLabel('手机号')).toBeVisible();await expect(page.getByRole('navigation')).toHaveCount(0);await page.screenshot({path:'artifacts/login-dark-mobile.png',fullPage:true});
   await login(newPassword);
-  await expect(page).toHaveURL(/\/analysis$/);await page.reload();await expect(page.getByLabel('聊天消息')).toBeVisible();await expect(page.locator('.welcome-prompts')).toBeHidden();await expect(page.locator('.chat-suggestions')).toHaveCount(0);await expect(page.getByLabel('聊天消息')).toHaveJSProperty('tagName','INPUT');await expect(page.getByText('分析设置',{exact:false})).toHaveCount(0);
+  await expect(page).toHaveURL(/\/analysis$/);await page.reload();await expect(page.getByLabel('聊天消息')).toBeVisible();await expect(page.locator('.welcome-prompts')).toBeHidden();await expect(page.locator('.chat-suggestions')).toHaveCount(0);await expect(page.getByLabel('聊天消息')).toHaveJSProperty('tagName','TEXTAREA');await expect(page.getByText('分析设置',{exact:false})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
