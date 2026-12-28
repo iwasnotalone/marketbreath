@@ -4,12 +4,16 @@ import {useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link} from 'react-router-dom';
 import {Header} from '../components/Header';
-import {useAuth} from '../auth';
+import {useAuth,type User} from '../auth';
 import {api} from '../research';
 export const actionNames:Record<string,string>={register:'注册账号',login:'登录',logout:'退出登录',profile:'更新资料',logout_others:'退出其他设备',change_password:'修改密码',chat:'股票对话',analysis:'股票分析',backtest:'策略回测',feedback:'提交用户反馈'};
 export const formatTime=(s:string)=>new Date(s).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
 export type UsageEvent={id:number;action:string;status:number;duration_ms:number;created_at:string;phone?:string};
-export default function AccountPage(){const billing=usePlatformBilling();const user=useAuth().data!.user!;const client=useQueryClient();const [nickname,setNickname]=useState(user.nickname);const [busy,setBusy]=useState('');const [notice,setNotice]=useState('');const [error,setError]=useState('');
+export default function AccountPage(){
+  const user=useAuth().data?.user;
+  return user ? <AccountDetails key={user.id} user={user}/> : null;
+}
+function AccountDetails({user}:{user:User}){const billing=usePlatformBilling();const client=useQueryClient();const [nickname,setNickname]=useState(user.nickname);const [busy,setBusy]=useState('');const [notice,setNotice]=useState('');const [error,setError]=useState('');
  const stats=useQuery({queryKey:['account-stats'],queryFn:()=>api<{conversations:number;analysis:number;backtests:number}>('/api/research/stats')});const usage=useQuery({queryKey:['my-usage'],queryFn:()=>api<{events:UsageEvent[]}>('/api/auth/usage')});
  const [currentPassword, setCurrentPassword] = useState('');
  const [newPassword, setNewPassword] = useState('');
