@@ -1,0 +1,13 @@
+name: DEV-088-FIXTURE 登录布局的离线浏览器夹具
+requirements: [DEV-088 的 Node 测试环境归属 e2e，保持 src 不使用 Node API]
+design: 复用项目 Playwright 与入口 CSS，提供隔离浏览器和尺寸断言上下文，组件测试仅声明场景，禁止修改架构门禁
+acceptance:
+  AC-01: 真实样式按入口顺序加载，普通研究表单移动双栏不受影响，浏览器关闭
+tasks:
+  - id: TASK-8802
+    role: qa
+    title: 提供组件布局离线浏览器夹具
+    objective: 为 TASK-8801 分离 Node 运行环境和页面断言，夹具自测真实共享网格
+    writeScope: [e2e/layout-fixture.mjs, e2e/research-grid.test.mjs]
+    covers: [AC-01]
+    validation: ["npm run build"]
