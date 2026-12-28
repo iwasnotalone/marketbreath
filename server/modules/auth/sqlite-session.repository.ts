@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NextFunction, Response } from 'express';
@@ -17,18 +17,25 @@ CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NU
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,expires_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS usage_events(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,action TEXT NOT NULL,status INTEGER NOT NULL,duration_ms INTEGER NOT NULL,created_at TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS usage_user ON usage_events(user_id,created_at);
-CREATE TABLE IF NOT EXISTS otp_challenges(phone TEXT NOT NULL,purpose TEXT NOT NULL,salt TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,sent_at INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,used INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(phone,purpose));`);
+CREATE INDEX IF NOT EXISTS usage_user ON usage_events(user_id,created_at);`);
 for (const [column,definition] of [['role',"TEXT NOT NULL DEFAULT 'user'"],['phone','TEXT']]) {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c=>c.name===column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} ${definition}`);
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_phone ON users(phone)');
 
+function write<T>(operation:()=>T):T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result=operation();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) { db.exec('ROLLBACK'); throw error; }
+}
 const attempts = new Map<string,{count:number; until:number}>();
 export const sessions = {
   stack:'sqlite', passwords:sqliteRepository(db),
   lookup(digest) {
-    const row = db.prepare('SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id WHERE token_hash=? AND expires_at>?').get(digest,Date.now());
+    const row = db.prepare('SELECT id,phone,nickname,role,created_at FROM users JOIN sessions ON users.id=sessions.user_id WHERE token_hash=? AND expires_at>?').get(digest,Date.now());
     return (row as LoginUser | undefined) ?? null;
   },
   limit(address,path,account) {
@@ -42,37 +49,39 @@ export const sessions = {
     }
     return null;
   },
-  challenge(phone,purpose) {
-    const now = Date.now();
-    const previous = db.prepare('SELECT sent_at FROM otp_challenges WHERE phone=? ORDER BY sent_at DESC LIMIT 1').get(phone);
-    if (previous && now-Number(previous.sent_at)<60000) return Math.ceil((60000-now+Number(previous.sent_at))/1000);
-    const salt = randomBytes(16).toString('hex');
-    db.prepare(`INSERT INTO otp_challenges VALUES(?,?,?,?,?,?,0,0) ON CONFLICT(phone,purpose) DO UPDATE SET
-      salt=excluded.salt,digest=excluded.digest,expires_at=excluded.expires_at,sent_at=excluded.sent_at,attempts=0,used=0`)
-      .run(phone,purpose,salt,hash(salt+'111111'),now+300000,now);
-    return null;
+  register(phone,nickname,encoded) {
+    // Both unique keys reserve the number, including username-only legacy users.
+    db.prepare(`INSERT INTO users(id,username,nickname,password,created_at,phone,role)
+      SELECT ?,?,?,?,?,?,'user' WHERE NOT EXISTS (SELECT 1 FROM users WHERE phone=? OR username=?)
+      ON CONFLICT DO NOTHING`).run(randomUUID(),phone,nickname,encoded,new Date().toISOString(),phone,phone,phone);
   },
-  findOrCreate(phone,nickname) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const lookup = db.prepare('SELECT * FROM users WHERE phone=?');
-      const existing = lookup.get(phone);
-      if (!existing) db.prepare('INSERT INTO users(id,username,nickname,password,created_at,phone) VALUES(?,?,?,?,?,?)')
-        .run(randomUUID(),phone,nickname,'!otp-only',new Date().toISOString(),phone);
-      const user = (existing || lookup.get(phone)) as LoginUser;
-      db.exec('COMMIT');
-      return {user,created:!existing};
-    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  replace(phone,encoded,expected) {
+    return write(()=>{
+      const rows=db.prepare('SELECT id,phone,password FROM users WHERE phone=? OR username=?').all(phone,phone);
+      if (rows.length!==1) return false;
+      const row=rows[0];
+      if (row.phone!=null && row.phone!==phone) return false;
+      if (expected && (expected.id!==row.id || expected.hash!==row.password || !db.prepare(
+        'SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?').get(expected.session,row.id,Date.now()))) return false;
+      db.prepare('UPDATE users SET password=?,phone=? WHERE id=?').run(encoded,phone,row.id);
+      db.prepare('DELETE FROM sessions WHERE user_id=?').run(row.id);
+      return true;
+    });
   },
-  rotate(previous,digest,id) {
-    db.prepare('DELETE FROM sessions WHERE token_hash=? OR expires_at<=?').run(previous,Date.now());
-    db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest,id,Date.now()+30*86400000);
+  rotate(previous,digest,id,expectedHash) {
+    return write(()=>{
+      const user=db.prepare('SELECT id,phone,nickname,role,created_at FROM users WHERE id=? AND password=?').get(id,expectedHash);
+      if (!user) return null;
+      db.prepare('DELETE FROM sessions WHERE token_hash=? OR expires_at<=?').run(previous,Date.now());
+      db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest,id,Date.now()+30*86400000);
+      return user as LoginUser;
+    });
   },
   revoke(digest) { db.prepare('DELETE FROM sessions WHERE token_hash=?').run(digest); },
   revokeOthers(id,digest) { db.prepare('DELETE FROM sessions WHERE user_id=? AND token_hash<>?').run(id,digest); },
   rename(id,nickname) {
     db.prepare('UPDATE users SET nickname=? WHERE id=?').run(nickname,id);
-    return db.prepare('SELECT * FROM users WHERE id=?').get(id) as LoginUser | undefined;
+    return db.prepare('SELECT id,phone,nickname,role,created_at FROM users WHERE id=?').get(id) as LoginUser | undefined;
   },
   usage(id) {
     return db.prepare('SELECT id,action,status,duration_ms,created_at FROM usage_events WHERE user_id=? ORDER BY id DESC LIMIT 30').all(id);
@@ -88,7 +97,7 @@ export function requireAuth(req: AuthRequest,res: Response,next: NextFunction) {
   if (authorize(req,res,sessionUser(req))) next();
 }
 const actions: Record<string,string> = {
-  '/api/auth/code':'request_code','/api/auth/register':'register','/api/auth/login':'login',
+  '/api/auth/change-password':'change_password','/api/auth/register':'register','/api/auth/login':'login',
   '/api/auth/logout':'logout','/api/auth/profile':'profile','/api/auth/logout-others':'logout_others',
   '/api/research/chat':'chat','/api/research/analysis':'analysis','/api/research/backtests':'backtest'
 };

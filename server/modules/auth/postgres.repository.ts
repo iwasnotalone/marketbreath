@@ -1,6 +1,6 @@
 import type { Credential, LoginUser, PasswordRepository } from './auth.service.ts';
 
-interface Database {
+export interface Database {
   query<Row>(sql: string, params: string[]): Promise<{ rows: Row[] }>;
 }
 
