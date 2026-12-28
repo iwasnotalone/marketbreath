@@ -18,15 +18,15 @@ test('request quotas work without prices and bound abuse independently of token 
     const age=()=>db.query("UPDATE ai_budgets SET created_at=now()-interval '4 seconds'");
     await t.test('multiple calls including missing usage cost exactly one count',async()=>{
       const id=await b.begin(owner,'analysis','deepseek');
-      assert.equal((await b.summary(owner)).remaining,99);
+      assert.equal((await b.summary(owner)).remaining,9);
       for(const usage of [null,{input_tokens:5000,output_tokens:1000}]){const c=await b.before(id,'answer','fixture');await b.after(c.callId,usage);}
       await b.settle(id);await b.settle(id);
-      const s=await b.summary(owner);assert.equal(s.remaining,99);assert.equal(s.records[0].status,'settled');assert.equal(s.records[0].credits,1);
+      const s=await b.summary(owner);assert.equal(s.remaining,9);assert.equal(s.records[0].status,'settled');assert.equal(s.records[0].credits,1);
     });
     await t.test('no invocation and definitive rejection refund; uncertain execution consumes one',async()=>{
-      await reset();let id=await b.begin(owner,'summary','deepseek');await b.settle(id);assert.equal((await b.summary(owner)).remaining,100);await age();
-      id=await b.begin(owner,'summary','deepseek');const c=await b.before(id,'answer','fixture');await b.after(c.callId,null,{definitive:true});await b.settle(id);assert.equal((await b.summary(owner)).remaining,100);await age();
-      id=await b.begin(owner,'summary','deepseek');await b.before(id,'answer','fixture');await db.query("UPDATE ai_budgets SET created_at=now()-interval '12 minutes' WHERE id=$1",[id]);await b.recover();assert.equal((await b.summary(owner)).remaining,99);assert.equal((await b.summary(owner)).records[0].status,'settled');
+      await reset();let id=await b.begin(owner,'summary','deepseek');await b.settle(id);assert.equal((await b.summary(owner)).remaining,10);await age();
+      id=await b.begin(owner,'summary','deepseek');const c=await b.before(id,'answer','fixture');await b.after(c.callId,null,{definitive:true});await b.settle(id);assert.equal((await b.summary(owner)).remaining,10);await age();
+      id=await b.begin(owner,'summary','deepseek');await b.before(id,'answer','fixture');await db.query("UPDATE ai_budgets SET created_at=now()-interval '12 minutes' WHERE id=$1",[id]);await b.recover();assert.equal((await b.summary(owner)).remaining,9);assert.equal((await b.summary(owner)).records[0].status,'settled');
     });
     await t.test('daily and extra counts exhaust; next Shanghai day renews daily allowance',async()=>{
       await reset({dailyCredits:1});await db.query('INSERT INTO ai_accounts(owner_id,bonus_credits) VALUES($1,1)',[owner]);
@@ -39,19 +39,18 @@ test('request quotas work without prices and bound abuse independently of token 
       await assert.rejects(b.begin(other,'summary','deepseek'),/全站/);await b.settle(both.find(x=>x.status==='fulfilled').value);
       await assert.rejects(b.begin(owner,'summary','deepseek'),/频繁/);await age();await assert.rejects(b.begin(owner,'summary','deepseek'),/全站/);
     });
-    await t.test('only the designated active admin can exceed personal request limits',async()=>{
+    await t.test('admin role alone grants exemption without any per-user flag',async()=>{
       await reset({dailyCredits:0,maxCalls:1});
       assert.equal((await b.summary(owner)).unlimited,false);
-      await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[owner]);
       await assert.rejects(b.begin(owner,'analysis','deepseek'),/额度不足/);
-      await db.query('INSERT INTO ai_accounts(owner_id,request_exempt) VALUES($1,true),($2,true) ON CONFLICT(owner_id) DO UPDATE SET request_exempt=true',[owner,other]);
+      await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[owner]);
       assert.equal((await b.summary(owner)).unlimited,true);
-      await assert.rejects(b.begin(other,'analysis','deepseek'),/额度不足/);
       const id=await b.begin(owner,'analysis','deepseek');
       for(let i=0;i<8;i++){const c=await b.before(id,'answer','fixture');await b.after(c.callId,null);}
       await db.query("UPDATE app_users SET role='user' WHERE id=$1",[owner]);
       await assert.rejects(b.before(id,'answer','fixture'),/次数上限/);
       await b.settle(id);assert.equal((await b.summary(owner)).bonus,0);
+      await assert.rejects(b.begin(other,'analysis','deepseek'),/额度不足/);
       await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[owner]);
       await db.query('UPDATE ai_accounts SET disabled=true WHERE owner_id=$1',[owner]);
       await assert.rejects(b.begin(owner,'analysis','deepseek'),/暂停/);

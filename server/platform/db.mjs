@@ -25,5 +25,9 @@ export async function migrate(db=pool) {
       await client.query(await readFile(new URL('./migrations/003-rule-controls.sql',import.meta.url),'utf8'));
       await client.query("INSERT INTO app_migrations(name) VALUES('003-rule-controls')");
     }
+    if(!(await client.query("SELECT 1 FROM app_migrations WHERE name='004-quota-defaults'")).rowCount){
+      await client.query(await readFile(new URL('./migrations/004-quota-defaults.sql',import.meta.url),'utf8'));
+      await client.query("INSERT INTO app_migrations(name) VALUES('004-quota-defaults')");
+    }
   },db);
 }

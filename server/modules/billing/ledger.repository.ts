@@ -21,7 +21,7 @@ export async function settings(c:Client){
 }
 export async function account(c:Client,owner:string){
   await c.query('INSERT INTO ai_accounts(owner_id) VALUES($1) ON CONFLICT DO NOTHING',[owner]);
-  return (await c.query<Account>("SELECT a.*, (a.request_exempt AND NOT a.disabled AND u.role='admin') AS exempt FROM ai_accounts a JOIN app_users u ON u.id=a.owner_id WHERE a.owner_id=$1",[owner])).rows[0];
+  return (await c.query<Account>("SELECT a.*, (NOT a.disabled AND u.role='admin') AS exempt FROM ai_accounts a JOIN app_users u ON u.id=a.owner_id WHERE a.owner_id=$1",[owner])).rows[0];
 }
 export async function dailyUsed(c:Client,owner:string){
   return (await c.query<{used:number}>("SELECT coalesce(sum(CASE WHEN status='settled' THEN least(credits,daily_reserved) ELSE daily_reserved END),0)::int AS used FROM ai_budgets WHERE owner_id=$1 AND day=(now() AT TIME ZONE 'Asia/Shanghai')::date",[owner])).rows[0].used;

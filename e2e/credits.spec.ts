@@ -9,14 +9,14 @@ test('admin configures user quota and user sees balance; disabled account cannot
   try{
     expect((await page.request.get('/api/admin/billing')).status()).toBe(403);
     await page.goto('/account');await expect(page.getByRole('heading',{name:'AI 使用额度'})).toBeVisible();
-    await expect(page.locator('.credit-note')).toContainText('100');
+    await expect(page.locator('.credit-note')).toContainText('10');
     await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[account.id]);
     await page.goto('/admin');await page.getByRole('button',{name:'用量与额度',exact:true}).click();
     await page.getByText('用户额度管理',{exact:true}).click();await page.getByLabel('选择用户',{exact:true}).selectOption(account.id);
     await page.getByLabel('个人每日次数（留空跟随全站）').fill('25');await page.getByLabel('本次增加额外次数').fill('15');
     await page.getByLabel('暂停此用户 AI 调用').check();await page.getByRole('button',{name:'保存用户额度',exact:true}).click();await expect(page.getByRole('status')).toContainText('已保存');
     await page.getByText('全站使用限制',{exact:true}).click();
-    await expect(page.getByLabel('每人每日 AI 次数',{exact:true})).toHaveValue('100');await expect(page.getByLabel('全站每日 AI 次数')).toHaveValue('500');
+    await expect(page.getByLabel('每人每日 AI 次数',{exact:true})).toHaveValue('10');await expect(page.getByLabel('全站每日 AI 次数')).toHaveValue('500');
     await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:'artifacts/admin-credits.png',fullPage:true});
     await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
     await db.query("UPDATE app_users SET role='user' WHERE id=$1",[account.id]);

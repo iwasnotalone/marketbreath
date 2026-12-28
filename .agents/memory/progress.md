@@ -1,5 +1,7 @@
 # 近期进度
 
+- DEV-090：AI 额度规则随部署生效。普通用户每日 10 次（原 100），管理员按 role 自动免除个人次数与单任务调用次数上限，去 request_exempt 特例；本地 PG 与阿里云 SQLite 生产同规则（新增 SQLite 计费账本），保留全局成本安全限额与暂停；幂等迁移 004、CHANGELOG、隔离回归（第 11 次阻止/管理员超 10 次/重启不重置）。见 docs/api/dev-090.md、docs/decisions/DEV-090.md。未部署、未跑平台 UI e2e。
+
 - DEV-087：双栈统一密码登录、注册、改密与本地重置。操作及独立验收边界见 docs/api/dev-087.md；不涉及部署。
 - DEV-084 已完成（集成树 5f113d7，未推送）。TASK-8401/8402/8403/8404 全部 DONE：compact/worker、调度器、反向/形态、记忆/召回四个域严格 TS + 原生 Nest 迁移，均经独立实现者+审查者+QA（各自独立 hermes chat --oneshot 真进程）三身份验收 pass。专项测试全绿、typecheck:server 与 client typecheck 均 exit 0。全量 server 262 通过、3 环境失败（auth 并跑时序、lab 快照根 safe-delete 预算、Windows 沙箱，均与迁移无关）、1 跳过。真实 RabbitMQ/PG/Python worker 联调按隔离夹具约束未执行。详见 CHANGELOG 与 specs/dev-084.yaml。
 - 已核实 server/platform/compact.mjs 是 RabbitMQ 跨队列串行消费者（非研究上下文文本裁剪），平台研究上下文在 server/modules/research/context.service.ts，旧版裁剪在 chat-context.mjs。
