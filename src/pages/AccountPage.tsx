@@ -26,7 +26,8 @@ function AccountDetails({user}:{user:User}){const billing=usePlatformBilling();c
        if (key.startsWith('chat-draft-')) sessionStorage.removeItem(key);
      }
    } finally {
-     client.clear();
+     // Clear on document exit so mounted account queries cannot race the redirect.
+     window.addEventListener('pagehide', () => client.clear(), {once:true});
      window.location.replace('/login');
    }
  }
