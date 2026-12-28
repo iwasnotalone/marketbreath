@@ -110,7 +110,7 @@ DEEPSEEK_BASE_URL=https://api.deepseek.com
 
 新增 API：`GET /api/research/capabilities`、`POST /api/research/analysis`、`POST /api/research/backtests`、`GET /api/research/jobs?kind=analysis|backtest`、`GET /api/research/jobs/:id`、`GET /api/research/jobs/:id/events`、`POST /api/research/jobs/:id/cancel`。
 
-关键文件：`server/research.mjs`（任务与 DeepSeek 编排）、`server/research-store.mjs`（持久化）、`scripts/research_worker.py`（数据与计算）、`src/pages/AnalysisPage.tsx`、`src/pages/BacktestPage.tsx`。
+关键文件：`server/modules/research/research.controller.ts`（研究 HTTP 路由）、`server/modules/research/research.service.ts`（任务与 DeepSeek 编排）、`server/modules/research/sqlite-research.repository.ts`（持久化）、`scripts/research_worker.py`（数据与计算）、`src/pages/AnalysisPage.tsx`、`src/pages/BacktestPage.tsx`。
 
 测试涵盖信号/成交时序、T+1、费用影响、未来价格不影响之前成交、涨停不成交、除权区间拒绝、过时分析禁止给出数量、任务重启恢复。浏览器测试会用真实 AKShare 数据完成分析与回测，并验证桌面、手机和刷新恢复。
 

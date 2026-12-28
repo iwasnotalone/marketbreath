@@ -10,7 +10,7 @@ import { join } from 'node:path';
 if (process.argv[2] !== '--study-child') {
   test('ResearchModule registers StudyController instead of legacy POST handlers', () => {
     const source = readFileSync(new URL('./modules/research/research.module.ts', import.meta.url), 'utf8');
-    assert.match(source, /controllers:\s*\[[^\]]*StudyController/);
+    assert.match(source, /StudyController/);
     assert.doesNotMatch(source, /createReverseStudy|createShapePool|app\.post\(/);
   });
   for (const stack of ['sqlite', 'postgres']) test(`AppModule study HTTP: ${stack}`, () => {
@@ -44,7 +44,7 @@ if (process.argv[2] !== '--study-child') {
   const {NestFactory} = await import('@nestjs/core');
   const {default:express} = await import('express');
   const {AppModule} = await import('./app.module.ts');
-  const {ResearchModule} = await import('./modules/research/research.module.ts');
+  const {ResearchModule,bodyErrors} = await import('./modules/research/research.module.ts');
   assert.ok(Reflect.getMetadata('controllers', ResearchModule)?.some(c => c.name === 'StudyController'));
   const {StudyRunner} = await import('./modules/research/study.runner.ts');
   const auth = postgres ? await import('./platform/auth.mjs') : await import('./auth.mjs');
@@ -66,8 +66,7 @@ if (process.argv[2] !== '--study-child') {
   try {
     const http = app.getHttpAdapter().getInstance();
     http.use(express.json({limit:'512kb'}));
-    await app.get(ResearchModule).mount(http,{auth,platform:postgres ? {readiness:(_req,res)=>res.sendStatus(200)} : null,
-      research:(_req,res)=>res.sendStatus(418)});
+    http.use(['/api/research/reverse-study','/api/research/shape-pool'],bodyErrors);
     const runner = app.get(StudyRunner);
     const inputs = {
       'reverse-study':{cases:[{symbol:'000001',date:'2024-02-29'}],horizon:10,threshold:5},
@@ -104,6 +103,7 @@ if (process.argv[2] !== '--study-child') {
       assert.deepEqual(calls.splice(0),postgres ? Array(8).fill([route+':'+owner,6,60]) : []);
       assert.equal(runs.length,0);
     }
-    assert.equal((await fetch(root+'other')).status,418);
+    // 研究接口已由控制器/平台路由接管，未登录读取统一 401。
+    assert.equal((await fetch(root+'stats')).status,401);
   } finally { await app.close(); }
 }

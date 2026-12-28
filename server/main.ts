@@ -7,7 +7,7 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { AppModule } from './app.module.ts';
 import { loadRuntime } from './infrastructure/runtime.ts';
 import { DailyPicksService } from './modules/daily-picks/daily-picks.service.ts';
-import { ResearchModule } from './modules/research/research.module.ts';
+import { bodyErrors } from './modules/research/research.module.ts';
 
 export async function bootstrap({ host = '0.0.0.0', dist = join(import.meta.dirname, '../dist') } = {}) {
   const runtime = await loadRuntime();
@@ -26,8 +26,8 @@ export async function bootstrap({ host = '0.0.0.0', dist = join(import.meta.dirn
   http.disable('x-powered-by');
   if (runtime.platform) http.use(runtime.platform.requests);
   http.use(express.json({ limit: '512kb' }));
+  http.use(['/api/research/reverse-study', '/api/research/shape-pool'], bodyErrors);
   http.use(runtime.auth.auditUsage);
-  await app.get(ResearchModule).mount(http, runtime);
   await app.listen(Number(process.env.PORT || 3001), host);
   app.get(DailyPicksService).start();
   console.log('Market breadth: http://localhost:' + app.getHttpServer().address().port);
