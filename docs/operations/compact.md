@@ -15,7 +15,7 @@ sudo chown 1000:1000 data  # 先确认镜像 node 的 UID/GID
 swapon --show
 ```
 
-应用共用 `.env`，按需添加模型供应商配置（如 `DEEPSEEK_API_KEY`）。固定生产模式、PostgreSQL、每进程连接池上限 3、关键词重排与 `OTP_MODE=disabled`；不提供模拟验证码。当前短信未配置时不能用验证码登录，不能以就绪检查代替登录验收。Redis 仅限项目私网，无密码，不接入外部网络。
+应用共用 `.env`，按需添加模型供应商配置。固定生产模式、PostgreSQL、每进程连接池上限 3、关键词重排与手机号密码登录。Redis 仅限项目私网，不接入外部网络。不要用就绪检查代替登录验收。
 
 ## 启动与验收
 
@@ -24,15 +24,12 @@ dc() { docker compose -p fupanla-compact -f compose.compact.yaml "$@"; }
 dc config -q && dc up -d --wait postgres redis rabbitmq && dc run --rm --no-deps migrate
 ```
 
-**导入前置条件，不能跳过**：停止旧库写入、备份并核验，另建独立 `./legacy` 可写副本（不能是原目录或链接，确保 SQLite 已 checkpoint，无残留 WAL；镜像 node 用户可读写副本）。首次安装使用空 legacy 目录。首次安装或原先仅验证码登录时，在受信任的服务器 Bash 终端对副本初始化密码；核对手机号，已有密码无需重设。仅首次安装需在副本运行 set-admin；原库角色保持不变。
+**导入前置条件**：停止旧库写入、备份并核验，另建独立 `./legacy` 可写副本（不能是原目录或链接，确保 SQLite 已 checkpoint，无残留 WAL；镜像 node 用户可读写副本）。旧账号无密码时，管理员线下核验账号归属后在可信终端对副本重置，原库角色保持不变。全新空库无需导入，在隔离的回环实例完成普通注册登录并核实身份后才可单独授权管理员。不要按手机号自动授权。
 
 ```bash
 read -rp '手机号：' mobile
-read -rsp '密码：' pw; echo
-printf '%s' "$pw" | dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e AGENT_STACK=sqlite -e DATA_DIR=/legacy web node scripts/set-password.mjs "$mobile"
-unset pw
-# 仅全新建库、明确授权管理员时执行下一行：
-# dc run --rm -T --no-deps -v "$PWD/legacy:/legacy" -e AGENT_STACK=sqlite -e DATA_DIR=/legacy web node scripts/set-admin.mjs "$mobile"
+dc run --rm --no-deps -v "$PWD/legacy:/legacy" -e AGENT_STACK=sqlite -e DATA_DIR=/legacy web node scripts/set-password.mjs "$mobile"
+# 导入完成并启动后，日常重置用 dc exec web node scripts/set-password.mjs "$mobile"
 ```
 
 确保目标是空业务库，不要提前启动 web 或 worker。先预览，核对 users 和 passwordHashes，至少一个可登录的管理员，逐个确认需登录的账号已设置密码；缺失则停止，先修复副本再预览。禁止在运行中的源库执行。仅核对通过才执行 apply。此流程不重置已有 PG 账号。登录会话不迁移。源站重新开放写入后，旧副本不再适合正式切换。
