@@ -18,7 +18,7 @@ powershell -ExecutionPolicy Bypass -File scripts/native.ps1 up
 
 `native-env.mjs` 读取原 `.env` 中的模型配置，生成 `.env.native.local`，将数据库与队列连接指向本机，并禁用 Reranker。原 `.env` 不被覆盖。随机凭据保存在 `.runtime/credentials.json`，不要提交或共享这两个文件。
 
-现有 3001 端口被占用时，启动脚本不会自动停止旧 API；可先使用 `-ApiPort 3002` 联调，再停止旧 API 并切换端口。注册 / 登录使用本地开发验证码 `111111`。
+现有 3001 端口被占用时，启动脚本不会自动停止旧 API；可先使用 `-ApiPort 3002` 联调，再停止旧 API 并切换端口。开发和生产均使用手机号密码，旧账号见[管理员本地重置](api/dev-087.md)。
 
 ## 地址
 

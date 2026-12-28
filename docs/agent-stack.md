@@ -11,7 +11,7 @@ Windows 无 Docker 的本机真实联调可使用 [Windows 原生开发环境](n
 1. 在项目目录将 `.env.example` 复制为 `.env`；已有 `.env` 时补充字段，不覆盖密钥。
 2. 配置 `DEEPSEEK_API_KEY` 用于回答。关键词索引及召回不需要任何模型 Key。默认 `RERANK_METHOD=keyword` 直接使用 PostgreSQL 相关性排序；设为 `embedding` 用本地 `bge-small-zh-v1.5`（经 `HF_ENDPOINT` 下载，懒加载约 10 秒、约 170MB）；设为 `reranker` 需配置 `RERANK_API_KEY`、`RERANK_URL`，核对服务区域和支持参数。API Key 不得放入 `VITE_*`。
 3. 执行 `docker compose up -d --build`。`migrate` 成功退出后 API / Worker 才会启动。
-4. 打开 `http://localhost:3001`，本地 `OTP_MODE=mock` 使用验证码 `111111` 登录。
+4. 打开 `http://localhost:3001/login`，使用手机号和密码。新用户先注册；旧账号无密码或忘密按[重置说明](api/dev-087.md)办理。
 5. 打开“我的交易规则”，填写文字或导入 UTF-8 `.txt` / `.md`，明确勾选约束，保存并等待“可用于分析”。
 6. 打开“股票分析”，选择规则方案并提问。回答可展开规则证据；“查看执行记录”展示固定版本、执行尝试、投递、检索与模型调用。
 7. `docker compose exec web npm run admin -- <已注册手机号>` 设置管理员；管理后台进入“知识索引与任务运行”，或访问 `/operations`。
