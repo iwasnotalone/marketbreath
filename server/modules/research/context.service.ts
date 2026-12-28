@@ -1,7 +1,7 @@
 import type {ResearchContextRepository, Task, Chunk, Constraints, Version} from './context.repository.ts';
 import {assert,AppError,rerankMethod} from '../../platform/config.mjs';
 import {tokens,checkConstraints} from '../../platform/text.mjs';
-import {rerank as embedRerank,loadExtractor} from '../../platform/embed-rerank.mjs';
+import {rerank as embedRerank,loadExtractor} from './embedding.service.ts';
 import {span} from '../../platform/telemetry.mjs';
 import {chatSystemPrompt} from '../../chat-context.mjs';
 

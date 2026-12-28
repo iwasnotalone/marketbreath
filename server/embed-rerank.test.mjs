@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rerank, loadExtractor } from './platform/embed-rerank.mjs';
+import { rerank, loadExtractor } from './modules/research/embedding.service.ts';
 
 // Deterministic bag-of-words embedding over a tiny vocabulary, zero-padded to 512 dims,
 // so cosine similarity is fully predictable and rank order is exact.
@@ -81,7 +81,7 @@ test('a failing extractor rejects so the caller can fall back', async () => {
 });
 
 test('module loads without @xenova/transformers installed (lazy dependency)', async () => {
-  // Importing embed-rerank.mjs at the top of this file already succeeded without the
+  // Importing embedding.service.ts at the top of this file already succeeded without the
   // package present; loading the extractor is the only step that touches it.
   assert.equal(typeof rerank, 'function');
   assert.equal(typeof loadExtractor, 'function');
