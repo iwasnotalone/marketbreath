@@ -1,0 +1,14 @@
+name: DEV-088 登录表单单列修复
+requirements: [修复密码模式并排挤压，保留现有验证码内排，核对 DEV-087 表单兼容]
+design: 复用 AuthPage 与卡片网格，仅展示层限定外层单列；双栈共用前端，能力接口、存储和认证行为不变。不切换服务。
+acceptance:
+  AC-01: 320、390、1440 明暗色手机号与密码上下等宽、提交全宽、无横溢，保留焦点
+  AC-02: OTP 内部同排可操作，不影响其他研究表单，隔离检查 DEV-087 登录注册并记录实测边界
+tasks:
+  - id: TASK-8801
+    role: frontend
+    title: 修复登录卡片网格布局
+    objective: 限定认证表单单列，复核原候选及双主题操作
+    writeScope: [src/components/surfaces.css]
+    covers: [AC-01, AC-02]
+    validation: ["npm run build"]

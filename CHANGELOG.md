@@ -1,5 +1,18 @@
 # 变更日志
 
+## DEV-087 统一手机号密码登录（2026-12-28）
+
+- 需求：开发生产双栈统一，废除模拟验证码与 OTP 绕过（含旧端点与脚本配置）；登录页显式注册设密，账户原密码改密并撤销旧会话；管理员本地隐藏输入重置（不落命令行、不做命令行明文），不按手机号认领或提权。
+- TASK-8701 · 双栈认证与管理员重置（`d1f2efa`，后端 sa-0-c54f413e）
+- TASK-8702 · 密码登录注册与账户改密（`5679afc`，前端 sa-1-d1addb9f）
+- TASK-8704 · 迁移浏览器登录夹具（`8bac9d3`，夹具 local-fe527fdc）
+- TASK-8705 · Compose 登录配置（`2430b95`，devops 附属提交）
+- TASK-8706 · 脚本入口与重置接线（`d7a7822`，quant 附属提交）
+- TASK-8703 · 登录配置与部署迁移（`d5c6269`，coordinator 集成）
+- 涉及页面：登录、账户（注册、改密）
+- 验收：`npm run verify` 全量绿（254 Node 项 253 通过 1 跳过、Python 211 项 OK 跳过 31）；四隔离 Nest 实例（SQLite 开发/生产、PostgreSQL 开发/生产，53741–53744）真实 HTTP + Playwright 桌面/390×844 各 2 次全过；`security.mjs` 四端防冒领/越权/CSRF/限速/并发改密/撤销全过；两栈真实 PTY 隐藏输入重置后登录 200。首轮 reviewer local-878bb2 / QA local-e60802 拒绝后修复退出缓存竞态、Node 断言移出 src、冷启动有界等待；复审 reviewer local-8b9f75 / QA local-fb7d50 通过。未执行 Docker 部署与迁移回退、未连 3001 现网、未调用付费模型。不代表已部署。
+- Git 范围：`927caf1..87dafb4`；回滚参考：`927caf1`。
+
 ## DEV-083 项目级 pstack（离线）
 
 - 入口 `.agents/README.md` → `.agents/pstack/README.md`；Harness start/resume 提示，check/finish/audit 校验所选引用，不自动执行第三方工具。无业务 UI 或部署变更。

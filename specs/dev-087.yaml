@@ -1,0 +1,50 @@
+name: DEV-087 统一手机号密码登录
+requirements: [开发生产双栈相同，禁用验证码，保护已有账号角色与数据，管理员本地隐藏重置]
+design: Nest SessionService 统一规则和 scrypt，SQLite 与 PostgreSQL 原子写入；POST /api/auth/register 接收 phone password nickname可选，统一200 ok不发会话；login 返回 user；change-password 接收 currentPassword newPassword，成功注销全部。沿用普通访问策略，禁止预留提权。
+acceptance:
+  AC-01: 双栈注册防认领、密码登录改密及重置撤会话，8至128字符，CSRF限速防枚举及旧接口拒绝
+  AC-02: 桌面移动显式注册、登录、账户改密、忘密指引和无验证码夹具
+  AC-03: 运行配置、部署恢复和验证记录
+tasks:
+  - id: TASK-8701
+    role: backend
+    title: 双栈认证与管理员重置
+    objective: 统一安全规则移除OTP和迁移服务端测试
+    writeScope: [server/auth.mjs, server/platform/auth.mjs, server/modules/auth/auth.module.ts, server/modules/auth/auth.controller.ts, server/modules/auth/session.service.ts, server/modules/auth/sqlite-session.repository.ts, server/modules/auth/postgres-session.repository.ts, server/modules/auth/auth.types.ts, server/modules/auth/guards.ts, server/modules/auth/auth.service.ts, server/modules/auth/password.ts, server/modules/auth/sqlite.repository.ts, server/modules/auth/postgres.repository.ts, server/password.mjs, server/main.ts, server/auth-controller.test.mjs, server/auth-service.test.mjs, server/auth.test.mjs, server/pg-password.test.mjs, server/strategy-flow.test.mjs, server/password-reset.test.mjs, server/password-flow.test.mjs, server/modules/auth/reset.ts, server/platform/db.mjs, server/platform/config.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/auth-controller.test.mjs", "node --test server/auth-service.test.mjs", "node --test server/auth.test.mjs", "node --test server/pg-password.test.mjs"]
+  - id: TASK-8702
+    role: frontend
+    title: 密码登录注册与账户改密
+    objective: 双端表单与浏览器夹具
+    writeScope: [src/pages/AuthPage.tsx, src/pages/AccountPage.tsx, src/account.css, src/components/surfaces.css, src/experience.css, src/workspace.css, src/pages/auth.test.mjs]
+    covers: [AC-02]
+    validation: ["npm run build"]
+  - id: TASK-8703
+    role: coordinator
+    title: 登录配置和部署迁移
+    objective: 清理脚本、说明恢复和集成验证
+    writeScope: [README.md, docs/api/dev-087.md, .agents/memory/progress.md, docs/decisions/DEV-087.md, src/main.tsx]
+    covers: [AC-03]
+    validation: ["npm run build"]
+  - id: TASK-8704
+    role: qa
+    title: 迁移浏览器登录夹具
+    objective: 真实注册再登录和改密回归
+    writeScope: [e2e/auth.spec.ts, e2e/backtest-experience.spec.ts, e2e/fixtures.ts, e2e/strategy-knowledge.spec.ts, e2e/admin.spec.ts]
+    covers: [AC-02]
+    validation: ["npm run build"]
+  - id: TASK-8705
+    role: devops
+    title: Compose 登录配置
+    objective: 统一部署和重置入口
+    writeScope: [compose.yaml, compose.compact.yaml, docs/operations/compact.md]
+    covers: [AC-03]
+    validation: ["npm run build"]
+  - id: TASK-8706
+    role: quant
+    title: 脚本入口
+    objective: 清理验证码夹具与管理员重置接线
+    writeScope: [scripts/set-password.mjs, scripts/native-env.mjs, scripts/verify-strategy-knowledge.mjs, scripts/package_deploy.py, scripts/password-config.test.mjs, scripts/verify-password.mjs]
+    covers: [AC-03]
+    validation: ["npm run build"]

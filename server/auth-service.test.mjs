@@ -17,11 +17,11 @@ test('password service accepts synthetic pre-port records and preserves named ex
   for(const stored of [null,undefined,'malformed'])assert.equal(await matchesPassword('synthetic-8103',stored),false);
 });
 
-test('password length and whitespace rules remain unchanged',async ()=>{
-  for(const value of ['x'.repeat(9),' '.repeat(10),'x'.repeat(129)]){
-    await assert.rejects(encodePassword(value),{message:'密码需为 10 至 128 个字符'});
+test('password length 8–128 without composition rules',async ()=>{
+  for(const value of ['x'.repeat(7),' '.repeat(10),'x'.repeat(129)]){
+    await assert.rejects(encodePassword(value),{message:'密码需为 8 至 128 个字符'});
   }
-  for(const value of ['x'.repeat(9)+' ','x'.repeat(128)]){
+  for(const value of ['12345678','x'.repeat(9)+' ','x'.repeat(128)]){
     const stored=await encodePassword(value);
     assert.match(stored,/^scrypt:[a-f0-9]{32}:[a-f0-9]{128}$/);
     assert.equal(await compat.matchesPassword(value,stored),true);

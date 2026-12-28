@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix='market-deploy-') as tmp:
                     backup.execute('PRAGMA journal_mode=DELETE')
                     if database == 'auth.sqlite':
                         backup.execute('DELETE FROM sessions')
-                        backup.execute('DELETE FROM otp_challenges')
+                        backup.execute('DROP TABLE IF EXISTS otp_challenges')
                         backup.commit()
                     assert backup.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
     with tarfile.open(OUTPUT, 'w:gz') as archive:

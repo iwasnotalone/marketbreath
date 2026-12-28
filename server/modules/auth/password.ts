@@ -3,7 +3,7 @@ import {promisify} from 'node:util';
 
 const derive=promisify(scrypt) as (password:string,salt:string,keylen:number)=>Promise<Buffer>;
 export async function encodePassword(password:string):Promise<string>{
-  if(password.length<10||password.length>128||!password.trim())throw Error('密码需为 10 至 128 个字符');
+  if(typeof password!=='string'||password.length<8||password.length>128||!password.trim())throw Error('密码需为 8 至 128 个字符');
   const salt=randomBytes(16).toString('hex');
   const key=await derive(password,salt,64);
   return 'scrypt:'+salt+':'+key.toString('hex');

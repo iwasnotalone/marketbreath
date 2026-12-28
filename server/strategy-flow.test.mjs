@@ -19,7 +19,7 @@ const spec={
 
 test('authenticated draft HTTP flow: one model call, metadata only, no save or run',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'strategy-flow-'));
-  Object.assign(process.env,{DATA_DIR:dir,AGENT_STACK:'sqlite',NODE_ENV:'test',OTP_MODE:'mock',
+  Object.assign(process.env,{DATA_DIR:dir,AGENT_STACK:'sqlite',NODE_ENV:'test',
     CODEXCN_API_KEY:'offline',CODEXCN_BASE_URL:'https://model.invalid',CODEXCN_MODEL:'offline-model'});
   const {AuthModule}=await import('./modules/auth/auth.module.ts');
   const {auditUsage,authDb}=await import('./auth.mjs');
@@ -39,8 +39,10 @@ test('authenticated draft HTTP flow: one model call, metadata only, no save or r
   const headers={'Content-Type':'application/json','X-App-Request':'stock-web',origin};
   const http=globalThis.fetch;
   const post=(path,body)=>http(origin+path,{method:'POST',headers,body:JSON.stringify(body)});
-  const login=await post('/api/auth/register',{phone:'13800000001',code:'111111'});
-  assert.equal(login.status,201);
+  const credentials={phone:'13800000001',password:'test-only'};
+  assert.equal((await post('/api/auth/register',credentials)).status,200);
+  const login=await post('/api/auth/login',credentials);
+  assert.equal(login.status,200);
   headers.cookie=login.headers.get('set-cookie').split(';')[0];
   const calls=[];
   let reply;

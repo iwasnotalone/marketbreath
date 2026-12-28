@@ -14,7 +14,7 @@ x-app: &app
   env_file: [.env]
   environment: &env
     NODE_ENV: production
-    OTP_MODE: disabled
+
     AGENT_STACK: postgres
     PORT: '3001'
     DATABASE_URL: postgresql://stock:${POSTGRES_PASSWORD:?required hex}@postgres:5432/stock

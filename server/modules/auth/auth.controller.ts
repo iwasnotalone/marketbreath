@@ -12,7 +12,7 @@ class AuthErrors {
     if (error instanceof ZodError) return res.status(400).json({error:error.issues.map(x=>x.message).join('；')});
     if (error instanceof SessionError) {
       if (error.retry!==undefined) res.set('Retry-After',String(error.retry));
-      return res.status(error.status).json({error:error.message,...(error.includeRetry?{retryAfter:error.retry}:{})});
+      return res.status(error.status).json({error:error.message});
     }
     // Forward unexpected errors to the existing platform error middleware.
     return host.switchToHttp().getNext()(error);
@@ -20,7 +20,7 @@ class AuthErrors {
 }
 Catch()(AuthErrors);
 const options=()=>({httpOnly:true,sameSite:'lax' as const,secure:process.env.COOKIE_SECURE==='true'||process.env.NODE_ENV==='production',path:'/'});
-const attempt=(req:AuthRequest)=>({address:req.socket.remoteAddress,path:req.path,body:req.body});
+const attempt=(req:AuthRequest)=>({address:req.socket.remoteAddress,body:req.body});
 
 export class AuthController {
   private readonly service:SessionService;
@@ -29,16 +29,21 @@ export class AuthController {
     res.json({user:publicUser(await this.service.current(token(req)))});
   }
   capabilities(_req:AuthRequest,res:Response) { res.json(this.service.capabilities()); }
-  async code(req:AuthRequest,res:Response) { res.status(200).json(await this.service.code(attempt(req))); }
-  login(req:AuthRequest,res:Response) { return this.signIn(req,res,'login'); }
-  register(req:AuthRequest,res:Response) { return this.signIn(req,res,'register'); }
-  private async signIn(req:AuthRequest,res:Response,action:'login'|'register') {
-    const {user,created}=await this.service.authenticate(attempt(req),action);
-    if (this.service.sqlite) req.authUserId=user.id;
-    const value=await this.service.issue(token(req),user.id);
+  async register(req:AuthRequest,res:Response) {
+    res.status(200).json(await this.service.register(attempt(req)));
+  }
+  async login(req:AuthRequest,res:Response) {
+    const {user,value}=await this.service.login(attempt(req),token(req));
     req.authUserId=user.id;
     res.cookie('stock_session',value,{...options(),maxAge:30*86400000});
-    res.status(created?201:200).json({user:publicUser(user),created});
+    res.status(200).json({user:publicUser(user)});
+  }
+  async changePassword(req:AuthRequest,res:Response) {
+    const user=await this.identify(req,res);
+    if (!user) return;
+    await this.service.changePassword(attempt(req),user,token(req));
+    res.clearCookie('stock_session',options());
+    res.status(200).json({ok:true});
   }
   async logout(req:AuthRequest,res:Response) {
     await this.service.logout(token(req));
@@ -70,7 +75,7 @@ UseFilters(AuthErrors)(AuthController);
 const proto=AuthController.prototype;
 for (const [method,route] of [
   ['me',Get('me')],['capabilities',Get('capabilities')],['usage',Get('usage')],
-  ['code',Post('code')],['login',Post('login')],['register',Post('register')],
+  ['changePassword',Post('change-password')],['login',Post('login')],['register',Post('register')],
   ['logout',Post('logout')],['logoutOthers',Post('logout-others')],['profile',Post('profile')]
 ] as const) {
   Req()(proto,method,0);

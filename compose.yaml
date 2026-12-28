@@ -11,7 +11,7 @@ x-app: &app
     REDIS_URL: redis://redis:6379
     RABBITMQ_URL: amqp://stock:${RABBITMQ_PASSWORD:-stock_local_dev}@rabbitmq:5672
     DATA_DIR: /app/data
-    OTP_MODE: ${OTP_MODE:-mock}
+
   volumes: ["breadth-data:/app/data"]
   restart: unless-stopped
   depends_on:

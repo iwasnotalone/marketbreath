@@ -4,10 +4,10 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {NestFactory} from '@nestjs/core';
 import {PGlite} from '@electric-sql/pglite';
-import {encodePassword} from './password.mjs';
 
 
-test('PG production password login, session and development OTP',async t=>{
+
+test('PG password-only Nest registration, session, change and reset',async t=>{
   process.env.AGENT_STACK='postgres';
   const {AuthModule}=await import('./modules/auth/auth.module.ts');
   const {pool}=await import('./platform/db.mjs');
@@ -26,6 +26,7 @@ test('PG production password login, session and development OTP',async t=>{
     const result=await db.query(sql,args);
     return {...result,rowCount:result.rows.length};
   });
+  t.mock.method(pool,'connect',async()=>({query:pool.query,release(){}}));
   let count=1;
   const keys=[];
   Object.defineProperties(redis,{isOpen:{value:true},isReady:{value:true},
@@ -43,7 +44,12 @@ test('PG production password login, session and development OTP',async t=>{
   assert.equal((await (await request('capabilities')).json()).passwordLogin,true);
   assert.equal((await login({phone,code:'111111'})).status,400);
   assert.equal((await login({phone,password})).status,401);
-  await db.query('UPDATE app_users SET password_hash=$1 WHERE id=$2',[await encodePassword(password),id]);
+  const {resetPassword}=await import('./modules/auth/reset.ts');
+  await assert.rejects(resetPassword('13900000002',password));
+  await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[id]);
+  assert.deepEqual(await (await request('register',{phone,password})).json(),{ok:true});
+  assert.equal((await login({phone,password})).status,401);
+  await resetPassword(phone,password);
   for(const body of [{phone,password:'wrong'},{phone:'13900000002',password}]){
     const denied=await login(body);
     assert.equal(denied.status,401);
@@ -65,6 +71,27 @@ test('PG production password login, session and development OTP',async t=>{
   assert.deepEqual(await (await request('me',undefined,cookie)).json(),result);
   assert.equal('password_hash' in await sessionUser({headers:{cookie}}),false);
   process.env.NODE_ENV='development';
-  assert.equal((await (await request('capabilities')).json()).passwordLogin,false);
-  assert.equal((await login({phone:'13900000002',code:'111111'})).status,201);
+  assert.equal(result.user.role,'admin');
+  assert.equal((await (await request('capabilities')).json()).passwordLogin,true);
+  assert.equal((await request('code',{phone})).status,404);
+  const fresh={phone:'13900000002',password:'12345678'};
+  assert.equal((await request('register',{...fresh,role:'admin'})).status,400);
+  const created=await request('register',fresh);
+  assert.equal(created.status,200);
+  assert.equal(created.headers.get('set-cookie'),null);
+  const regular=await login(fresh);
+  assert.equal((await regular.json()).user.role,'user');
+  const change={currentPassword:password,newPassword:'abcdefgh'};
+  assert.equal((await request('change-password',change,cookie)).status,200);
+  assert.equal((await login({phone,password})).status,401);
+  assert.deepEqual(await (await request('me',undefined,cookie)).json(),{user:null});
+  const active=await login({phone,password:change.newPassword});
+  assert.equal(active.status,200);
+  const {sessions}=await import('./modules/auth/postgres-session.repository.ts');
+  const stale=await sessions.passwords.findCredential(phone);
+  await resetPassword(phone,password);
+  assert.equal(await sessions.rotate('old','stale',id,stale.hash),null);
+  assert.deepEqual(await (await request('me',undefined,active.headers.get('set-cookie'))).json(),{user:null});
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM app_sessions WHERE user_id=$1',[id])).rows[0].n,0);
+  assert.ok(await sessionUser({headers:{cookie:regular.headers.get('set-cookie')}}));
 });
