@@ -25,5 +25,5 @@ test('仅新密码要求 8–128 字符，注册和改密均核对确认密码',
 test('改密只提交原密码与新密码，并复用退出清理', () => {
   assert.ok(account.includes('/api/auth/change-password'));
   assert.match(account, /await api\('\/api\/auth\/change-password',\s*\{\s*currentPassword,\s*newPassword\s*\}\);\s*endSession\(\)/);
-  assert.match(account, /function endSession\(\)[\s\S]*?chat-draft-[\s\S]*?client.clear\(\);\s*window.location.replace\('\/login'\)/);
+  assert.match(account, /function endSession\(\)[\s\S]*?chat-draft-[\s\S]*?addEventListener\('pagehide', \(\) => client.clear\(\), \{once:true\}\);\s*window.location.replace\('\/login'\)/);
 });
