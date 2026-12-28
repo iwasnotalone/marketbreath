@@ -17,7 +17,15 @@ test('explicit password registration, persistent sessions, isolation and admin p
  const reservation=net.createServer();reservation.listen(0,'127.0.0.1');await once(reservation,'listening');const port=reservation.address().port;await new Promise(resolve=>reservation.close(resolve));const base=`http://127.0.0.1:${port}`;let processHandle,db;
  const env={...process.env,AGENT_STACK:'sqlite',DATA_DIR:directory,PORT:String(port),DEEPSEEK_API_KEY:'',OPENAI_API_KEY:'',CODEXCN_API_KEY:'',COOKIE_SECURE:'false'};
  function launch(production=false){processHandle=spawn(process.execPath,['server/index.mjs'],{cwd:process.cwd(),env:{...env,NODE_ENV:production?'production':'test'},stdio:'ignore',windowsHide:true});}
- async function ready(){for(let i=0;i<100;i++){try{if((await fetch(base+'/api/health')).ok)return;}catch{}await delay(50);}throw Error('Server did not start');}
+ async function ready(){
+  const deadline=Date.now()+15000;
+  while(Date.now()<deadline){
+   if(processHandle.exitCode!==null)throw Error('Server exited before readiness: '+processHandle.exitCode);
+   try{if((await fetch(base+'/api/health')).ok)return;}catch{}
+   await delay(50);
+  }
+  throw Error('Server did not start within 15 seconds');
+ }
  async function stop(){const ended=once(processHandle,'exit');processHandle.kill();await ended;}
  function client(){return {cookie:'',async call(url,body,headers={}){const r=await fetch(base+url,{method:body===undefined?'GET':'POST',headers:{...(body===undefined?{}:{'Content-Type':'application/json','X-App-Request':'stock-web'}),Cookie:this.cookie,...headers},body:body===undefined?undefined:JSON.stringify(body)});const c=r.headers.get('set-cookie');if(c)this.cookie=c.split(';')[0];return r;}};}
  const original=randomUUID();
