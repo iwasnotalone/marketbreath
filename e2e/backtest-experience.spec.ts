@@ -1,6 +1,6 @@
-import {test,expect} from './fixtures';
+import {test,expect,registerAndLogin} from './fixtures';
 const headers={'X-App-Request':'stock-web'};
-test('editable saved-strategy parameters, calendar, MA entry and collapsed record details',async({page})=>{
+test('editable saved-strategy parameters, calendar, MA entry and collapsed record details',async({page,request,account})=>{
   test.setTimeout(120000);
   const strategy=await (await page.request.post('/api/strategies',{headers,data:{title:'均线与日期交互验证',symbol:'000001',buyPrice:12,sellPrice:15,stopLoss:10,rationale:'测试'}})).json();
   try{
@@ -39,13 +39,9 @@ test('editable saved-strategy parameters, calendar, MA entry and collapsed recor
     await expect(page.getByRole('dialog',{name:'胜率与收益明细'})).toBeVisible();await page.screenshot({path:'artifacts/backtest-detail-desktop.png'});await page.keyboard.press('Escape');await expect(page.getByRole('heading',{name:/胜率结果/})).not.toBeVisible();
     await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'artifacts/backtest-records-mobile.png',fullPage:true});
     await page.getByRole('button',{name:'选择开始日期',exact:true}).click();await expect(calendar).toBeVisible();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();await page.screenshot({path:'artifacts/backtest-calendar-mobile.png'});await page.keyboard.press('Escape');await expect(calendar).not.toBeVisible();
-    const other=await page.context().browser()!.newContext();
-    try{
-      const phone='139'+String(Math.floor(Math.random()*100000000)).padStart(8,'0');
-      await other.request.post('/api/auth/code',{headers,data:{phone,purpose:'register'}});
-      expect((await other.request.post('/api/auth/register',{headers,data:{phone,code:'111111'}})).status()).toBe(201);
-      expect((await other.request.post(`/api/research/jobs/${ma.id}/delete`,{headers,data:{}})).status()).toBe(404);
-    }finally{await other.close();}
+    const other=await registerAndLogin(request);
+    expect(other.id).not.toBe(account.id);
+    expect((await request.post(`/api/research/jobs/${ma.id}/delete`,{headers,data:{}})).status()).toBe(404);
     await page.locator('.backtest-record').first().getByRole('button',{name:'查看详情',exact:true}).click();
     await expect(page.getByRole('heading',{name:/胜率结果/})).toBeVisible();
     await page.screenshot({path:'artifacts/backtest-detail-mobile.png'});

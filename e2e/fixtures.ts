@@ -1,3 +1,25 @@
-import {test as base,expect} from '@playwright/test';
-export const test=base.extend<{account:{id:string;phone:string}}>({account:[async({context},use)=>{const phone='139'+String(Math.floor(Math.random()*100000000)).padStart(8,'0');const headers={'X-App-Request':'stock-web'};expect((await context.request.post('/api/auth/code',{headers,data:{phone,purpose:'register'}})).status()).toBe(200);const response=await context.request.post('/api/auth/register',{headers,data:{phone,code:'111111'}});expect(response.status()).toBe(201);const {user}=await response.json();await use(user);},{auto:true}]});
+import {test as base,expect,type APIRequestContext} from '@playwright/test';
+import {randomInt,randomUUID} from 'node:crypto';
+
+type Account={id:string;phone:string};
+
+export async function registerAndLogin(request:APIRequestContext):Promise<Account>{
+  const phone='139'+String(randomInt(100000000)).padStart(8,'0');
+  const headers={'X-App-Request':'stock-web'};
+  const data={phone,password:randomUUID()};
+  const registration=await request.post('/api/auth/register',{headers,data});
+  expect(registration.status()).toBe(200);
+  expect(await registration.json()).toMatchObject({ok:true});
+  const login=await request.post('/api/auth/login',{headers,data});
+  expect(login.status()).toBe(200);
+  const {user}=await login.json();
+  expect(user).toMatchObject({id:expect.any(String),phone});
+  return user;
+}
+
+export const test=base.extend<{account:Account}>({
+  account:[async({context},use)=>{
+    await use(await registerAndLogin(context.request));
+  },{auto:true}],
+});
 export {expect};

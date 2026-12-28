@@ -1,13 +1,14 @@
-import {test,expect} from './fixtures';
+import {test,expect,registerAndLogin} from './fixtures';
 import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import dotenv from 'dotenv';
 import pg from 'pg';
-const env=dotenv.parse(readFileSync('.env.native.local'));
+
 const headers={'X-App-Request':'stock-web'};
 
-test('whole conversation capture, summary preview, strategy persistence and backtest handoff',async({page,account,browser})=>{
+test('whole conversation capture, summary preview, strategy persistence and backtest handoff',async({page,account,request})=>{
   test.setTimeout(90000);
+  const env=dotenv.parse(readFileSync('.env.native.local'));
   const db=new pg.Pool({connectionString:env.DATABASE_URL});
   const conversationId=randomUUID(),sourceJobId=randomUUID(),secondJobId=randomUUID();let strategyId='';
   await db.query('INSERT INTO app_conversations(id,owner_id,title,context) VALUES($1,$2,$3,$4)',[conversationId,account.id,'策略与知识功能验证',{}]);
@@ -78,16 +79,14 @@ test('whole conversation capture, summary preview, strategy persistence and back
     await expect(page.getByRole('heading',{name:/胜率结果/})).toBeVisible();
     await expect(page.getByRole('dialog')).toContainText('2026-10-12');
     await expect(page.getByRole('img',{name:'回测日K线与买卖点'})).toBeVisible();
-    const other=await browser.newContext();
-    const phone='138'+String(Math.floor(Math.random()*1e8)).padStart(8,'0');
-    await other.request.post('http://127.0.0.1:3001/api/auth/register',{headers,data:{phone,code:'111111'}});
-    expect((await other.request.get(`http://127.0.0.1:3001/api/strategies/${strategyId}`)).status()).toBe(404);
-    expect((await other.request.get(`http://127.0.0.1:3001/api/research/jobs/${task.id}/market-data`)).status()).toBe(404);
-    expect((await other.request.post(`http://127.0.0.1:3001/api/strategies/${strategyId}`,{headers,data:{...saved,buyPrice:10.5}})).status()).toBe(404);
-    expect((await other.request.post(`http://127.0.0.1:3001/api/strategies/${strategyId}/delete`,{headers,data:{}})).status()).toBe(404);
-    expect((await other.request.post('http://127.0.0.1:3001/api/knowledge/draft',{headers,data:{conversationId,mode:'full'}})).status()).toBe(404);
-    expect((await other.request.post('http://127.0.0.1:3001/api/strategies/draft',{headers,data:{sourceJobId}})).status()).toBe(404);
-    await other.close();
+    const other=await registerAndLogin(request);
+    expect(other.id).not.toBe(account.id);
+    expect((await request.get(`/api/strategies/${strategyId}`)).status()).toBe(404);
+    expect((await request.get(`/api/research/jobs/${task.id}/market-data`)).status()).toBe(404);
+    expect((await request.post(`/api/strategies/${strategyId}`,{headers,data:{...saved,buyPrice:10.5}})).status()).toBe(404);
+    expect((await request.post(`/api/strategies/${strategyId}/delete`,{headers,data:{}})).status()).toBe(404);
+    expect((await request.post('/api/knowledge/draft',{headers,data:{conversationId,mode:'full'}})).status()).toBe(404);
+    expect((await request.post('/api/strategies/draft',{headers,data:{sourceJobId}})).status()).toBe(404);
     await page.goto('/strategies');card=page.getByRole('article',{name:'生成策略验证'});
     await card.getByRole('button',{name:'删除',exact:true}).click();await card.getByRole('button',{name:'取消删除',exact:true}).click();await expect(card).toBeVisible();
     await card.getByRole('button',{name:'删除',exact:true}).click();await card.getByRole('button',{name:'确认删除',exact:true}).click();await expect(card).toHaveCount(0);
