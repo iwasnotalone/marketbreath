@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ResearchStore} from './research-store.mjs';
+import {ResearchStore} from './modules/research/sqlite-research.repository.ts';
 test('durable job statuses and event cursors support recovery without replaying jobs',()=>{
   const store=new ResearchStore(':memory:');
   try{

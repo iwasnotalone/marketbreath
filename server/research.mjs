@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {answerWithModel,modelConfig,modelOptions} from './chat-models.mjs';
-import { ResearchStore } from './research-store.mjs';
+import { ResearchStore } from './modules/research/sqlite-research.repository.ts';
 import {resolveStock,conversationHistory,ruleReply,chatSystemPrompt} from './chat-context.mjs';
 import {mainBoardPattern,analysisPattern,analysisScope} from './stock-scope.mjs';
 import {calculateAi} from './ai-backtest.mjs';
@@ -78,7 +78,7 @@ async function pump(){
 }
 
 router.use(requireAuth);
-router.get('/stats',(req,res)=>res.json({conversations:store.db.prepare('SELECT count(*) AS n FROM conversations WHERE owner_id=?').get(req.user.id).n,analysis:store.db.prepare("SELECT count(*) AS n FROM jobs WHERE owner_id=? AND kind='analysis'").get(req.user.id).n,backtests:store.db.prepare("SELECT count(*) AS n FROM jobs WHERE owner_id=? AND kind='backtest'").get(req.user.id).n}));
+router.get('/stats',(req,res)=>res.json(store.stats(req.user.id)));
 router.get('/capabilities',(_req,res)=>res.json({models:modelOptions(),knowledge:true,knowledgeIndexing:false,stack:'sqlite',modelConfigured:modelReady(),model:modelName(),provider:'DeepSeek',dataSource:'AKShare',mode:'after-close',maxConcurrentJobs:1}));
 router.get('/conversations',(req,res)=>res.json({conversations:store.conversations(req.user.id)}));
 router.use('/conversations/:id',(req,res,next)=>{const c=store.conversation(req.params.id);if(c&&c.ownerId!==req.user.id)return res.status(404).json({error:'Conversation not found'});next();});
