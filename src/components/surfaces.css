@@ -203,6 +203,8 @@
 .auth-screen .auth-card .auth-note { font-size: 13px; text-align: center; }
 .auth-screen .auth-switch a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 .auth-screen .auth-card :is(input, button) { min-width: 0; min-height: 44px; }
+.auth-screen .auth-card > form.research-form { grid-template-columns: minmax(0, 1fr); }
+.auth-screen .auth-card > form.research-form > * { grid-column: 1 / -1; min-width: 0; }
 .auth-screen .auth-card .primary { width: 100%; background: var(--action, #e60012); color: white; }
 
 .dp-board .dp-actions { flex-wrap: wrap; align-items: center; }
