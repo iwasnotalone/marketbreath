@@ -41,9 +41,10 @@ export class ResearchModule implements NestModule {
     const { createLab } = await import('../../lab.mjs');
     const rateLimit = platform ? (await import('../../platform/redis.mjs')).rateLimit : undefined;
     app.use('/api/research/lab', (createLab as LabFactory)({auth: {requireAuth, protectWrite}, limit: rateLimit}));
-    // 反向/形态已由 StudyController 原生接管，跳过旧研究前缀路由的鉴权与处理。
+    // 反向/形态已由 StudyController 原生接管，回测提交由 BacktestController 原生接管，跳过旧研究前缀路由。
     app.use('/api/research', (req, res, next) => {
       if (req.path === '/reverse-study' || req.path === '/shape-pool') return next();
+      if (req.path === '/backtests' && req.method === 'POST') return next();
       return protectWrite(req, res, () => research(req, res, next));
     });
     if (platform) app.get('/api/ready', platform.readiness);

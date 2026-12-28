@@ -6,7 +6,7 @@ import {store,jobView} from './store.mjs';
 import {requireAuth,sessionUser,protectWrite} from './auth.mjs';
 import {rateLimit,cache} from './redis.mjs';
 import {assert,terminal,AppError,rerankMethod} from './config.mjs';
-import {uuid,chatSchema,backtestSchema} from './schemas.mjs';
+import {uuid,chatSchema} from './schemas.mjs';
 import {modelOptions,modelConfig} from '../chat-models.mjs';
 import {resolveStock} from '../chat-context.mjs';
 import {marketDataForJob} from '../backtest-market-data.mjs';
@@ -98,4 +98,3 @@ async function submitChat(req,res){
   const key=req.get('Idempotency-Key');assert(!key||key.length<=100,'幂等键过长');const task=await store.submit(req.user.id,'analysis',input,key,req.traceId);res.status(202).json(jobView(task));
 }
 researchRouter.post('/chat',submitChat);researchRouter.post('/analysis',submitChat);
-researchRouter.post('/backtests',async(req,res)=>{const key=req.get('Idempotency-Key');assert(!key||key.length<=100,'幂等键过长');res.status(202).json(jobView(await store.submit(req.user.id,'backtest',backtestSchema.parse(req.body),key,req.traceId)));});

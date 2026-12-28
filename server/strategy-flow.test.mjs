@@ -4,7 +4,7 @@ import {NestFactory} from '@nestjs/core';
 import {mkdtemp,rm,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import express from 'express';
+import {Module} from '@nestjs/common';
 import {compileStrategy} from './modules/strategy/ai-strategy-compiler.ts';
 import {chatStrategyPrompt} from './strategy-guidance.mjs';
 import {aiStrategyPrompt} from './modules/strategy/ai-strategy-spec.ts';
@@ -23,12 +23,11 @@ test('authenticated draft HTTP flow: one model call, metadata only, no save or r
     CODEXCN_API_KEY:'offline',CODEXCN_BASE_URL:'https://model.invalid',CODEXCN_MODEL:'offline-model'});
   const {AuthModule}=await import('./modules/auth/auth.module.ts');
   const {auditUsage,authDb}=await import('./auth.mjs');
-  const {default:strategies}=await import('./ai-strategies.mjs');
-  const app=await NestFactory.create(AuthModule,{logger:false,abortOnError:false});
+  const {AiStrategyModule}=await import('./modules/strategy/ai.controller.ts');
+  class TestModule {}
+  Module({imports:[AuthModule,AiStrategyModule]})(TestModule);
+  const app=await NestFactory.create(TestModule,{logger:false,abortOnError:false});
   app.use(auditUsage);
-  app.use(express.json());
-  app.use('/api/ai-strategies',strategies);
-  app.use((error,req,res,next)=>res.status(error.status||500).json({error:error.message}));
   t.after(async()=>{
     await app.close();
     authDb.close();

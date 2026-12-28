@@ -19,9 +19,10 @@ test('live request paths enforce billing before provider calls and preserve immu
   const originalQuery=pool.query,originalConnect=pool.connect;pool.query=db.query.bind(db);pool.connect=db.connect.bind(db);
   const {BillingModule}=await import('./modules/billing/billing.controller.ts');
   const {KnowledgeDraftModule}=await import('./modules/knowledge/draft.controller.ts');
+  const {TradingStrategyModule}=await import('./modules/strategy/trading.controller.ts');
   const {Module}=await import('@nestjs/common');
   class BillingFixture {}
-  Module({imports:[BillingModule,KnowledgeDraftModule]})(BillingFixture);
+  Module({imports:[BillingModule,KnowledgeDraftModule,TradingStrategyModule]})(BillingFixture);
   const app=await NestFactory.create(BillingFixture,{logger:false,bodyParser:false,abortOnError:false});
   app.use(express.json());
   const server=app.getHttpServer();
@@ -35,7 +36,7 @@ test('live request paths enforce billing before provider calls and preserve immu
   const owner=randomUUID(),admin=randomUUID();let cookie,adminCookie;
   try{
     await migrate(db);
-    app.use('/api/strategies',(await import('./strategies.mjs')).default);app.use(errors);
+    app.use(errors);
     await app.listen(0,'127.0.0.1');const base=`${await app.getUrl()}/api`;
     for(const [id,phone,role] of [[owner,'13822220001','user'],[admin,'13822220002','admin']]){
       await db.query('INSERT INTO app_users(id,phone,nickname,role) VALUES($1,$2,$3,$4)',[id,phone,'fixture',role]);const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(token).digest('hex'),id]);if(id===owner)cookie='stock_session='+token;else adminCookie='stock_session='+token;

@@ -49,14 +49,17 @@ test('AI version routes use model billing, isolate owners and pin server compile
   const upstream=express();upstream.use(express.json());let calls=0,reply=spec,input;
   upstream.post('/responses',(req,res)=>{calls++;input=req.body.input;assert.match(req.body.input[0].content,/unresolved/);res.type('text/event-stream').end('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',usage:{input_tokens:100,output_tokens:100},output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(reply)}]}]}})+'\n\n');});
   const provider=upstream.listen(0,'127.0.0.1');await once(provider,'listening');process.env.CODEXCN_BASE_URL=`http://127.0.0.1:${provider.address().port}`;
-  let server;
+  let app;
   try{
     await migrate(db);
-    const {default:router,aiBacktest}=await import('../../../ai-strategies.mjs');
-    const app=express();app.use(express.json());app.use('/api/ai-strategies',router);app.post('/api/research/backtests',...aiBacktest,(req,res)=>res.json(req.body));
-    server=app.listen(0,'127.0.0.1');await once(server,'listening');
+    const {NestFactory}=await import('@nestjs/core');
+    const {AiStrategyModule}=await import('../ai.controller.ts');
+    const {resolveAiSnapshot}=await import('../../backtest/ai-snapshot.ts');
+    app=await NestFactory.create(AiStrategyModule,{logger:false,abortOnError:false});
+    const server=await app.listen(0,'127.0.0.1');
+    const owners=[];
     const base=`http://127.0.0.1:${server.address().port}`;const cookies=[];
-    for(let i=0;i<2;i++){const id=randomUUID(),token=randomBytes(32).toString('hex');await db.query('INSERT INTO app_users(id,phone,nickname) VALUES($1,$2,$3)',[id,`1387777000${i}`,'test']);await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(token).digest('hex'),id]);cookies.push('stock_session='+token);}
+    for(let i=0;i<2;i++){const id=randomUUID(),token=randomBytes(32).toString('hex');await db.query('INSERT INTO app_users(id,phone,nickname) VALUES($1,$2,$3)',[id,`1387777000${i}`,'test']);await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",[createHash('sha256').update(token).digest('hex'),id]);owners.push(id);cookies.push('stock_session='+token);}
     const request=(url,body,owner=0)=>fetch(base+url,{method:body?'POST':'GET',headers:{Cookie:cookies[owner]||'','Content-Type':'application/json','X-App-Request':'stock-web'},...(body?{body:JSON.stringify(body)}:{})});
     assert.equal((await request('/api/ai-strategies',null,2)).status,401);
     const draft=await request('/api/ai-strategies/draft',{description:'000001 breakout',modelProvider:'chatgpt'});assert.equal(draft.status,200);assert.equal((await draft.json()).spec.name,spec.name);assert.equal(calls,1);
@@ -90,12 +93,14 @@ test('AI version routes use model billing, isolate owners and pin server compile
     assert.equal(await (await request(`/api/ai-strategies/versions/${version.id}/script`)).text(),version.code);
     assert.equal((await request('/api/ai-strategies/versions',{spec,description:'test',modelProvider:'chatgpt',parentId:version.id},1)).status,404);
     const config={strategyType:'ai',aiVersionId:version.id,start:'2026-10-01',end:'2026-12-01',capital:100000,commissionBps:3,minCommission:5,stampTaxBps:5,slippageBps:5,volumeLimitPct:1};
-    assert.equal((await request('/api/research/backtests',config,1)).status,404);
-    assert.equal((await request('/api/research/backtests',{...config,code:'malicious'})).status,400);
-    assert.equal((await request('/api/research/backtests',{...config,spec:{...spec,symbol:'600000'}})).status,400);
-    const snapshot=await (await request('/api/research/backtests',config)).json();assert.equal(snapshot.codeHash,version.codeHash);assert.equal(snapshot.spec.symbol,'000001');
+    const other={strategyType:'other'};
+    assert.equal(await resolveAiSnapshot(other,owners[0]),other);
+    await assert.rejects(resolveAiSnapshot(config,owners[1]),{status:404});
+    await assert.rejects(resolveAiSnapshot({...config,code:'malicious'},owners[0]),{status:400});
+    await assert.rejects(resolveAiSnapshot({...config,spec:{...spec,symbol:'600000'}},owners[0]),{status:400});
+    const snapshot=await resolveAiSnapshot(Object.freeze(config),owners[0]);assert.equal(snapshot.codeHash,version.codeHash);assert.equal(snapshot.spec.symbol,'000001');
     const revised=await (await request('/api/ai-strategies/versions',{spec:{...spec,positionPct:20},description:'change',modelProvider:'chatgpt',parentId:version.id})).json();assert.notEqual(revised.codeHash,version.codeHash);
-    assert.equal((await (await request('/api/research/backtests',config)).json()).spec.positionPct,30);
+    assert.equal((await resolveAiSnapshot(config,owners[0])).spec.positionPct,30);
     assert.equal((await request(`/api/ai-strategies/runs/${randomUUID()}/bundle`)).status,404);
-  }finally{for(const s of [server,provider])if(s){s.closeAllConnections();await new Promise(r=>s.close(r));}pool.query=originalQuery;pool.connect=originalConnect;await db.end();await lite.close();}
+  }finally{await app?.close();provider.closeAllConnections();await new Promise(r=>provider.close(r));pool.query=originalQuery;pool.connect=originalConnect;await db.end();await lite.close();}
 });
