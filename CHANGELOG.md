@@ -1,5 +1,13 @@
 # 变更日志
 
+## DEV-089 重复注册防假成功与提示不重叠（2026-12-28）
+
+- 需求：注册前及提交后显著提示「已注册手机号请直接用原密码登录，重复注册不会设密或改密，无密码请联系管理员」，去除「注册申请已提交」假成功；修复全局 `header{height:96px}` 固定高度落到 `.signin-intro` 导致提示与手机号重叠。
+- 涉及页面：登录、注册（注册前提示 + 提交后登录页状态提示）
+- 截图：`artifacts/register-hint-desktop.png`、`artifacts/register-hint-mobile.png`、`artifacts/register-submitted-desktop.png`、`artifacts/register-submitted-mobile.png`
+- 验收：`npm run build` 通过；`node --test server/password-flow.test.mjs server/auth-controller.test.mjs server/password-reset.test.mjs` 5/5、`node --test server/auth.test.mjs` 1/1（含重复注册返回 `{ok:true}` 且不改原密码的防枚举断言）；隔离 SQLite（3002、随机手机号）`npx playwright test e2e/auth.spec.ts` 1/1，桌面 1280 与移动 390 两宽度、注册前与提交后两状态均断言 `.signin-intro` 与手机号输入框无重叠。保留防枚举（后端 `register` 恒返回 `{ok:true}`、`ON CONFLICT DO NOTHING`），不公开号码是否存在、不改已有账户密码。未连现网 3001、未操作真实账号、未读凭据。不代表已部署。
+- Git 范围：`c949309..HEAD`；回滚参考：`c949309`。
+
 ## DEV-087 统一手机号密码登录（2026-12-28）
 
 - 需求：开发生产双栈统一，废除模拟验证码与 OTP 绕过（含旧端点与脚本配置）；登录页显式注册设密，账户原密码改密并撤销旧会话；管理员本地隐藏输入重置（不落命令行、不做命令行明文），不按手机号认领或提权。

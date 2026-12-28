@@ -51,7 +51,8 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
         <Link className="auth-logo" to="/" aria-label="复盘啦首页"><span className="brand-mark">复</span><span>复盘啦</span></Link>
         <h1>{register ? '注册账号' : '登录复盘啦'}</h1>
         {register && <p className="muted">密码为 8 至 128 个字符。</p>}
-        {!register && location.state?.registrationSubmitted && <p role="status">注册申请已提交，请登录。已有账号请使用原密码。</p>}
+        {register && <p className="auth-hint">已注册手机号请直接用原密码登录，重复注册不会设密或改密，无密码请联系管理员。</p>}
+        {!register && location.state?.registrationSubmitted && <p role="status" className="auth-hint">已提交。已注册手机号请直接用原密码登录，重复注册不会设密或改密，无密码请联系管理员。</p>}
       </header>
       <form className="research-form" onSubmit={submit}>
         <label>手机号<Input type="tel" autoComplete="username" inputMode="numeric" pattern="1[3-9][0-9]{9}" maxLength={11}
