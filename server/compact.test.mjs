@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as tick} from 'node:timers/promises';
+import {readFile} from 'node:fs/promises';
+
+test('platform entries delegate to queue TS services', async () => {
+  for (const name of ['compact', 'worker']) {
+    const source = await readFile(new URL(`./platform/${name}.mjs`, import.meta.url), 'utf8');
+    assert.ok(source.includes(`../modules/queue/${name}.service.ts`), `${name} service not wired`);
+    assert.doesNotMatch(source, /\.consume\(|\.prefetch\(|\.nack\(/);
+  }
+  const entry = await import('./platform/compact.mjs');
+  const service = await import('./modules/queue/compact.service.ts');
+  assert.equal(entry.createCompact, service.createCompact);
+});
 
 function channel() {
   const handlers = new Map();
@@ -40,6 +52,26 @@ test('compact serializes all queues across reconnect and drops stale deliveries'
   hold.resolve();
   await Promise.all([first, stale, second, third]);
   assert.deepEqual(events, ['index', 'abort', 'done', 'analysis', 'ok', 'backtest', 'end']);
+});
+
+test('unexpected failure closes the old channel without poisoning the next session', async () => {
+  const {createCompact} = await import('./platform/compact.mjs');
+  const old = channel(), next = channel(), events = [];
+  const session = new AbortController();
+  old.close = async () => { events.push('close'); session.abort(); throw Error('closed'); };
+  const worker = createCompact(async (_, message) => {
+    events.push(message);
+    if (message === 'bad') throw Error('unexpected');
+  });
+  await worker.subscribe(old, session.signal);
+  old.handlers.get('agent.analysis')('bad');
+  old.handlers.get('quant.backtest')('stale');
+  await worker.drain();
+  await worker.subscribe(next, new AbortController().signal);
+  next.handlers.get('knowledge.index')(null);
+  next.handlers.get('knowledge.index')('ok');
+  await worker.drain();
+  assert.deepEqual(events, ['bad', 'close', 'ok']);
 });
 
 test('PG_POOL_MAX configures the actual pool within 1..10', async () => {

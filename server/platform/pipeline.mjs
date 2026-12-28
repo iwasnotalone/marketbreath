@@ -1,4 +1,4 @@
-import {remember} from './recall.mjs';
+import {remember} from '../modules/research/recall.service.ts';
 import {ResearchContextService} from '../modules/research/context.service.ts';
 import {ResearchContextRepository} from '../modules/research/context.repository.ts';
 export {__setEmbeddingExtractor} from '../modules/research/context.service.ts';

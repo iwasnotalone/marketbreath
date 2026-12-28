@@ -26,7 +26,7 @@
 
 费用与滑点由页面配置，股票和基金容量采用当日成交量比例；未覆盖历史 ST、上市初期或特殊涨跌停及开盘排队。股票通过 AKShare 巨潮资讯获取实施分红明细，并核对复权因子变更是否都有对应事件；同日到账的税前现金分红、送转/拆分使用 AKQuant 原生 CorporateAction 记账。未复权行情用于成交，均线历史仅在事件发生时调整，止盈止损仍按成交成本及原始价格判断。配股、登记与除权之间可交易、延迟派息或红股到账日期不明确仍拒绝运行；基金核验分红拆分记录，已核验的现金分红支持应收款与延迟发放记账；拆分和份额折算仍拒绝，预热从最近未支持的份额事件之后开始，现金分红通过因果指标重基处理。预热不足时拒绝运行。基金优先通过 AKShare 腾讯未复权行情获取，东方财富作为备用；东方财富成交量由手转份，腾讯接口已转为份，来源明确记录。指数/基金缓存按类别、交易所和代码隔离。行情或公司行为核验失败不会替换成合成数据。期末持仓按市值计入，不强制平仓。界面收益与回撤仅按实际测试区间计算，包内 `engine_metrics.csv` 为引擎原始统计（包含预热日历），不应直接将其年化指标当作测试区间年化收益。
 
-验证：`node --test server/ai-strategies.test.mjs` 验证规则、模型计费、账号隔离与快照不可变性；在 AI Python 环境中执行 `python -m unittest discover -s scripts -p test_ai_strategy.py -v` 验证成交时序、T+1、止损和未来数据隔离。显式真实联调：设置 `AI_LIVE_TEST=1` 后运行 `npx playwright test e2e/ai-strategy.spec.ts --workers=1`，会调用已配置模型、创建独立测试账号并使用真实历史数据；未设置时跳过，避免常规 UI 测试消耗模型额度。
+验证：`node --test server/modules/strategy/tests/ai-strategies.test.mjs` 验证规则、模型计费、账号隔离与快照不可变性；在 AI Python 环境中执行 `python -m unittest discover -s scripts -p test_ai_strategy.py -v` 验证成交时序、T+1、止损和未来数据隔离。显式真实联调：设置 `AI_LIVE_TEST=1` 后运行 `npx playwright test e2e/ai-strategy.spec.ts --workers=1`，会调用已配置模型、创建独立测试账号并使用真实历史数据；未设置时跳过，避免常规 UI 测试消耗模型额度。
 
 多资产真实联调：同样设置 `AI_LIVE_TEST=1`，运行 `npx playwright test e2e/ai-assets.spec.ts --workers=1`，验证模型识别ETF、五类标的的保存/真实回测/ZIP下载，以及基金和指数页面配置。Python测试另覆盖科创板最低200股与1股递增、创业板历史涨跌幅切换、基金免印花税、单位换算、分红应收款与发放、除息日买卖归属、期末未到账权益及拆分拦截。
 

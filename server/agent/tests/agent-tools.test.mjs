@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {agentTurn,toolOutput} from './agent-model.mjs';
-import {validateTool,toolDefinitions} from './agent-tools.mjs';
-import {runAgent} from './research-agent.mjs';
+import {agentTurn,toolOutput} from '../models/adapter.ts';
+import {validateTool,toolDefinitions} from '../tools/research.ts';
+import {runAgent} from '../research-agent.ts';
 const signal=new AbortController().signal;
 test('tool allowlist and date bounds',()=>{
   for(const [name,args] of [['exec',{code:'x'}],['find_stock',{query:'603893',command:'x'}],['get_stock_daily',{symbol:'603893',start:'2026-02-30',end:'2026-03-01'}],['backtest_ma',{symbol:'603893',start:'2026-01-01',end:'2026-03-01',fast:20,slow:10}]])assert.throws(()=>validateTool(name,args));

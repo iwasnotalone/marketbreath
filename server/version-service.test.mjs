@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {compileStrategy} from './ai-strategy-compiler.mjs';
+import {compileStrategy} from './modules/strategy/ai-strategy-compiler.ts';
 
 const spec={
   name:'private strategy',symbol:'000001',assetType:'stock',

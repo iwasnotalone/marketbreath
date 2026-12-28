@@ -1,0 +1,29 @@
+name: DEV-086 后端清理与策略 spec/compiler 迁移
+requirements: [删除 Agent 纯转发壳并把调用者迁到 server/agent TS，迁移 ai-strategy-spec/compiler 到严格 TS，修正 npm test 嵌套测试发现]
+design: 复用 server/agent 已有 TS 实现，删除仅重导出的壳；测试随实现归入 server/agent/tests/ 与 server/modules/strategy/tests/；ai-strategies/ai-backtest 业务逻辑在 DEV-082 另行迁移，本批只改其 spec/compiler 导入。不加依赖、不改变路由与交易规则。
+acceptance:
+  AC-01: 7 个壳删除且生产调用方直连 server/agent TS，旧壳回流被边界测试拦截
+  AC-02: ai-strategy-spec/compiler 迁移为严格 TS，校验规则与 codeHash 字节级一致，模板路径解析到同一文件
+  AC-03: npm test glob 在 Windows 与 bash 均命中根目录与嵌套测试，不遗漏不重复
+tasks:
+  - id: TASK-8601
+    role: backend
+    title: 删除 Agent 转发壳并搬迁测试
+    objective: 删除 server/agent-{middleware,model,node,tools}.mjs 与 research-agent/research-graph/strategy-graph.mjs，测试迁到 server/agent/tests/，agent-boundary 断言改写为「壳消失 + 生产直连 TS」
+    writeScope: [server/agent-middleware.mjs, server/agent-model.mjs, server/agent-node.mjs, server/agent-tools.mjs, server/research-agent.mjs, server/research-graph.mjs, server/strategy-graph.mjs, server/agent/tests/agent-boundary.test.mjs, server/agent/tests/agent-graph.test.mjs, server/agent/tests/agent-model.test.mjs, server/agent/tests/agent-node.test.mjs, server/agent/tests/agent-tools.test.mjs, server/agent/tests/graph-state.test.mjs, server/agent/tests/strategy-graph.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/agent/tests/agent-boundary.test.mjs", "node --test server/agent/tests/agent-graph.test.mjs", "node --test server/agent/tests/agent-model.test.mjs", "node --test server/agent/tests/agent-node.test.mjs", "node --test server/agent/tests/agent-tools.test.mjs", "node --test server/agent/tests/graph-state.test.mjs", "node --test server/agent/tests/strategy-graph.test.mjs"]
+  - id: TASK-8602
+    role: backend
+    title: 迁移 ai-strategy-spec/compiler 到严格 TS
+    objective: server/ai-strategy-spec.mjs 与 ai-strategy-compiler.mjs 迁到 server/modules/strategy/*.ts，更新全部引用，保持校验规则/prompt/codeHash 与旧 .mjs 字节级一致
+    writeScope: [server/ai-strategy-spec.mjs, server/ai-strategy-compiler.mjs, server/modules/strategy/ai-strategy-spec.ts, server/modules/strategy/ai-strategy-compiler.ts, server/ai-strategies.mjs, server/ai-backtest.mjs, server/strategy-guidance.mjs, server/version-service.test.mjs, server/modules/strategy/version.service.ts, server/platform/schemas.mjs, server/modules/strategy/tests/ai-performance.test.mjs, server/modules/strategy/tests/ai-strategies.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/modules/strategy/tests/ai-strategies.test.mjs", "node --test server/modules/strategy/tests/ai-performance.test.mjs", "npm run typecheck:server"]
+  - id: TASK-8603
+    role: backend
+    title: 修正 npm test 嵌套测试发现并记录
+    objective: package.json test glob 改为 node --test \"server/**/*.test.mjs\"，跨 Windows cmd 与 bash（含无 globstar）验证命中根与嵌套测试；补 CHANGELOG 与文档
+    writeScope: [package.json, scripts/agent-impact.mjs, scripts/agent-boundaries.mjs, scripts/agent-boundaries.test.mjs, docs/api/dev-086.md, docs/api/harness.md, README.md, CHANGELOG.md]
+    covers: [AC-03]
+    validation: ["node --test \"server/**/*.test.mjs\"", "npm run test:agents", "npm run typecheck", "npm run lint", "npm run build"]

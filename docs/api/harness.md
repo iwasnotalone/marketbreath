@@ -24,7 +24,7 @@ npm run -s harness -- audit   # 只读核对上次 finish 的证据是否仍有�
 
 自动门禁按真实改动注入，不增加命令：改动 `src/` 或 `server/` 的 JS/TS 时运行依赖边界检查；涉及每日选股时运行交易不变量。`npm run verify` 已包含这两类时不再重复。
 
-- 依赖边界（`scripts/agent-boundaries.mjs`）：`src/` 不得引用 `server/` 或 Node 内置模块，`server/` 不得引用 `src/`；覆盖相对嵌套、重导出、动态 import、`require`、`import =` 与 `import type`，路径和层名大小写、反斜杠均归一化。现有 `server/ai-performance.test.mjs → ../src/ai-performance.ts` 是唯一精确豁免。
+- 依赖边界（`scripts/agent-boundaries.mjs`）：`src/` 不得引用 `server/` 或 Node 内置模块，`server/` 不得引用 `src/`；覆盖相对嵌套、重导出、动态 import、`require`、`import =` 与 `import type`，路径和层名大小写、反斜杠均归一化。现有 `server/modules/strategy/tests/ai-performance.test.mjs → ../../../../src/ai-performance.ts` 是唯一精确豁免。
 - 交易不变量（`scripts/agent-invariants.test.mjs`）：每日选股拒绝未来报价、14:30 校验报价分钟、T+1 双触点、盘中不可见当日收盘价。逐条断言，空跑或跳过不成立。
 
 ## 范围与限制

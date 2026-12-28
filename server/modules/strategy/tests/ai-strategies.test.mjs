@@ -6,8 +6,8 @@ import express from 'express';
 import {PGlite} from '@electric-sql/pglite';
 import {createPgConfig} from '@electric-sql/pglite/node-postgres';
 import pg from 'pg';
-import {compileStrategy} from './ai-strategy-compiler.mjs';
-import {aiSpecSchema,aiRunConfigSchema} from './ai-strategy-spec.mjs';
+import {compileStrategy} from '../ai-strategy-compiler.ts';
+import {aiSpecSchema,aiRunConfigSchema} from '../ai-strategy-spec.ts';
 
 test('fixed cash budgets validate independently of strategy percentages and preserve legacy inputs',()=>{
   const config={start:'2026-01-01',end:'2026-02-01',capital:100000,commissionBps:3,minCommission:5,stampTaxBps:5,slippageBps:5,volumeLimitPct:1};
@@ -43,7 +43,7 @@ test('rising MA10/20/60, full investment and rule-only exit remain executable',(
 
 test('AI version routes use model billing, isolate owners and pin server compiled snapshots',{timeout:60000},async()=>{
   process.env.AGENT_STACK='postgres';process.env.CODEXCN_MODEL='test-ai';process.env.CODEXCN_API_KEY='test-only';
-  const {pool,migrate}=await import('./platform/db.mjs');
+  const {pool,migrate}=await import('../../../platform/db.mjs');
   const lite=new PGlite();await lite.waitReady;const db=new pg.Pool({...createPgConfig(lite),max:1});
   const originalQuery=pool.query,originalConnect=pool.connect;pool.query=db.query.bind(db);pool.connect=db.connect.bind(db);
   const upstream=express();upstream.use(express.json());let calls=0,reply=spec,input;
@@ -52,7 +52,7 @@ test('AI version routes use model billing, isolate owners and pin server compile
   let server;
   try{
     await migrate(db);
-    const {default:router,aiBacktest}=await import('./ai-strategies.mjs');
+    const {default:router,aiBacktest}=await import('../../../ai-strategies.mjs');
     const app=express();app.use(express.json());app.use('/api/ai-strategies',router);app.post('/api/research/backtests',...aiBacktest,(req,res)=>res.json(req.body));
     server=app.listen(0,'127.0.0.1');await once(server,'listening');
     const base=`http://127.0.0.1:${server.address().port}`;const cookies=[];

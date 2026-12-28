@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import pg from 'pg';
 import {PGlite} from '@electric-sql/pglite';
 import {createPgConfig} from '@electric-sql/pglite/node-postgres';
 import {Store} from './platform/store.mjs';
 import {retrieve,execute} from './platform/pipeline.mjs';
 import {pool,migrate} from './platform/db.mjs';
+import {billing} from './platform/billing.mjs';
 
 async function setup(t){
   const lite=new PGlite();await lite.waitReady;
@@ -18,16 +23,36 @@ async function setup(t){
   return {db,alice,bob,taskStore:new Store(db),send:async()=>{}};
 }
 
-import express from 'express';
-import {once} from 'node:events';
+import {NestFactory} from '@nestjs/core';
+import {ExpressAdapter} from '@nestjs/platform-express';
+import {AppModule} from './app.module.ts';
 import {researchRouter,errors} from './platform/bootstrap.mjs';
 
+if (process.argv[2] !== '--memory-child') {
+  test('authenticated memory is personal, bounded and supplied only as untrusted analysis data',()=>{
+    const dir=mkdtempSync(join(tmpdir(),'memory-http-'));
+    try{
+      const child=spawnSync(process.execPath,[import.meta.filename,'--memory-child'],{
+        env:{AGENT_STACK:'postgres',NODE_ENV:'test',DATA_DIR:dir,DAILY_PICKS_DB:join(dir,'picks.sqlite'),DOTENV_CONFIG_PATH:join(dir,'unused')},
+        encoding:'utf8',timeout:120000,
+      });
+      assert.ifError(child.error);
+      assert.equal(child.status,0,child.stdout+child.stderr);
+    }finally{rmSync(dir,{recursive:true,force:true});}
+  });
+}else{
 test('authenticated memory is personal, bounded and supplied only as untrusted analysis data',async t=>{
   const deps=await setup(t),{db,alice,bob,taskStore}=deps;
   t.mock.method(pool,'query',db.query.bind(db));
-  const app=express();app.use(express.json());app.use('/api/research',researchRouter);app.use(errors);
-  const server=app.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
-  const url=`http://127.0.0.1:${server.address().port}/api/research`;
+  t.mock.method(pool,'connect',db.connect.bind(db));
+  t.mock.method(billing,'reserve',async()=>randomUUID());
+  const app=await NestFactory.create(AppModule,new ExpressAdapter(),{logger:false,abortOnError:false});
+  t.after(()=>app.close());
+  const http=app.getHttpAdapter().getInstance();
+  http.use('/api/research',researchRouter);
+  http.use(errors);
+  await app.listen(0,'127.0.0.1');
+  const url=await app.getUrl()+'/api/research';
   async function session(id){
     const token=randomBytes(32).toString('hex');
     await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),id]);
@@ -52,3 +77,4 @@ test('authenticated memory is personal, bounded and supplied only as untrusted a
   await chat(alice,text);await chat(bob,undefined);
   assert.deepEqual(await (await a('DELETE',{})).json(),empty);await chat(alice,undefined);
 });
+}

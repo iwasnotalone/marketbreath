@@ -3,8 +3,8 @@ import {createInterface} from 'node:readline';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {compileStrategy} from './ai-strategy-compiler.mjs';
-import {aiBacktestSchema} from './ai-strategy-spec.mjs';
+import {compileStrategy} from './modules/strategy/ai-strategy-compiler.ts';
+import {aiBacktestSchema} from './modules/strategy/ai-strategy-spec.ts';
 const root=fileURLToPath(new URL('../',import.meta.url));
 export function calculateAi(task,signal,onProgress=()=>{}){
   signal.throwIfAborted();

@@ -20,6 +20,26 @@
 - 涉及页面：登录、账户（注册、改密）
 - 验收：`npm run verify` 全量绿（254 Node 项 253 通过 1 跳过、Python 211 项 OK 跳过 31）；四隔离 Nest 实例（SQLite 开发/生产、PostgreSQL 开发/生产，53741–53744）真实 HTTP + Playwright 桌面/390×844 各 2 次全过；`security.mjs` 四端防冒领/越权/CSRF/限速/并发改密/撤销全过；两栈真实 PTY 隐藏输入重置后登录 200。首轮 reviewer local-878bb2 / QA local-e60802 拒绝后修复退出缓存竞态、Node 断言移出 src、冷启动有界等待；复审 reviewer local-8b9f75 / QA local-fb7d50 通过。未执行 Docker 部署与迁移回退、未连 3001 现网、未调用付费模型。不代表已部署。
 - Git 范围：`927caf1..87dafb4`；回滚参考：`927caf1`。
+## DEV-086 后端清理：删除 Agent 转发壳、迁移 spec/compiler、修正嵌套测试发现（2026-12-26）
+
+- 需求：删除 7 个 Agent 纯转发壳并把调用者迁到 server/agent TS，迁移 ai-strategy-spec/compiler 到严格 TS，修正 npm test 嵌套测试发现
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：typecheck:server、typecheck、lint、test:agents（91 项 90 通过 1 跳过）全绿；node --test 264 项 260 通过、3 环境失败（auth 冷启动超时、lab 快照根 safe-delete 拦截、lab 沙箱隔离不可用，均与迁移无关）、1 跳过；npm run build 通过。7 壳删除干净、无残留 import、glob 正确覆盖根与嵌套测试。独立 review 判「有条件通过」（A–F 全通过，仅报文档旧路径，已修 harness.md/README.md，AGENTS.md 受保护未改）、QA 判「通过」（搬迁测试隔离 72/72 全绿）。不代表已部署，未调真实付费模型、未跑浏览器 e2e、未做真实行情联调。
+- Git 范围：`927caf1082..d668b4a7f3`；回滚参考：`927caf1082`。
+- 缺口：AGENTS.md 第 39 行「按任务找代码」表仍引用旧路径，该文件受保护需用户授权后更新；strategy-flow.test.mjs 留在 server/ 根（ai-strategies 路由 HTTP 流程集成测试，非图测试）。
+
+## DEV-084 研究记忆与任务执行迁移（2026-12-26）
+
+- 需求：迁移平台消费调度与研究接口，保留双栈原契约和隔离
+- TASK-8401 · compact 与 worker 严格类型迁移（`38382a0c59`）
+- TASK-8404 · 平台队列调度迁移（`092b7ca159`）
+- TASK-8403 · 反向与形态研究原生接管（`a8affe3cac`）
+- TASK-8402 · 研究记忆与召回原生接管（`6168ce690e`）
+- 涉及页面：未检测到直接页面改动
+- 截图：无已入库截图
+- 验收：队列验证通过；node --test server/compact.test.mjs、server/worker.test.mjs、server/dispatcher.test.mjs、server/reverse-study.test.mjs、server/shape-pool.test.mjs、server/study-controller.test.mjs、server/research-memory.test.mjs、server/recall.test.mjs、server/research-context.test.mjs、server/memory-controller.test.mjs 全绿；typecheck:server 与 typecheck 均 exit 0。全量 server 262 通过、3 环境失败（auth 并跑时序、lab 快照根 safe-delete 预算、Windows 沙箱，均与本次迁移无关）、1 跳过。不代表已部署，真实 RabbitMQ/PG/Python worker 联调按隔离夹具约束未执行。
+- Git 范围：`71352cc042..6168ce690e`；回滚参考：`71352cc042`。
 
 ## DEV-083 项目级 pstack（离线）
 

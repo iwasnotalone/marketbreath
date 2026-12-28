@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {agentTurn, toolOutput} from './agent-model.mjs';
+import {agentTurn, toolOutput} from '../models/adapter.ts';
 
 process.env.DEEPSEEK_API_KEY = 'test';
 process.env.DEEPSEEK_BASE_URL = 'https://deepseek.invalid/v1/';
@@ -85,12 +85,6 @@ test('DeepSeek propagates caller cancellation and timeouts', async () => {
     }), {name});
     assert.equal(request.aborted, true);
   }
-});
-
-test('legacy entry exposes the native TS adapter unchanged', async () => {
-  const adapter = await import('./agent/models/adapter.ts');
-  assert.equal(agentTurn, adapter.agentTurn);
-  assert.equal(toolOutput, adapter.toolOutput);
 });
 
 test('Responses keeps public continuation and incomplete-event usage', async () => {

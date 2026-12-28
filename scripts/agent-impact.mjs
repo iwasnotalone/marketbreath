@@ -13,9 +13,9 @@ const rules = {
   },
   ai: {
     hint: /\bai\b|智能体|模型|对话|策略生成|人工智能/i,
-    path: /^(?:server\/(?:ai-|agent-|research-agent|chat-|free-chat)|src\/(?:(?:pages|components)\/)?(?:AiStrategy|AiBacktest|AiPerformance|GenerateStrategy|AgentMetrics|ai-|agent-insights)|scripts\/(?:test_)?(?:ai_|agent_tools)|e2e\/(?:ai-|chat\.|agent-tools))/i,
-    context: ['src/pages/AiStrategyPage.tsx', 'server/ai-strategy-spec.mjs', 'server/research-agent.mjs'],
-    tests: ['ai-strategies', 'ai-performance', 'agent-tools', 'agent-graph', 'agent-model', 'agent-node', 'chat-context', 'chat-models', 'free-chat'],
+    path: /^(?:server\/(?:ai-|agent\/|modules\/strategy\/|chat-|free-chat)|src\/(?:(?:pages|components)\/)?(?:AiStrategy|AiBacktest|AiPerformance|GenerateStrategy|AgentMetrics|ai-|agent-insights)|scripts\/(?:test_)?(?:ai_|agent_tools)|e2e\/(?:ai-|chat\.|agent-tools))/i,
+    context: ['src/pages/AiStrategyPage.tsx', 'server/modules/strategy/ai-strategy-spec.ts', 'server/agent/research-agent.ts'],
+    tests: ['modules/strategy/tests/ai-strategies', 'modules/strategy/tests/ai-performance', 'agent/tests/agent-tools', 'agent/tests/agent-graph', 'agent/tests/agent-model', 'agent/tests/agent-node', 'chat-context', 'chat-models', 'free-chat'],
     python: 'test_ai_*.py', spec: 'ai-strategy'
   },
   'auth-billing': {

@@ -1,0 +1,37 @@
+name: DEV-084 研究记忆与任务执行迁移
+requirements: [迁移平台消费调度与研究接口，保留双栈原契约和隔离]
+design: 复用 Nest 和现有运行时，进程入口只做启动，严格 TS 服务保留原规则，记忆 SQL 下沉仓储。SQLite 不增加平台能力，反向和形态共享原 Python 适配。仅隔离夹具，禁止真实库和模型。
+acceptance:
+  AC-01: compact 跨队列串行重连取消及 worker 确认语义不变
+  AC-02: 原生记忆召回保留平台归属事务和缓存契约，旧栈不暴露
+  AC-03: 反向与形态双栈原生接管，鉴权限流和计算契约不变
+  AC-04: 调度器保留事务发布重试和关闭语义
+tasks:
+  - id: TASK-8401
+    role: backend
+    title: compact 与 worker 严格类型迁移
+    objective: 保留部署 CLI，服务处理消费与生命周期，不改变预算和队列策略
+    writeScope: [server/platform/compact.mjs, server/platform/worker.mjs, server/modules/queue/compact.service.ts, server/modules/queue/worker.service.ts, server/modules/queue/worker.types.ts, server/compact.test.mjs, server/worker.test.mjs]
+    covers: [AC-01]
+    validation: ["node --test server/compact.test.mjs", "node --test server/worker.test.mjs"]
+  - id: TASK-8402
+    role: backend
+    title: 研究记忆与召回原生接管
+    objective: 从 AppModule 接线，移除旧注册，更新 pipeline 与上下文消费者，保持权限边界
+    writeScope: [server/app.module.ts, server/platform/routes.mjs, server/platform/research-memory.mjs, server/platform/recall.mjs, server/platform/pipeline.mjs, server/modules/research/context.repository.ts, server/modules/research/memory.module.ts, server/modules/research/memory.controller.ts, server/modules/research/memory.service.ts, server/modules/research/memory.repository.ts, server/modules/research/recall.service.ts, server/modules/research/recall.repository.ts, server/modules/research/memory.types.ts, server/research-memory.test.mjs, server/recall.test.mjs, server/research-context.test.mjs, server/memory-controller.test.mjs]
+    covers: [AC-02]
+    validation: ["node --test server/research-memory.test.mjs", "node --test server/recall.test.mjs", "node --test server/research-context.test.mjs"]
+  - id: TASK-8403
+    role: backend
+    title: 反向与形态研究原生接管
+    objective: 生产 ResearchModule 注册 Nest 控制器与严格类型服务，移除旧处理器
+    writeScope: [server/modules/research/research.module.ts, server/modules/research/study.controller.ts, server/modules/research/study.service.ts, server/modules/research/shape.service.ts, server/modules/research/study.types.ts, server/modules/research/study.runner.ts, server/reverse-study.mjs, server/shape-pool.mjs, server/reverse-study.test.mjs, server/shape-pool.test.mjs, server/study-controller.test.mjs]
+    covers: [AC-03]
+    validation: ["node --test server/reverse-study.test.mjs", "node --test server/shape-pool.test.mjs"]
+  - id: TASK-8404
+    role: backend
+    title: 平台队列调度迁移
+    objective: 保留 dispatcher CLI，严格类型服务与仓储分离，复用原 broker 接口
+    writeScope: [server/platform/dispatcher.mjs, server/modules/queue/dispatcher.service.ts, server/modules/queue/dispatcher.repository.ts, server/modules/queue/dispatcher.types.ts, server/dispatcher.test.mjs]
+    covers: [AC-04]
+    validation: ["node --test server/dispatcher.test.mjs"]
