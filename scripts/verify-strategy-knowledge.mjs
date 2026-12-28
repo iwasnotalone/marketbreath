@@ -9,7 +9,9 @@ const base='http://127.0.0.1:3001';let cookie='';
 async function api(path,body){const response=await fetch(base+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-App-Request':'stock-web',Cookie:cookie},...(body?{body:JSON.stringify(body)}:{})});if(response.headers.get('set-cookie'))cookie=response.headers.get('set-cookie').split(';')[0];const data=await response.json();assert.ok(response.ok,`${path}: ${JSON.stringify(data)}`);return data;}
 let owner,conversationId,sourceJobId,strategyId;
 try{
-  owner=(await api('/api/auth/register',{phone:'137'+String(Math.floor(Math.random()*1e8)).padStart(8,'0'),code:'111111'})).user.id;
+  const credentials={phone:'137'+String(Math.floor(Math.random()*1e8)).padStart(8,'0'),password:randomUUID()};
+  await api('/api/auth/register',credentials);
+  owner=(await api('/api/auth/login',credentials)).user.id;
   conversationId=randomUUID();sourceJobId=randomUUID();
   await db.query('INSERT INTO app_conversations(id,owner_id,title,context) VALUES($1,$2,$3,$4)',[conversationId,owner,'功能联调测试对话',{}]);
   await db.query("INSERT INTO agent_tasks(id,owner_id,kind,status,input,result,trace_id,idempotency_key) VALUES($1,$2,'analysis','completed',$3,$4,$5,$5)",[sourceJobId,owner,{conversationId,question:'请整理这套测试参数',modelProvider:'deepseek',symbol:'000001'},{type:'message',aiMode:'deepseek',narrative:'仅用于软件联调的假设策略，非市场报价：000001，买入触发价12元，卖出触发价15元，止损价10元，最长持仓5个交易日，仓位20%。收盘后判断，次日开盘执行。关注跳空和手续费，不保证收益。'},randomUUID()]);
