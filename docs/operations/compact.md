@@ -61,6 +61,6 @@ dc logs --tail 30 dispatcher worker
 docker stats --no-stream
 ```
 
-等待 migrate 退出 0、三项基础服务和 web healthy，确认 `mockOtp:false`。RabbitMQ 探针只检查 AMQP 监听，另需用已授权账号确认投递、三个队列消费及结果落库。常驻内存上限合计 1120 MiB，并非实际占用；另留系统和旧服务余量，确认 Docker 支持 swap 限制。监控换页、OOM、队列积压和 Redis 写入失败。避免同时回测与采集；仅余量充足时 `dc --profile collector up -d collector`，结束后 `dc --profile collector stop collector`。持续换页或重启时停止负载并扩容。
+等待 migrate 退出 0、三项基础服务和 web healthy，确认 `/api/auth/capabilities` 返回 `passwordLogin:true`，再实测密码登录。RabbitMQ 探针只检查 AMQP 监听，另需用已授权账号确认投递、三个队列消费及结果落库。常驻内存上限合计 1120 MiB，并非实际占用；另留系统和旧服务余量，确认 Docker 支持 swap 限制。监控换页、OOM、队列积压和 Redis 写入失败。避免同时回测与采集；仅余量充足时 `dc --profile collector up -d collector`，结束后 `dc --profile collector stop collector`。持续换页或重启时停止负载并扩容。
 
 不部署网关。验收前只用宿主机回环；验收通过并获准后才将 **web 单独** 接入已有 Caddy 网络，配置唯一别名 `fupanla-compact-web`，代理至 `fupanla-compact-web:3001`，保留 Host、启用 HTTPS。重建 web 后需重新接网。回退先恢复原代理，再断开新增网络并执行 `dc --profile collector down`，禁止 `-v`。升级前备份 `.env`、`./data` 和项目三个数据卷（停写后做一致性备份）；已有卷更改 `.env` 不会自动轮换数据库或消息代理密码。
