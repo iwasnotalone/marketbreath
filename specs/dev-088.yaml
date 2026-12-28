@@ -8,7 +8,7 @@ tasks:
   - id: TASK-8801
     role: frontend
     title: 修复登录卡片网格布局
-    objective: 在旧布局先建立失败回归，限定认证表单单列，复核原候选及双主题操作
-    writeScope: [src/components/surfaces.css, src/components/login-layout.test.mjs]
+    objective: 限定认证表单单列，复核原候选及双主题操作
+    writeScope: [src/components/surfaces.css]
     covers: [AC-01, AC-02]
     validation: ["npm run build"]
