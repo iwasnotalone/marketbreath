@@ -1,10 +1,12 @@
 import {z} from 'zod';
 
+export const DEFAULT_DAILY_CREDITS = 10;
+
 const rate=z.object({model:z.string().min(1).max(100),input:z.number().min(0).max(100000),output:z.number().min(0).max(100000),cached:z.number().min(0).max(100000)});
 export const settingsSchema=z.object({
   mode:z.enum(['requests','cost']).default('requests'),
   globalDailyTasks:z.number().int().min(0).max(100000).default(500),
-  dailyCredits:z.number().int().min(0).max(100000),taskCredits:z.number().int().min(1).max(100000),
+  dailyCredits:z.number().int().min(0).max(100000).default(DEFAULT_DAILY_CREDITS),taskCredits:z.number().int().min(1).max(100000),
   globalDailyCny:z.number().min(0).max(1000000),creditsPerCny:z.number().int().min(1).max(100000),
   maxCalls:z.number().int().min(1).max(7),maxOutputTokens:z.number().int().min(128).max(8000),
   maxLabScriptTokens:z.number().int().min(128).max(8000).optional(),

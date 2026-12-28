@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {answerWithModel,modelConfig,modelOptions} from './chat-models.mjs';
+import {meteredAnswer} from './platform/billing.mjs';
 import { ResearchStore } from './research-store.mjs';
 import {resolveStock,conversationHistory,ruleReply,chatSystemPrompt} from './chat-context.mjs';
 import {mainBoardPattern,analysisPattern,analysisScope} from './stock-scope.mjs';
@@ -44,7 +45,7 @@ function calculate(job,signal){return new Promise((resolve,reject)=>{
 async function interpret(job,result,signal){
   const history=conversationHistory(store.conversationJobs(job.input.conversationId),job);
   const {chart,...facts}=result;
-  const response=await answerWithModel(job.input.modelProvider,[
+  const response=await meteredAnswer(job.ownerId,'analysis',job.input.modelProvider,[
     {role:'system',content:chatSystemPrompt+' 如提供了规则检查结果，不得改变检查结论；仓位只基于提供的资金与空仓假设。'},
     ...history.flatMap(turn=>[{role:'user',content:turn.question},{role:'assistant',content:`[此前分析对象 ${turn.symbol||'未指定'}，数据日期 ${turn.asOf||'未查询'}]\n${turn.answer}`}]),
     {role:'user',content:JSON.stringify({question:job.input.question,computedFacts:facts})}

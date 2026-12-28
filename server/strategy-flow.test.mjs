@@ -63,6 +63,8 @@ test('authenticated draft HTTP flow: one model call, metadata only, no save or r
     assert.equal(calls.length,before+1);
     assert.equal(calls.at(-1)[0].content,body.chat?chatStrategyPrompt:aiStrategyPrompt);
     assert.equal(JSON.parse(calls.at(-1)[1].content).description,body.description);
+    // SQLite mode now meters AI drafts like PostgreSQL; step past the 3s submit interval.
+    authDb.prepare('UPDATE ai_budgets SET created_at=created_at-4000').run();
     return data;
   }
   const guidance={reason:'需要补充信息',questions:['买入条件是什么？']};

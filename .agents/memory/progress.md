@@ -1,5 +1,7 @@
 # 近期进度
 
+- DEV-090：AI 额度规则随部署生效。普通用户每日 10 次（原 100），管理员按 role 自动免除个人次数与单任务调用次数上限，去 request_exempt 特例；本地 PG 与阿里云 SQLite 生产同规则（新增 SQLite 计费账本），保留全局成本安全限额与暂停；幂等迁移 004、CHANGELOG、隔离回归（第 11 次阻止/管理员超 10 次/重启不重置）。见 docs/api/dev-090.md、docs/decisions/DEV-090.md。未部署、未跑平台 UI e2e。
+
 - DEV-087：双栈统一密码登录、注册、改密与本地重置。操作及独立验收边界见 docs/api/dev-087.md；不涉及部署。
 
 - DEV-083：项目内离线 pstack 推荐与交付引用检查，见 docs/api/dev-083.md。与 DEV-082 的业务迁移独立。
