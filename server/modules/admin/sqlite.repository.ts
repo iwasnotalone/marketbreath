@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { join } from 'node:path';
-import { authDb } from '../../auth.mjs';
+import { authDb } from '../auth/sqlite-session.repository.ts';
 
 function count(db: DatabaseSync, sql: string, ...args: SQLInputValue[]) {
   return db.prepare(sql).get(...args)!.n;

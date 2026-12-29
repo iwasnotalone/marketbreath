@@ -1,28 +1,28 @@
 const rules = {
   'daily-picks': {
     hint: /选股|尾盘|每日推荐|daily[- ]?picks/i,
-    path: /^(?:src\/(?:pages\/)?daily-?picks|server\/daily-picks|scripts\/(?:test_)?daily_|e2e\/daily-picks)/i,
+    path: /^(?:src\/(?:pages\/)?daily-?picks|server\/modules\/daily-picks\/|scripts\/(?:test_)?daily_|e2e\/daily-picks)/i,
     context: ['server/modules/daily-picks/daily-picks.controller.ts', 'scripts/daily_picks.py', 'src/pages/DailyPicksPage.tsx'],
-    tests: ['daily-picks'], python: 'test_daily_*.py', spec: 'daily-picks'
+    tests: ['modules/daily-picks/tests/daily-picks'], python: 'test_daily_*.py', spec: 'daily-picks'
   },
   breadth: {
     hint: /广度|看板|盘中|采集|breadth/i,
-    path: /^(?:src\/(?:components\/)?(?:breadth|intraday)|server\/(?:breadth|intraday|data\.)|scripts\/(?:breadth-|(?:test_)?collect)|e2e\/(?:dashboard|intraday))/i,
+    path: /^(?:src\/(?:components\/)?(?:breadth|intraday)|server\/modules\/breadth\/|scripts\/(?:breadth-|(?:test_)?collect)|e2e\/(?:dashboard|intraday))/i,
     context: ['src/components/BreadthChart.tsx', 'scripts/collect_month.py', 'scripts/breadth-scheduler.mjs'],
-    tests: ['breadth-scheduler', 'intraday', 'data'], python: 'test_collect*.py', spec: 'dashboard'
+    tests: ['modules/breadth/tests/breadth-scheduler', 'modules/breadth/tests/intraday', 'modules/breadth/tests/data'], python: 'test_collect*.py', spec: 'dashboard'
   },
   ai: {
     hint: /\bai\b|智能体|模型|对话|策略生成|人工智能/i,
-    path: /^(?:server\/(?:ai-|agent\/|modules\/strategy\/|chat-|free-chat)|src\/(?:(?:pages|components)\/)?(?:AiStrategy|AiBacktest|AiPerformance|GenerateStrategy|AgentMetrics|ai-|agent-insights)|scripts\/(?:test_)?(?:ai_|agent_tools)|e2e\/(?:ai-|chat\.|agent-tools))/i,
+    path: /^(?:server\/(?:ai-|agent\/|modules\/(?:strategy|research)\/|chat-|free-chat)|src\/(?:(?:pages|components)\/)?(?:AiStrategy|AiBacktest|AiPerformance|GenerateStrategy|AgentMetrics|ai-|agent-insights)|scripts\/(?:test_)?(?:ai_|agent_tools)|e2e\/(?:ai-|chat\.|agent-tools))/i,
     context: ['src/pages/AiStrategyPage.tsx', 'server/modules/strategy/ai-strategy-spec.ts', 'server/agent/research-agent.ts'],
-    tests: ['modules/strategy/tests/ai-strategies', 'modules/strategy/tests/ai-performance', 'agent/tests/agent-tools', 'agent/tests/agent-graph', 'agent/tests/agent-model', 'agent/tests/agent-node', 'chat-context', 'chat-models', 'free-chat'],
+    tests: ['modules/strategy/tests/ai-strategies', 'modules/strategy/tests/ai-performance', 'agent/tests/agent-tools', 'agent/tests/agent-graph', 'agent/tests/agent-model', 'agent/tests/agent-node', 'modules/research/tests/chat-context', 'modules/research/tests/chat-models', 'tests/free-chat'],
     python: 'test_ai_*.py', spec: 'ai-strategy'
   },
   'auth-billing': {
     hint: /登录|注册|鉴权|认证|权限|计费|支付|充值|额度|积分|账户|账号|auth|billing/i,
-    path: /^(?:server\/(?:platform\/)?|src\/(?:(?:pages|components)\/)?|e2e\/)(?:auth|billing|credit|account|admin|request-quota)/i,
+    path: /^(?:server\/(?:platform\/(?:auth|billing|credit|account|admin|request-quota)|modules\/(?:auth|billing|admin|feedback)\/)|src\/(?:(?:pages|components)\/)?(?:auth|billing|credit|account|admin)|e2e\/(?:auth|billing|credits|admin))/i,
     context: ['server/platform/auth.mjs', 'server/modules/billing/billing.controller.ts'],
-    tests: ['auth', 'billing', 'billing-integration', 'request-quota'], spec: 'auth'
+    tests: ['modules/auth/tests/auth', 'modules/billing/tests/billing', 'tests/billing-integration', 'modules/billing/tests/request-quota'], spec: 'auth'
   },
   harness: {
     hint: /协作|协调器|工作树|任务队列|多\s*agent|harness|门禁/i,

@@ -3,7 +3,7 @@ import {assert,AppError,rerankMethod} from '../../platform/config.mjs';
 import {tokens,checkConstraints} from '../../platform/text.mjs';
 import {rerank as embedRerank,loadExtractor} from './embedding.service.ts';
 import {span} from '../../platform/telemetry.mjs';
-import {chatSystemPrompt} from '../../chat-context.mjs';
+import {chatSystemPrompt} from './chat-context.ts';
 
 type Rank = {index:number; relevance_score:number|null};
 type Models = {rerank(task:Task,question:string,rows:Chunk[],signal:AbortSignal):Promise<Rank[]>};

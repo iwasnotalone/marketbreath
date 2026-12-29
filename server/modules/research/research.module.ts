@@ -34,7 +34,7 @@ if (enabled) {
 
 export class ResearchModule implements NestModule {
   async configure(consumer: MiddlewareConsumer) {
-    const { requireAuth, protectWrite } = enabled ? await import('../../platform/auth.mjs') : await import('../../auth.mjs');
+    const { requireAuth, protectWrite } = enabled ? await import('../../platform/auth.mjs') : await import('../auth/sqlite-session.repository.ts');
     const errors = enabled ? (await import('../../platform/bootstrap.mjs')).errors : null;
     async function authenticate(req: Request, res: Response, next: NextFunction) {
       try { await requireAuth(req, res, next); }

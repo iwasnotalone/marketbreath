@@ -32,7 +32,7 @@ Next()(prototype, 'create', 3);
 
 export class KnowledgeDraftModule implements NestModule {
   async configure(consumer: MiddlewareConsumer) {
-    const auth = enabled ? await import('../../platform/auth.mjs') : await import('../../auth.mjs');
+    const auth = enabled ? await import('../../platform/auth.mjs') : await import('../auth/sqlite-session.repository.ts');
     const authenticate: RequestHandler = async (req, res, next) => {
       try { await auth.requireAuth(req, res, next); }
       catch (error) { next(error); }

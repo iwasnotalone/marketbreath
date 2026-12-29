@@ -1,4 +1,5 @@
-import { selectRecords } from '../../data.mjs';
+import { selectRecords } from './data.ts';
+import type { IntradayResponse } from './intraday.ts';
 import type { Period } from './breadth.repository.ts';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { BreadthRepository } from './breadth.repository.ts';
@@ -14,7 +15,7 @@ export class BreadthService {
   constructor(repository: BreadthRepository) { this.repository = repository; }
 
   health() { return { status: 'ok' }; }
-  intraday(response: unknown) { return this.repository.intraday(undefined, response); }
+  intraday(response: unknown) { return this.repository.intraday(undefined, response as IntradayResponse); }
 
   async index() {
     try {

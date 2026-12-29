@@ -5,8 +5,9 @@ import { DailyPicksModule } from '../daily-picks/daily-picks.controller.ts';
 
 // Operations controllers share one permission contract and register per backend:
 // admin runs on both stacks, billing and feedback persist only in PostgreSQL.
-const auth = enabled ? await import('../../platform/auth.mjs') : await import('../../auth.mjs');
-const imports: NonNullable<ModuleMetadata['imports']> = [AdminModule, DailyPicksModule.register(auth)];
+const auth = enabled ? await import('../../platform/auth.mjs') : await import('../auth/sqlite-session.repository.ts');
+const {requireAdmin} = await import('../auth/guards.ts');
+const imports: NonNullable<ModuleMetadata['imports']> = [AdminModule, DailyPicksModule.register({...auth, requireAdmin})];
 if (enabled) {
   const [{ BillingModule }, { FeedbackModule }] = await Promise.all([
     import('../billing/billing.controller.ts'),

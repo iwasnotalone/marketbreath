@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { checkScriptSyntax, normaliseResult, parseRouting, parseScript } from '../server/lab.mjs';
+import { checkScriptSyntax } from '../server/modules/lab/lab.sandbox.mjs';
+import { normaliseResult, parseRouting, parseScript } from '../server/modules/lab/lab.service.mjs';
 import { checkContract } from '../contracts/validate.mjs';
 
 const plan = {

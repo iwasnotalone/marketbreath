@@ -17,7 +17,7 @@ import {copyFile,mkdir,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {z} from 'zod';
 import {meteredAnswer} from '../billing/ledger.service.ts';
-import {modelConfig} from '../../chat-models.mjs';
+import {modelConfig} from '../research/chat-models.ts';
 import {store} from './lab.repository.mjs';
 import {dataDir,localLimit,LAB_LIMITS} from './lab.runtime.mjs';
 import {pythonEnv,terminateRunner,checkScriptSyntax,execute,runner} from './lab.sandbox.mjs';

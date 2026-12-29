@@ -1,4 +1,4 @@
-import { ROUTING_PROMPT, SCRIPT_PROMPT, codeHash } from '../server/lab.mjs';
+import { ROUTING_PROMPT, SCRIPT_PROMPT, codeHash } from '../server/modules/lab/lab.service.mjs';
 
 export async function evaluate(cases, baseline) {
   const prompts = { routing: codeHash(ROUTING_PROMPT), script: codeHash(SCRIPT_PROMPT) };

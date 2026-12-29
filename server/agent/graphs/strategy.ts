@@ -1,7 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {Annotation,END,START,StateGraph} from '@langchain/langgraph';
 import {compileStrategy} from '../../modules/strategy/ai-strategy-compiler.ts';
-import {parseChatDraft} from '../../strategy-guidance.mjs';
+import {parseChatDraft} from '../../modules/strategy/strategy-guidance.ts';
 
 type Spec = ReturnType<typeof compileStrategy>['spec'];
 type Draft = ReturnType<typeof parseChatDraft> | ReturnType<typeof compileStrategy>;

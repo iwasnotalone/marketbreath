@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {tool} from '@langchain/core/tools';
 import {calculate} from '../../platform/python.mjs';
-import {analysisPattern,mainBoardPattern} from '../../stock-scope.mjs';
+import {analysisPattern,mainBoardPattern} from '../../modules/research/stock-scope.ts';
 
 const date=z.string().regex(/^20\d{2}-\d{2}-\d{2}$/).refine(v=>Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'日期无效');
 const dates={start:date,end:date};

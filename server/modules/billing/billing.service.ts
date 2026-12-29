@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { billing } from './ledger.service.ts';
 import { settingsSchema } from './policy.ts';
 import { assert } from '../../platform/config.mjs';
-import { modelOptions } from '../../chat-models.mjs';
+import { modelOptions } from '../research/chat-models.ts';
 import { BillingRepository, type Client } from './billing.repository.ts';
 
 const uuid = z.string().uuid();

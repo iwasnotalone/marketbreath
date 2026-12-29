@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { enabled } from '../../platform/config.mjs';
-import type { strategySchema } from '../../strategy-schema.mjs';
+import type { strategySchema } from './strategy-schema.ts';
 
 type Strategy = ReturnType<typeof strategySchema.parse>;
 type Row = { id: string; created_at: string; payload: string };
@@ -22,7 +22,7 @@ async function db(): Promise<void> {
       pg = (await import('../../platform/db.mjs')).pool;
       for (const sql of DDL) await pg.query(sql);
     } else {
-      sqlite = (await import('../../auth.mjs')).authDb;
+      sqlite = (await import('../auth/sqlite-session.repository.ts')).authDb;
       for (const sql of DDL) sqlite.exec(sql);
     }
   })();

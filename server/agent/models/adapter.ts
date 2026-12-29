@@ -1,6 +1,6 @@
 import {ChatMessage} from '@langchain/core/messages';
 import {ChatOpenAI} from '@langchain/openai';
-import {modelConfig} from '../../chat-models.mjs';
+import {modelConfig} from '../../modules/research/chat-models.ts';
 
 type Provider = 'deepseek' | 'chatgpt';
 type Usage = Record<string, unknown>;

@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { readBreadth } from '../../data.mjs';
+import { readBreadth } from './data.ts';
 import { Injectable } from '@nestjs/common';
-import { createIntradayHandler } from '../../intraday.mjs';
+import { createIntradayHandler } from './intraday.ts';
 
 const defaultDir = path.resolve(import.meta.dirname, '../../../data');
 export type Period = 'year' | 'month';

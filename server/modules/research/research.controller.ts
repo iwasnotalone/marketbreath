@@ -2,7 +2,7 @@ import { Controller, Get, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { getResearchService, analysisSchema } from './research.service.ts';
-import { sessionUser } from '../../auth.mjs';
+import { sessionUser } from '../auth/sqlite-session.repository.ts';
 import type { AuthRequest } from '../auth/auth.types.ts';
 
 type SignedRequest = Request<Record<string, string>, unknown, unknown> & { user: { id: string } };

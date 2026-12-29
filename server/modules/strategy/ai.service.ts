@@ -1,9 +1,9 @@
 import {z} from 'zod';
 import {meteredAnswer} from '../../platform/billing.mjs';
-import {modelConfig} from '../../chat-models.mjs';
+import {modelConfig} from '../research/chat-models.ts';
 import {aiSpecSchema,aiStrategyPrompt} from './ai-strategy-spec.ts';
 import {compileStrategy} from './ai-strategy-compiler.ts';
-import {chatStrategyPrompt} from '../../strategy-guidance.mjs';
+import {chatStrategyPrompt} from './strategy-guidance.ts';
 import {artifactId,readBundle,getVersionRepository} from './ai.repository.ts';
 import {createVersionService} from './version.service.ts';
 
@@ -69,7 +69,7 @@ export class AiStrategyService {
         return response.value;
       };
       if (chat) {
-        const { getDraftService } = await import('../../draft-service.ts');
+        const { getDraftService } = await import('./draft.service.ts');
         const service = await getDraftService();
         return await service.execute({ body, generate, signal });
       }

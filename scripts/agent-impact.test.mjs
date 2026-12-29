@@ -48,7 +48,7 @@ test('sensitive paths and titles raise risk; backend tests do not launch browser
   for (const file of ['server/platform/auth.mjs', 'server/platform/billing-routes.mjs']) {
     const result = plan('', [file]);
     assert.ok(['L','XL'].includes(result.level));
-    assert.ok(result.commands.flat().includes('server/billing.test.mjs'));
+    assert.ok(result.commands.flat().includes('server/modules/billing/tests/billing.test.mjs'));
     assert.ok(!result.commands.flat().includes(browser[1]));
   }
   assert.ok(['L','XL'].includes(plan('登录权限与计费', []).level));

@@ -9,7 +9,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {createPgConfig} from '@electric-sql/pglite/node-postgres';
 import pg from 'pg';
 import {migrate} from '../server/platform/db.mjs';
-import {encodePassword} from '../server/password.mjs';
+import {encodePassword} from '../server/modules/auth/password.ts';
 
 test('compact preview is offline; apply preserves owners, versions and history atomically',async t=>{
   const directory=mkdtempSync(join(tmpdir(),'compact-'));

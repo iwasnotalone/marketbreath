@@ -1,6 +1,6 @@
 import {z} from 'zod';
-import {mainBoardPattern,analysisPattern} from '../stock-scope.mjs';
-import {priceFields,validPrices,entryFields,validEntry} from '../strategy-schema.mjs';
+import {mainBoardPattern,analysisPattern} from '../modules/research/stock-scope.ts';
+import {priceFields,validPrices,entryFields,validEntry} from '../modules/strategy/strategy-schema.ts';
 import {aiBacktestSchema} from '../modules/strategy/ai-strategy-spec.ts';
 export const uuid=z.string().uuid();
 const date=z.string().regex(/^20\d{2}-\d{2}-\d{2}$/).refine(v=>!Number.isNaN(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'日期无效');

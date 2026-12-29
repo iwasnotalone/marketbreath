@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject } from '@nestjs/common';
 import { z } from 'zod';
 import { meteredAnswer } from '../../platform/billing.mjs';
-import { strategySchema, draftSchema } from '../../strategy-schema.mjs';
+import { strategySchema, draftSchema } from './strategy-schema.ts';
 import { TradingRepository } from './trading.repository.ts';
 
 export class TradingError extends Error {

@@ -7,9 +7,9 @@ import { z } from 'zod';
 import { ResearchStore } from './sqlite-research.repository.ts';
 import { marketDataForJob } from '../backtest/market.repository.ts';
 import { calculateAi } from '../backtest/execution.service.ts';
-import { answerWithModel, modelConfig, modelOptions } from '../../chat-models.mjs';
-import { resolveStock, conversationHistory, ruleReply, chatSystemPrompt } from '../../chat-context.mjs';
-import { mainBoardPattern, analysisPattern, analysisScope } from '../../stock-scope.mjs';
+import { answerWithModel, modelConfig, modelOptions } from './chat-models.ts';
+import { resolveStock, conversationHistory, ruleReply, chatSystemPrompt } from './chat-context.ts';
+import { mainBoardPattern, analysisPattern, analysisScope } from './stock-scope.ts';
 import { backtestSchema } from '../../platform/schemas.mjs';
 import type { Job } from './sqlite-research.types.ts';
 
@@ -171,7 +171,7 @@ export class ResearchService {
     if (existing && existing.ownerId !== owner) throw fail(404, 'Conversation not found');
     if (this.store.conversationJobs(input.conversationId).some(x => ['queued', 'running'].includes(x.status))) throw fail(409, '当前会话还有回复正在生成，请等待或停止后再发送');
     const saved = this.store.conversation(input.conversationId)?.context || {};
-    const resolution = resolveStock(input.question, input.symbol || saved.symbol, this.cachedUniverse()) as { symbol?: string; clarification?: string; mode?: string };
+    const resolution = resolveStock(String(input.question), (input.symbol as string | null | undefined) || (saved.symbol as string | null | undefined), this.cachedUniverse()) as { symbol?: string; clarification?: string; mode?: string };
     const next = {
       modelProvider: input.modelProvider || saved.modelProvider || 'deepseek',
       question: input.question,

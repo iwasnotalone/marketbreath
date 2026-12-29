@@ -60,8 +60,9 @@ export class AdminModule {
   async configure(consumer: MiddlewareConsumer) {
     const prefix = 'api/admin/{*path}';
     if (!enabled) {
-      const auth = await import('../../auth.mjs');
-      consumer.apply(auth.requireAuth, auth.requireAdmin).forRoutes(prefix);
+      const auth = await import('../auth/sqlite-session.repository.ts');
+      const { requireAdmin } = await import('../auth/guards.ts');
+      consumer.apply(auth.requireAuth, requireAdmin).forRoutes(prefix);
       return;
     }
     const { requireAuth, requireAdmin } = await import('../../platform/auth.mjs');

@@ -48,7 +48,7 @@ function dependencies(file) {
 const wiring = [
   ['platform/pipeline.mjs','agent/research-agent.ts','runAgent'],
   ['platform/models.mjs','agent/models/adapter.ts','agentTurn'],
-  ['draft-service.ts','agent/graphs/strategy.ts','runStrategyDraft'],
+  ['modules/strategy/draft.service.ts','agent/graphs/strategy.ts','runStrategyDraft'],
   ['agent/research-agent.ts','agent/middleware/tools.ts','createToolMiddleware'],
   ['agent/research-agent.ts','agent/graphs/research.ts'],
   ['agent/middleware/tools.ts','agent/tools/research.ts','runResearchTool'],

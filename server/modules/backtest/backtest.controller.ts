@@ -24,7 +24,7 @@ Req()(BacktestController.prototype, 'submit', 0); Res()(BacktestController.proto
 
 export class BacktestModule implements NestModule {
   async configure(consumer: MiddlewareConsumer) {
-    const auth = enabled ? await import('../../platform/auth.mjs') : await import('../../auth.mjs');
+    const auth = enabled ? await import('../../platform/auth.mjs') : await import('../auth/sqlite-session.repository.ts');
     const authenticate: RequestHandler = async (req, res, next) => { try { await auth.requireAuth(req, res, next); } catch (error) { next(error); } };
     consumer.apply(authenticate, auth.protectWrite).forRoutes(BacktestController);
   }

@@ -1,6 +1,6 @@
 import {Billing,billingEnabled} from './billing.mjs';
 import {randomUUID} from 'node:crypto';
-import {answerWithModel,modelConfig} from '../chat-models.mjs';
+import {answerWithModel,modelConfig} from '../modules/research/chat-models.ts';
 import {agentTurn} from '../agent/models/adapter.ts';
 import {pool} from './db.mjs';
 import {assert,AppError} from './config.mjs';

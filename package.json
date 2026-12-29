@@ -22,7 +22,7 @@
     "worker:index": "node server/platform/worker.mjs index",
     "worker:agent": "node server/platform/worker.mjs analysis",
     "worker:quant": "node server/platform/worker.mjs backtest",
-    "test:platform": "node --test server/platform.test.mjs",
+    "test:platform": "node --test server/tests/platform.test.mjs",
     "stack:up": "docker compose up -d --build",
     "stack:down": "docker compose down",
     "test:platform:ui": "playwright test -c playwright.platform.config.ts",

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';
-import { planSchema } from '../server/lab.mjs';
+import { planSchema } from '../server/modules/lab/lab.service.mjs';
 
 const ajv = new Ajv({ allowUnionTypes: true, allErrors: true });
 ajv.addFormat('date', value => {

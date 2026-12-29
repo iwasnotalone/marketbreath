@@ -26,7 +26,7 @@ PostgreSQL analysis with `agentTools` calls `runAgent` → LangGraph model/tools
 
 ## Execution boundaries
 
-`server/lab.mjs` → `scripts/lab_runner.py` → `lab_isolation.py`：白名单副本二次校验，Windows AppContainer / Linux bwrap，隔离失败拒绝。普通胜率报告 `scripts/win_rate_backtest.py` 并列返回原触达与 `win_execution.py` 连续账本，非 AI 策略或多资产引擎。
+`server/modules/lab/`（LabModule 原生 Nest 控制器 + lab.service.mjs）→ `scripts/lab_runner.py` → `lab_isolation.py`：白名单副本二次校验，Windows AppContainer / Linux bwrap，隔离失败拒绝。普通胜率报告 `scripts/win_rate_backtest.py` 并列返回原触达与 `win_execution.py` 连续账本，非 AI 策略或多资产引擎。
 
 ## P1 能力
 

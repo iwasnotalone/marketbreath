@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkContract } from './validate.mjs';
-import { parseRouting, normaliseResult } from '../server/lab.mjs';
+import { parseRouting, normaliseResult } from '../server/modules/lab/lab.service.mjs';
 
 test('plan validates normalized output, including calendar and execution state boundaries', () => {
   const plan = parseRouting(JSON.stringify({ kind: 'plan', plan: {

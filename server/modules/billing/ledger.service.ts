@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {assert,enabled} from '../../platform/config.mjs';
-import {modelConfig,answerWithModel} from '../../chat-models.mjs';
+import {modelConfig,answerWithModel} from '../research/chat-models.ts';
 import type {Client} from './billing.repository.ts';
 import * as repo from './ledger.repository.ts';
 import {charge,estimate,type Provider,type Settings} from './policy.ts';

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { authDb as db } from '../../auth.mjs';
+import { authDb as db } from '../auth/sqlite-session.repository.ts';
 import { AppError } from '../../platform/config.mjs';
 import type { KnowledgeRepository, Rule } from './knowledge.service.ts';
 

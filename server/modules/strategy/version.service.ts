@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {modelConfig} from '../../chat-models.mjs';
+import {modelConfig} from '../research/chat-models.ts';
 import {aiSpecSchema} from './ai-strategy-spec.ts';
 import {compileStrategy} from './ai-strategy-compiler.ts';
 import type {VersionRepository} from './version.repository.ts';

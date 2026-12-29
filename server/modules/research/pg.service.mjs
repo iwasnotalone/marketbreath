@@ -3,9 +3,9 @@ import { Inject, Injectable } from '@nestjs/common';
 import { jobView } from '../../platform/store.mjs';
 import { assert, terminal, rerankMethod } from '../../platform/config.mjs';
 import { uuid, chatSchema } from '../../platform/schemas.mjs';
-import { modelOptions, modelConfig } from '../../chat-models.mjs';
-import { resolveStock } from '../../chat-context.mjs';
-import { marketDataForJob } from '../../backtest-market-data.mjs';
+import { modelOptions, modelConfig } from './chat-models.ts';
+import { resolveStock } from './chat-context.ts';
+import { marketDataForJob } from '../backtest/market.repository.ts';
 import { PgResearchRepository } from './pg.repository.mjs';
 
 const conversationView = c => c ? {

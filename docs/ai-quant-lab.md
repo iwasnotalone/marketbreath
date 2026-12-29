@@ -63,7 +63,7 @@ output.table([...])   # 结果只允许通过 output.* 返回
 已实现并真实跑通：对话 → 追问 → 研究方案 → 用户点「开始研究」→ 确认 → AI 生成脚本 → Python compile 预检 → 沙箱执行 → 结果回对话流。
 
 - 界面：`/analysis?lab=reverse` 直接进入「AI 实验室」，**没有任何参数控件**，只有对话与输入框。
-- 接口：`server/lab.mjs`，`POST /api/research/lab/conversations[/:id/(messages|confirm|script|run)]`。
+- 接口：`server/modules/lab/`（`LabModule` 原生 Nest 控制器），`POST /api/research/lab/conversations[/:id/(messages|confirm|script|run)]`。
 - 沙箱：`scripts/lab_runner.py` + `scripts/lab_runtime.py`，49 项单测。
 - 回归：`e2e/lab.spec.ts` 6 项，守住「无参数控件」「代码不自动执行」「失败如实展示」「双端无溢出」。
 

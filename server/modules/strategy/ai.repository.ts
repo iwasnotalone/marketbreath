@@ -10,7 +10,7 @@ const dataDir = () => process.env.DATA_DIR || path.resolve('data');
 // schema exists as soon as the module is imported.
 let versionRepositoryPromise: Promise<VersionRepository> | null = null;
 if (!enabled) {
-  versionRepositoryPromise = createVersionRepository({ sqlite: (await import('../../auth.mjs')).authDb });
+  versionRepositoryPromise = createVersionRepository({ sqlite: (await import('../auth/sqlite-session.repository.ts')).authDb });
 }
 export function getVersionRepository(): Promise<VersionRepository> {
   return versionRepositoryPromise ??= (async () => {

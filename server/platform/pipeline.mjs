@@ -13,7 +13,7 @@ import {assert,tokenizerVersion,chunkVersion} from './config.mjs';
 import {calculate} from './python.mjs';
 import {span} from './telemetry.mjs';
 import {runAgent} from '../agent/research-agent.ts';
-import {modelConfig} from '../chat-models.mjs';
+import {modelConfig} from '../modules/research/chat-models.ts';
 
 function contextFor(db){return new ResearchContextService(new ResearchContextRepository(db));}
 export async function retrieve(task,version,models,signal,db=pool,options={}) {

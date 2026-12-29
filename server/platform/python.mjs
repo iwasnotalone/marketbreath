@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
-import {calculateAi} from '../ai-backtest.mjs';
+import {calculateAi} from '../modules/backtest/execution.service.ts';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 export function calculate(task,signal,onProgress) {
   if(task.kind==='backtest'&&task.input.strategyType==='ai')return calculateAi(task,signal,onProgress);

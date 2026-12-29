@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {compileStrategy} from '../../modules/strategy/ai-strategy-compiler.ts';
-import {parseChatDraft} from '../../strategy-guidance.mjs';
+import {parseChatDraft} from '../../modules/strategy/strategy-guidance.ts';
 import {runStrategyDraft} from '../graphs/strategy.ts';
 
 const spec={
