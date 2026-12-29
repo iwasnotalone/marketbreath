@@ -27,6 +27,8 @@ async function loadPostgresHttpModule(){
   const auth=new URL('./modules/auth/auth.module.ts',import.meta.url).href;
   const knowledge=new URL('./modules/knowledge/knowledge.module.ts',import.meta.url).href;
   const controller=new URL('./modules/admin/admin.controller.ts',import.meta.url).href;
+  const research=new URL('./modules/research/research.module.ts',import.meta.url).href;
+  const lab=new URL('./modules/lab/lab.runtime.mjs',import.meta.url).href;
   const previous=process.env.AGENT_STACK;
   const hook=registerHooks({resolve(specifier,context,next){
     if(context.parentURL===knowledge && specifier==='../../platform/redis.mjs'){
@@ -34,7 +36,7 @@ async function loadPostgresHttpModule(){
       return {url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true};
     }
     const result=next(specifier,context);
-    if([auth,controller,knowledge].includes(context.parentURL) && specifier==='../../platform/config.mjs'){
+    if([auth,controller,knowledge,research,lab].includes(context.parentURL) && specifier==='../../platform/config.mjs'){
       return {...result,url:result.url+'?platform-admin'};
     }
     return result;
@@ -42,9 +44,9 @@ async function loadPostgresHttpModule(){
   try{
     process.env.AGENT_STACK='postgres';
     class HttpModule {}
-    const {researchRouter,errors}=await import('./platform/bootstrap.mjs');
-    Module({imports:[(await import(auth)).AuthModule,(await import(controller)).AdminModule,(await import('./modules/research/research.module.ts')).ResearchModule]})(HttpModule);
-    return {HttpModule,researchRouter,errors};
+
+    Module({imports:[(await import(auth)).AuthModule,(await import(controller)).AdminModule,(await import(research)).ResearchModule]})(HttpModule);
+    return HttpModule;
   }finally{
     hook.deregister();
     if(previous===undefined)delete process.env.AGENT_STACK;
@@ -181,18 +183,17 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
       }finally{for(const name of names){if(before[name]===undefined)delete process.env[name];else process.env[name]=before[name];}}
     });
     await t.test('PostgreSQL HTTP authentication, owner checks and admin guards',async http=>{
-      const {HttpModule,researchRouter,errors}=await loadPostgresHttpModule();
+      const HttpModule=await loadPostgresHttpModule();
       http.mock.method(pool,'query',db.query.bind(db));
       http.mock.method(pool,'connect',db.connect.bind(db));
       const token=randomBytes(32).toString('hex');await db.query("INSERT INTO app_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 day')",[createHash('sha256').update(token).digest('hex'),bob]);
-      const app=express();app.use(auditUsage);app.use(express.json());app.use('/research',researchRouter);
-      app.use(errors);
+      const app=express();app.use(auditUsage);app.use(express.json());
       const nest=await NestFactory.create(HttpModule,new ExpressAdapter(app),{logger:false,abortOnError:false});
       http.after(()=>nest.close());
       await nest.listen(0,'127.0.0.1');
       const url=await nest.getUrl();const headers={Cookie:'stock_session='+token};
       {
-        assert.equal((await fetch(url+'/research/jobs?kind=analysis')).status,401);
+        assert.equal((await fetch(url+'/api/research/jobs?kind=analysis')).status,401);
         assert.equal((await (await fetch(url+'/api/auth/me',{headers})).json()).user.id,bob);
         assert.equal((await fetch(url+'/api/knowledge',{headers})).status,200);
         const denied=await fetch(url+'/api/knowledge/'+saved.baseId,{headers});
@@ -205,8 +206,8 @@ test('Plain PostgreSQL keyword retrieval, isolation and recovery',{timeout:60000
         assert.equal((await submit('/'+rule.baseId+'/state',{enabled:false})).status,200);
         assert.equal((await submit('/'+rule.baseId+'/delete',{})).status,200);
         assert.equal((await submit('',{})).status,429);
-        for(const suffix of ['','/debug','/events'])assert.equal((await fetch(url+'/research/jobs/'+saved.task.id+suffix,{headers})).status,404);
-        assert.equal((await fetch(url+'/research/jobs/not-a-uuid',{headers})).status,400);
+        for(const suffix of ['','/debug','/events'])assert.equal((await fetch(url+'/api/research/jobs/'+saved.task.id+suffix,{headers})).status,404);
+        assert.equal((await fetch(url+'/api/research/jobs/not-a-uuid',{headers})).status,400);
         assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,403);
         await db.query("UPDATE app_users SET role='admin' WHERE id=$1",[bob]);assert.equal((await fetch(url+'/api/admin/runtime',{headers})).status,200);
         assert.equal((await fetch(url+'/api/admin/runtime/'+saved.task.id,{headers})).status,200);

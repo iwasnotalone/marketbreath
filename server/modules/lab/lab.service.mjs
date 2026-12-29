@@ -10,44 +10,24 @@
  *   4. 每次执行落库：代码全文 + 哈希 + 快照 + 原始结果，界面回放不依赖模型。
  * 失败不兜底：脚本报错、超时记录为 422，运行器故障以脱敏错误返回 503。
  */
-import {Router} from 'express';
 import {createHash,randomUUID} from 'node:crypto';
-import {execFile} from 'node:child_process';
-import {promisify} from 'node:util';
 import {constants,lstatSync,readdirSync,readFileSync} from 'node:fs';
-import {copyFile,mkdir,readFile,rm} from 'node:fs/promises';
-import {fileURLToPath} from 'node:url';
+import {copyFile,mkdir,rm} from 'node:fs/promises';
+
 import path from 'node:path';
 import {z} from 'zod';
-import {enabled as platform} from './platform/config.mjs';
-import {meteredAnswer} from './platform/billing.mjs';
-import {modelConfig} from './chat-models.mjs';
+import {meteredAnswer} from '../billing/ledger.service.ts';
+import {modelConfig} from '../../chat-models.mjs';
+import {store} from './lab.repository.mjs';
+import {dataDir,localLimit,LAB_LIMITS} from './lab.runtime.mjs';
+import {pythonEnv,terminateRunner,checkScriptSyntax,execute,runner} from './lab.sandbox.mjs';
 
-const execute=promisify(execFile);
-const runner=fileURLToPath(new URL('../scripts/lab_runner.py',import.meta.url));
 const PROVIDERS=['deepseek','chatgpt'];
-export const LAB_LIMITS=Object.freeze({timeout:300,maxConcurrent:2,maxSteps:24,maxCodeBytes:256*1024,maxTableRows:1000,maxTables:8,maxCharts:4,maxChartPoints:600,maxMessages:10,maxScripts:4,maxRuns:6,maxSessions:4});
 
 // --------------------------------------------------------------------------- #
 // 鉴权、限流（与「以形选股」同源：两套鉴权 + 每账号限流，失败关闭）
 // --------------------------------------------------------------------------- #
 
-export async function loadAuth(){
-  const auth=await import(platform?'./platform/auth.mjs':'./auth.mjs');
-  const limit=platform?((await import('./platform/redis.mjs')).rateLimit):undefined;
-  return {requireAuth:auth.requireAuth,protectWrite:auth.protectWrite,rateLimit:limit};
-}
-
-function localLimit(now=Date.now){
-  const buckets=new Map();
-  return (key,limit,seconds)=>{
-    const time=now();
-    for(const [id,entry] of buckets)if(entry.until<=time)buckets.delete(id);
-    const entry=buckets.get(key)??{count:0,until:time+seconds*1000};
-    buckets.set(key,entry);
-    return ++entry.count<=limit;
-  };
-}
 
 // 缺少限流器或限流器抛错都按拒绝处理，不让请求在限流失效时通过。
 async function allowed(rateLimit,key,limit,seconds){
@@ -56,84 +36,8 @@ async function allowed(rateLimit,key,limit,seconds){
 }
 
 // --------------------------------------------------------------------------- #
-// 持久化：唯一可变表是 lab_conversations（JSON 状态），两张后端共用同一套 SQL 形态
-// --------------------------------------------------------------------------- #
-
-const DDL=[
-  'CREATE TABLE IF NOT EXISTS lab_conversations(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,step INTEGER NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL)',
-  'CREATE INDEX IF NOT EXISTS lab_conversations_owner ON lab_conversations(owner_id,created_at)',
-  'CREATE TABLE IF NOT EXISTS lab_steps(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,conversation_id TEXT NOT NULL,step INTEGER NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL)',
-  'CREATE INDEX IF NOT EXISTS lab_steps_conversation ON lab_steps(conversation_id,step)',
-];
-
-async function createStore(){
-  if(platform){
-    const {pool}=await import('./platform/db.mjs');
-    for(const sql of DDL)await pool.query(sql);
-    return {
-      async create(owner,payload){
-        const id=randomUUID();
-        await pool.query('INSERT INTO lab_conversations(id,owner_id,step,payload,created_at) VALUES($1,$2,0,$3,$4)',[id,owner,JSON.stringify(payload),new Date().toISOString()]);
-        return id;
-      },
-      async update(id,owner,expectedStep,payload){
-        const result=await pool.query('UPDATE lab_conversations SET step=$3,payload=$4 WHERE id=$1 AND owner_id=$2 AND step=$5',[id,owner,payload.step,JSON.stringify(payload),expectedStep]);
-        if(!result.rowCount)return false;
-        for(const step of payload.newSteps??[])await this.append(owner,id,payload.step,step);
-        return true;
-      },
-      async get(id,owner){
-        const {rows:[row]}=await pool.query('SELECT * FROM lab_conversations WHERE id=$1 AND owner_id=$2',[id,owner]);
-        return row?{...JSON.parse(row.payload),id:row.id,ownerId:row.owner_id,step:Number(row.step),createdAt:row.created_at}:null;
-      },
-      async append(owner,conversationId,step,payload){
-        await pool.query('INSERT INTO lab_steps(id,owner_id,conversation_id,step,payload,created_at) VALUES($1,$2,$3,$4,$5,$6)',[randomUUID(),owner,conversationId,step,JSON.stringify(payload),new Date().toISOString()]);
-      },
-      async steps(conversationId){
-        const {rows}=await pool.query('SELECT * FROM lab_steps WHERE conversation_id=$1 ORDER BY step,created_at,id',[conversationId]);
-        return rows.map(row=>({...JSON.parse(row.payload),step:Number(row.step)}));
-      },
-    };
-  }
-  const {DatabaseSync}=await import('node:sqlite');
-  const db=new DatabaseSync(path.join(dataDir(),'lab.sqlite'));
-  db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL');
-  for(const sql of DDL)db.exec(sql);
-  return {
-    async create(owner,payload){
-      const id=randomUUID();
-      db.prepare('INSERT INTO lab_conversations(id,owner_id,step,payload,created_at) VALUES(?,?,0,?,?)').run(id,owner,JSON.stringify(payload),new Date().toISOString());
-      return id;
-    },
-    async update(id,owner,expectedStep,payload){
-      const changed=db.prepare('UPDATE lab_conversations SET step=?,payload=? WHERE id=? AND owner_id=? AND step=?').run(payload.step,JSON.stringify(payload),id,owner,expectedStep).changes>0;
-      if(!changed)return false;
-      // 历史步骤单独成行：便于按步回放，也避免整段对话每次都写一遍大 JSON。
-      for(const step of payload.newSteps??[])await this.append(owner,id,payload.step,step);
-      return true;
-    },
-    async get(id,owner){
-      const row=db.prepare('SELECT * FROM lab_conversations WHERE id=? AND owner_id=?').get(id,owner);
-      return row?{...JSON.parse(row.payload),id:row.id,ownerId:row.owner_id,step:Number(row.step),createdAt:row.created_at}:null;
-    },
-    async append(owner,conversationId,step,payload){
-      db.prepare('INSERT INTO lab_steps(id,owner_id,conversation_id,step,payload,created_at) VALUES(?,?,?,?,?,?)').run(randomUUID(),owner,conversationId,step,JSON.stringify(payload),new Date().toISOString());
-    },
-    async steps(conversationId){
-      return db.prepare('SELECT * FROM lab_steps WHERE conversation_id=? ORDER BY step,rowid').all(conversationId).map(row=>({...JSON.parse(row.payload),step:Number(row.step)}));
-    },
-  };
-}
-
-let defaultStore;
-function store(){return defaultStore??=createStore();}
-
-// --------------------------------------------------------------------------- #
 // 数据快照：告诉模型「数据到哪一天」，并在执行前重算比对
 // --------------------------------------------------------------------------- #
-
-// DATA_DIR 与快照、沙箱、默认存储三处必须指向同一目录，否则「快照绑定」比较的是两个目录。
-function dataDir(){return process.env.DATA_DIR||path.resolve('data');}
 
 function unsafeSnapshot(){return Object.assign(new Error('数据快照路径不安全或不可用，已拒绝操作'),{status:409});}
 
@@ -296,35 +200,6 @@ export function normaliseResult(result){
 // 沙箱执行：lab_runner.py 读 stdin 一行 JSON、写 stdout 一行 JSON
 // --------------------------------------------------------------------------- #
 
-function pythonEnv({sandbox=false}={}){
-  const env={PYTHONIOENCODING:'utf-8',PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1'};
-  const keys=['PATH','SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'];
-  // lab_windows.launch 构造 AppContainer 环境需要这两个变量，预检不继承。
-  if(sandbox&&process.platform==='win32')keys.push('LOCALAPPDATA','USERPROFILE');
-  for(const key of keys){
-    if(process.env[key])env[key]=process.env[key];
-  }
-  return env;
-}
-
-// Python 自己先按契约回收沙箱。外层看门狗保留额外清理时间，最后由 execFile 硬终止运行器。
-async function terminateRunner(child){
-  if(!child.pid||child.exitCode!=null||child.signalCode!=null)return;
-  try{
-    if(process.platform==='win32'){
-      await execute(path.join(process.env.SYSTEMROOT,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{
-        windowsHide:true,env:pythonEnv(),timeout:3000,killSignal:'SIGKILL',
-      });
-    }else if(process.platform==='linux'){
-      // Python 子进程独立启动 session，单杀父进程或父进程组都不会回收它。
-      const children=await readFile(`/proc/${child.pid}/task/${child.pid}/children`,'utf8');
-      for(const pid of children.trim().split(/\s+/).map(Number).filter(pid=>pid>1)){
-        try{process.kill(-pid,'SIGKILL');}catch{try{process.kill(pid,'SIGKILL');}catch{}}
-      }
-    }
-  }catch{/* 进程可能已经退出 */}
-  finally{child.kill('SIGKILL');}
-}
 
 export async function runLab(code,{directory,expectedDigest,timeout=LAB_LIMITS.timeout,args=['-s','-S',runner],exec=execute}={}){
   // 目录在调用时解析（而不是默认参数），否则模块加载时的 DATA_DIR 会被永久捕获。
@@ -485,16 +360,6 @@ export function parseScript(text){
   return code.endsWith('\n')?code:code+'\n';
 }
 
-// 模型输出被截断时脚本一定无法编译。用 Python 自己的 compile 预检（只编译不执行），
-// 必须在入库前拦下，不能让残缺脚本进入版本记录。
-export async function checkScriptSyntax(code,{exec=execute}={}){
-  const python=process.env.PYTHON_BIN||(process.platform==='win32'?'python':'python3');
-  const probe=exec(python,['-I','-S','-X','utf8','-c','import sys;compile(sys.stdin.read(),"<lab>","exec")'],{
-    encoding:'utf8',timeout:10_000,killSignal:'SIGKILL',maxBuffer:64*1024,windowsHide:true,env:pythonEnv(),
-  });
-  probe.child.stdin.on('error',()=>probe.child.kill('SIGKILL')).end(code);
-  await probe;
-}
 
 export const codeHash=code=>createHash('sha256').update(code,'utf8').digest('hex');
 
@@ -506,7 +371,7 @@ const HTTP_STATUS=new Set([400,402,404,409,413,422,429,502,503]);
 
 // 只有本模块自己标注了状态的错误才把原文透出；模型/网络/存储的底层异常统一收敛为 503，
 // 避免把 API Key 缺失、SQL 报错之类的内部细节抛给前端。
-function failure(error){
+export function failure(error){
   if(error instanceof z.ZodError)return {status:400,error:'请求参数无效：'+error.issues.slice(0,4).map(issue=>`${issue.path.join('.')||'字段'} ${issue.message}`).join('；')};
   if(HTTP_STATUS.has(error?.status))return {status:error.status,error:String(error.message).slice(0,600)};
   // 标注了未列入的状态码是编程错误：开发时直接抛出，避免被静默降级成 503 掩盖真实原因。
@@ -551,7 +416,7 @@ function runnablePlan(conversation){
 }
 
 // --------------------------------------------------------------------------- #
-// 路由工厂
+// 研究会话服务
 // --------------------------------------------------------------------------- #
 
 // 模块级：不同路由实例、不同账号共用，不能通过请求参数提高上限。
@@ -566,8 +431,7 @@ async function withSlot(handler){
 
 function logAudit(event){console.info(JSON.stringify(event));}
 
-export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher=fetchMarket,store:sessionStore,limit,clock=Date.now}={}){
-  if(!auth?.requireAuth||!auth?.protectWrite)throw new Error('createLab 需要 auth.requireAuth 与 auth.protectWrite');
+export function createLabService({answer,run,snapshot,audit=logAudit,marketFetcher=fetchMarket,store:sessionStore,limit,clock=Date.now}){
   const callModel=answer??((owner,providerId,messages,signal,kind='lab')=>meteredAnswer(owner,kind,providerId,messages,signal,async()=>{}));
   const runScript=run??((code,options)=>runLab(code,options));
   const takeSnapshot=snapshot??(()=>readSnapshot());
@@ -575,12 +439,6 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
   const db=async()=>sessionStore??await store();
   const rateLimit=limit??localLimit(clock);
 
-  function send(res,error){
-    const {status,error:message}=failure(error);
-    if(res.headersSent)return;
-    if(status===429&&Number.isFinite(error?.retry))res.set('Retry-After',String(error.retry));
-    res.status(status).json({error:message});
-  }
 
   // 顺序固定：鉴权（中间件）→ 归属校验（load）→ 总线（同账号并发）→ 限流 → 执行。
   // 别人的会话或非法 id 必须在消耗限流额度之前就 404/400，否则可以被用来打满本人额度。
@@ -595,8 +453,8 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
   }
 
   // 按会话 id + 当前用户取会话；不属于本人一律 404，不区分「不存在」与「无权限」。
-  async function load(req){
-    const conversation=await (await db()).get(uuid.parse(req.params.id),req.user.id);
+  async function load(owner,id){
+    const conversation=await (await db()).get(uuid.parse(id),owner);
     if(!conversation)throw Object.assign(new Error('研究会话不存在'),{status:404});
     return conversation;
   }
@@ -627,48 +485,34 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
     });
   }
 
-  const router=Router();
-  // 顺序与 server/index.mjs 的其它研究接口一致：先验写请求签名/来源，再验登录态。
-  // createLab 自己声明这层顺序，挂载顺序改变时也不会把执行能力暴露给未登录请求。
-  // 回调式中间件可能同步抛错（如限流器内部故障），统一转成 Express 错误通道。
-  const guard=fn=>(req,res,next)=>{try{const result=fn(req,res,next);if(result?.then)result.then(null,next);}catch(error){next(error);}};
-  const signed=guard(auth.protectWrite),authed=guard(auth.requireAuth);
-  router.use(signed,authed);
-  router.use((_req,res,next)=>{res.set('Cache-Control','no-store');next();});
-
   // 开一个研究会话：只记录方向与模型，不触发任何执行。
-  router.post('/conversations',async(req,res)=>{
-    try{
-      const {modelProvider,mandate}=z.object({modelProvider:z.enum(PROVIDERS),mandate:z.string().trim().min(4).max(1200)}).strict().parse(req.body);
-      if(!modelConfig(modelProvider).key)return res.status(503).json({error:`${modelConfig(modelProvider).label} 尚未配置，暂不可用`});
-      const created=await gate(req.user.id,'lab:session',{count:LAB_LIMITS.maxSessions,seconds:3600},async()=>{
-        const id=await (await db()).create(req.user.id,{step:0,mandate,modelProvider,plan:null,history:[],createdAt:new Date().toISOString()});
+  async function create(owner,body){
+      const {modelProvider,mandate}=z.object({modelProvider:z.enum(PROVIDERS),mandate:z.string().trim().min(4).max(1200)}).strict().parse(body);
+      if(!modelConfig(modelProvider).key)throw Object.assign(new Error(`${modelConfig(modelProvider).label} 尚未配置，暂不可用`),{status:503});
+      const created=await gate(owner,'lab:session',{count:LAB_LIMITS.maxSessions,seconds:3600},async()=>{
+        const id=await (await db()).create(owner,{step:0,mandate,modelProvider,plan:null,history:[],createdAt:new Date().toISOString()});
         return {id,mandate,modelProvider,model:modelConfig(modelProvider).model,plan:null,steps:[]};
       });
-      res.status(201).json({conversation:created});
-    }catch(error){send(res,error);}
-  });
+      return {conversation:created};
+  }
 
-  router.get('/conversations/:id',async(req,res)=>{
-    try{
-      const conversation=await load(req);
-      res.json({conversation:view(conversation,await stepsOf(conversation))});
-    }catch(error){send(res,error);}
-  });
+  async function get(owner,id){
+    const conversation=await load(owner,id);
+    return {conversation:view(conversation,await stepsOf(conversation))};
+  }
 
   // 对话一轮：模型只能追问或给方案；本接口没有任何执行路径。
-  router.post('/conversations/:id/messages',async(req,res)=>{
-    try{
-      const {message,messageId}=z.object({message:z.string().trim().min(1).max(2000),messageId:z.string().uuid().optional()}).strict().parse(req.body);
-      const conversation=await load(req);
+  async function message(owner,id,body){
+      const {message,messageId}=z.object({message:z.string().trim().min(1).max(2000),messageId:z.string().uuid().optional()}).strict().parse(body);
+      const conversation=await load(owner,id);
       // 幂等：同一 messageId 重复提交只回放已保存的会话，不再调用模型。
       if(messageId&&(await (await db()).steps(conversation.id)).some(step=>step.node==='user'&&step.messageId===messageId)){
-        return res.status(200).json({replay:true,conversation:view(conversation,await stepsOf(conversation))});
+        return {replay:true,conversation:view(conversation,await stepsOf(conversation))};
       }
-      if(conversation.step>=LAB_LIMITS.maxSteps)return res.status(409).json({error:'本次研究会话已到达步数上限（'+(LAB_LIMITS.maxSteps/2)+' 轮对话），请新建会话'});
-      if(!modelConfig(conversation.modelProvider).key)return res.status(503).json({error:`${modelConfig(conversation.modelProvider).label} 尚未配置，暂不可用`});
-      const result=await gate(req.user.id,'lab:message',{count:LAB_LIMITS.maxMessages,seconds:60},async()=>{
-        const fresh=await load(req);                    // 闸门内重读，缩小并发窗口
+      if(conversation.step>=LAB_LIMITS.maxSteps)throw Object.assign(new Error('本次研究会话已到达步数上限（'+(LAB_LIMITS.maxSteps/2)+' 轮对话），请新建会话'),{status:409});
+      if(!modelConfig(conversation.modelProvider).key)throw Object.assign(new Error(`${modelConfig(conversation.modelProvider).label} 尚未配置，暂不可用`),{status:503});
+      const result=await gate(owner,'lab:message',{count:LAB_LIMITS.maxMessages,seconds:60},async()=>{
+        const fresh=await load(owner,id);                    // 闸门内重读，缩小并发窗口
         const snapshot=await takeSnapshot();
         // 方案绑定「模型此刻看到的快照版本」；真实数据目录用同一算法独立重算。
         const snapshotVersion=typeof snapshot.version==='string'?snapshot.version:dataSnapshot().version;
@@ -678,7 +522,7 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
           ...historyFor(fresh.history),
           {role:'user',content:'用户新消息：'+message},
         ];
-        const routed=parseRouting(answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(120_000))).value);
+        const routed=parseRouting(answerSchema.parse(await callModel(owner,fresh.modelProvider,messages,AbortSignal.timeout(120_000))).value);
         if(routed.kind==='plan'){
           const top=routed.plan.universe.match(/成交额(?:排名|排行)?前\s*(\d+)/);
           if(top&&Number(top[1])!==routed.plan.market?.turnoverTop)throw badModel('成交额排名与联网取数方案不符，请重新生成方案');
@@ -698,17 +542,15 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
         await persist(fresh,draft,[userStep,step]);
         return {node:'plan',step:draft.step,plan:draft.plan,content:step.content};
       });
-      res.status(201).json(result);
-    }catch(error){send(res,error);}
-  });
+      return result;
+  }
 
   // 用户确认 / 拒绝方案。确认写入方案记录，生成脚本时只认这里的 confirmed。
-  router.post('/conversations/:id/confirm',async(req,res)=>{
-    try{
-      const {confirm}=z.object({confirm:z.boolean()}).strict().parse(req.body);
-      await load(req);
-      const result=await gate(req.user.id,'lab:confirm',{count:20,seconds:60},async()=>{
-        const fresh=await load(req);
+  async function confirmPlan(owner,id,body){
+      const {confirm}=z.object({confirm:z.boolean()}).strict().parse(body);
+      await load(owner,id);
+      const result=await gate(owner,'lab:confirm',{count:20,seconds:60},async()=>{
+        const fresh=await load(owner,id);
         const plan=fresh.plan;
         if(!plan)throw Object.assign(new Error('当前会话没有研究方案'),{status:409});
         if(plan.scriptHash)throw Object.assign(new Error('该方案已生成脚本，不能再变更确认状态'),{status:409});
@@ -736,16 +578,14 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
         await persist(fresh,draft,[step]);
         return {plan:draft.plan,step:draft.step};
       });
-      res.json(result);
-    }catch(error){send(res,error);}
-  });
+      return result;
+  }
 
   // 生成脚本：只验证「已确认 + 未绑定」的方案能让模型写代码，代码只落库，绝不执行。
-  router.post('/conversations/:id/script',async(req,res)=>{
-    try{
-      await load(req);
-      const result=await gate(req.user.id,'lab:script',{count:LAB_LIMITS.maxScripts,seconds:3600},async()=>{
-        const fresh=await load(req);
+  async function script(owner,id){
+      await load(owner,id);
+      const result=await gate(owner,'lab:script',{count:LAB_LIMITS.maxScripts,seconds:3600},async()=>{
+        const fresh=await load(owner,id);
         const plan=runnablePlan(fresh);
         if(!modelConfig(fresh.modelProvider).key)throw Object.assign(new Error(`${modelConfig(fresh.modelProvider).label} 尚未配置，暂不可用`),{status:503});
         const directory=planDirectory(plan);
@@ -754,7 +594,7 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
           {role:'system',content:SCRIPT_PROMPT+'\n数据快照：'+JSON.stringify({asOf:snapshot.asOf,symbols:snapshot.symbols,breadth:snapshot.breadth,indices:snapshot.indices,coverage:plan.market?.turnoverTop?undefined:(snapshot.coverage??[]).slice(0,60)})},
           {role:'user',content:'研究起点：'+fresh.mandate+'\n已确认方案：'+JSON.stringify(modelPlan(plan))},
         ];
-        const answer=answerSchema.parse(await callModel(req.user.id,fresh.modelProvider,messages,AbortSignal.timeout(180_000),'lab_script'));
+        const answer=answerSchema.parse(await callModel(owner,fresh.modelProvider,messages,AbortSignal.timeout(180_000),'lab_script'));
         if(answer.finishReason==='length')throw badModel('模型达到输出上限，脚本未保存。可重新生成或精简研究要求。');
         const code=parseScript(answer.value);
         // 截断的脚本一定编译不过；入库前用 Python compile 预检拦下，别让它变成版本记录。
@@ -776,18 +616,17 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
         await persist(fresh,draft,[step]);
         return {script:code,codeHash:hash,step:draft.step};
       });
-      res.status(201).json(result);
-    }catch(error){send(res,error);}
-  });
+      return result;
+  }
 
   // 执行：重算哈希与快照、比对方案绑定值，交给沙箱；结果落库。失败如实返回，不兜底。
-  router.post('/conversations/:id/run',async(req,res)=>{
+  async function executePlan(owner,id){
     const taskId=randomUUID(),begin=performance.now();
     let outcome='error',status=503;
     try{
-      await load(req);
-      const result=await gate(req.user.id,'lab:run',{count:LAB_LIMITS.maxRuns,seconds:3600},async()=>{
-        const fresh=await load(req);
+      await load(owner,id);
+      const result=await gate(owner,'lab:run',{count:LAB_LIMITS.maxRuns,seconds:3600},async()=>{
+        const fresh=await load(owner,id);
         const plan=fresh.plan;
         if(!plan)throw Object.assign(new Error('当前会话没有研究方案'),{status:409});
         if(plan.confirmed!==true)throw Object.assign(new Error('研究方案尚未确认，不能执行'),{status:409});
@@ -826,26 +665,24 @@ export function createLab({auth,answer,run,snapshot,audit=logAudit,marketFetcher
       status=result.run.ok?201:422;
       outcome=result.run.ok?'success':/^脚本执行超时/.test(result.run.error)?'timeout':
         /^静态检查失败/.test(result.run.error)?'rejected':'error';
-      res.status(status).json(result);
+      return result;
     }catch(error){
       status=error instanceof z.ZodError?400:HTTP_STATUS.has(error?.status)?error.status:503;
       if(status<500)outcome='rejected';
-      send(res,error);
+      throw error;
     }finally{
       // 仅写固定字段，永不展开请求、错误对象、脚本、结果或持久化记录。
       const event={event:'lab.run',taskId,at:new Date().toISOString(),durationMs:Math.round(performance.now()-begin),status,outcome};
       try{await audit(event);}catch{logAudit(event);}
     }
-  });
+  }
 
   // 本会话的多次运行，按时间顺序：用于「比对两轮结果」与页面刷新回放。
-  router.get('/conversations/:id/runs',async(req,res)=>{
-    try{
-      const conversation=await load(req);
-      const runs=(await (await db()).steps(conversation.id)).filter(step=>step.node==='run').map(step=>step.run);
-      res.json({runs,plan:conversation.plan&&{...conversation.plan,script:conversation.plan.script??null}});
-    }catch(error){send(res,error);}
-  });
+  async function runs(owner,id){
+    const conversation=await load(owner,id);
+    const runs=(await (await db()).steps(conversation.id)).filter(step=>step.node==='run').map(step=>step.run);
+    return {runs,plan:conversation.plan&&{...conversation.plan,script:conversation.plan.script??null}};
+  }
 
-  return router;
+  return {create,get,message,confirm:confirmPlan,script,run:executePlan,runs};
 }

@@ -11,7 +11,7 @@ if (process.argv[2] !== '--memory-child') {
   test('memory belongs to AppModule, not the platform router', () => {
     const source = file => readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(source('./app.module.ts'), /imports:[^\]]*MemoryModule/);
-    assert.doesNotMatch(source('./platform/routes.mjs'), /registerMemory|registerRecall/);
+    assert.doesNotMatch(source('./modules/research/pg.controller.ts'), /registerMemory|registerRecall/);
     for (const file of ['./platform/pipeline.mjs', './modules/research/context.repository.ts']) {
       assert.doesNotMatch(source(file), /(?:research-memory|recall)\.mjs/);
     }

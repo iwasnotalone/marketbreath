@@ -1,11 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import express from 'express';
+import {NestFactory} from '@nestjs/core';
+import {LabModule} from './modules/lab/lab.module.ts';
+import {loadAuth,LAB_LIMITS} from './modules/lab/lab.runtime.mjs';
+import {checkScriptSyntax} from './modules/lab/lab.sandbox.mjs';
 import {mkdtempSync,rmSync,writeFileSync,mkdirSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
-import {checkScriptSyntax,createLab,runLab,loadAuth,parseRouting,parseScript,normaliseResult,dataSnapshot,readSnapshot,codeHash,LAB_LIMITS,ROUTING_PROMPT,SCRIPT_PROMPT} from './lab.mjs';
+import {runLab,parseRouting,parseScript,normaliseResult,dataSnapshot,readSnapshot,codeHash,ROUTING_PROMPT,SCRIPT_PROMPT} from './modules/lab/lab.service.mjs';
+
+async function listen(options){
+  const app=await NestFactory.create(options?LabModule.register(options):LabModule,{logger:false,abortOnError:false});
+  await app.listen(0,'127.0.0.1');
+  return app;
+}
 
 // --------------------------------------------------------------------------- #
 // 测试替身：内存会话存储 + 可编程模型回答 + 可编程沙箱
@@ -59,16 +68,10 @@ async function client(t,{answer=async()=>({value:'{"kind":"questions","questions
   const dir=dataDir??tempDir;
   const previous=process.env.DATA_DIR,DIR='DATA_DIR';
   process.env[DIR]=dir;
-  const router=createLab({auth:fakeAuth,answer,run,store,snapshot,marketFetcher,audit,...limit?{limit}:{}});
-  const app=express();
-  app.use(express.json());
-  app.use('/api/research/lab',router);
-  // 模拟真实应用的错误通道：解析错误 400，其它错误按其 status（默认 500）。
-  app.use((err,_req,res,_next)=>res.status(err.type==='entity.parse.failed'?400:err.status??500).json({error:err.type??'error',detail:String(err.message).slice(0,300)}));
-  const server=app.listen(0,'127.0.0.1');
-  await new Promise(resolve=>server.once('listening',resolve));
-  t.after(()=>{
-    server.close();
+  const app=await listen({auth:fakeAuth,answer,run,store,snapshot,marketFetcher,audit,limit});
+  const server=app.getHttpServer();
+  t.after(async()=>{
+    await app.close();
     if(previous===undefined)delete process.env[DIR];
     else process.env[DIR]=previous;
     rmSync(tempDir,{recursive:true,force:true});
@@ -77,7 +80,8 @@ async function client(t,{answer=async()=>({value:'{"kind":"questions","questions
     const response=await fetch(`http://127.0.0.1:${server.address().port}/api/research/lab${path}`,{
       method,headers:{'Content-Type':'application/json',user},body:body===undefined?undefined:JSON.stringify(body),
     });
-    return [response.status,await response.json()];
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    return [response.status,await response.json(),response.headers];
   };
   return {call,store,dir};
 }
@@ -520,7 +524,8 @@ test('每个账号限流，且限流器失败时拒绝而不是放行',async t=>
   const {call}=await client(t,{answer:async()=>({value:questions}),snapshot:()=>({version:'snap-1',files:0,asOf:null,symbols:0,breadth:null,coverage:[],errors:[]}),limit:(()=>{const buckets=new Map();return (key,limit,seconds)=>{const entry=buckets.get(key)??{count:0,until:now+seconds*1000};buckets.set(key,entry);return ++entry.count<=limit;};})()});
   const id=await openConversation(call);
   for(let i=0;i<LAB_LIMITS.maxMessages;i++)assert.equal((await call('POST',`/conversations/${id}/messages`,{message:`第${i}问`}))[0],201);
-  const [limited]=await call('POST',`/conversations/${id}/messages`,{message:'再来一次'});
+  const [limited,,headers]=await call('POST',`/conversations/${id}/messages`,{message:'再来一次'});
+  assert.equal(headers.get('retry-after'),'60');
   assert.equal(limited,429);
   // 另一个账号没有自己的会话，也看不到这个会话：404 且不消耗本账号额度。
   assert.equal((await call('GET',`/conversations/${id}`,undefined,'b'))[0],404);
@@ -689,13 +694,10 @@ test('两套鉴权都会拒绝未签名、匿名与跨站请求',async t=>{
     else process.env.DATA_DIR=previous;
     rmSync(dir,{recursive:true,force:true});
   });
-  for(const module of ['./auth.mjs','./platform/auth.mjs']){
+  for(const module of ['./modules/auth/sqlite-session.repository.ts','./modules/auth/postgres-session.repository.ts']){
     const auth=await import(module);
-    const app=express();
-    app.use(express.json());
-    app.use('/api/research/lab',createLab({auth,limit:()=>true}));
-    const server=app.listen(0,'127.0.0.1');
-    await new Promise(resolve=>server.once('listening',resolve));
+    const app=await listen(module.includes('sqlite')?undefined:{auth,limit:()=>true});
+    const server=app.getHttpServer();
     try{
       const url=`http://127.0.0.1:${server.address().port}/api/research/lab/conversations`;
       const body=JSON.stringify({modelProvider:'deepseek',mandate:'研究广度与指数'});
@@ -713,20 +715,18 @@ test('两套鉴权都会拒绝未签名、匿名与跨站请求',async t=>{
       // 未登录请求从不触发模型或执行器：这里没有注入 answer/run，能走到模型就会 503 而不是 401。
       assert.equal((await post({'X-App-Request':'stock-web'}))[1].code,'UNAUTHORIZED');
     }finally{
-      server.close();
+      await app.close();
       await auth.authDb?.close?.();
     }
   }
 });
 
-test('loadAuth 在旧版模式下返回本地限流器（undefined 时 createLab 拒绝执行）',async t=>{
+test('旧版使用本地限流，缺少鉴权时模块拒绝启动',async()=>{
   const auth=await loadAuth();
   assert.equal(typeof auth.requireAuth,'function');
   assert.equal(typeof auth.protectWrite,'function');
-  assert.equal(auth.rateLimit,undefined,'SQLite 模式下由 createLab 使用本地限流');
-  const router=createLab({auth});
-  assert.equal(typeof router,'function');
-  assert.throws(()=>createLab({}),/requireAuth/);
+  assert.equal(auth.rateLimit,undefined,'SQLite 模式下由服务使用本地限流');
+  await assert.rejects(listen({auth:{}}),/requireAuth/);
 });
 
 test('提示词把安全边界写死：不列选项、方案不含代码、禁止补数据',()=>{

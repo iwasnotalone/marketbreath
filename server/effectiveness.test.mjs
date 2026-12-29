@@ -1,14 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import express from 'express';
+import {Module} from '@nestjs/common';
 import pg from 'pg';
 import {PGlite} from '@electric-sql/pglite';
 import {createPgConfig} from '@electric-sql/pglite/node-postgres';
 process.env.AGENT_STACK='postgres';
 const {pool,migrate}=await import('./platform/db.mjs');
-const {researchRouter}=await import('./platform/routes.mjs');
-const {errors}=await import('./platform/bootstrap.mjs');
+const {ResearchModule}=await import('./modules/research/research.module.ts');
 const {AdminModule}=await import('./modules/admin/admin.controller.ts');
 const {NestFactory}=await import('@nestjs/core');
 
@@ -17,8 +16,9 @@ test('platform agent effectiveness',{timeout:60000},async t=>{
   const db=new pg.Pool({...createPgConfig(lite),max:1});
   const original=pool.query;
   pool.query=db.query.bind(db);
-  const app=await NestFactory.create(AdminModule,{logger:false,bodyParser:false,abortOnError:false});
-  app.use('/api/research',express.json(),researchRouter);app.use(errors);
+  class HttpModule {}
+  Module({imports:[AdminModule,ResearchModule]})(HttpModule);
+  const app=await NestFactory.create(HttpModule,{logger:false,abortOnError:false});
   await app.listen(0,'127.0.0.1');
   const base=await app.getUrl();
   const server=app.getHttpServer();

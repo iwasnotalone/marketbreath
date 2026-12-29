@@ -25,8 +25,8 @@ async function setup(t){
 
 import {NestFactory} from '@nestjs/core';
 import {ExpressAdapter} from '@nestjs/platform-express';
-import {AppModule} from './app.module.ts';
-import {researchRouter,errors} from './platform/bootstrap.mjs';
+
+
 
 if (process.argv[2] !== '--memory-child') {
   test('authenticated memory is personal, bounded and supplied only as untrusted analysis data',()=>{
@@ -46,11 +46,10 @@ test('authenticated memory is personal, bounded and supplied only as untrusted a
   t.mock.method(pool,'query',db.query.bind(db));
   t.mock.method(pool,'connect',db.connect.bind(db));
   t.mock.method(billing,'reserve',async()=>randomUUID());
+  const {AppModule}=await import('./app.module.ts');
   const app=await NestFactory.create(AppModule,new ExpressAdapter(),{logger:false,abortOnError:false});
   t.after(()=>app.close());
-  const http=app.getHttpAdapter().getInstance();
-  http.use('/api/research',researchRouter);
-  http.use(errors);
+
   await app.listen(0,'127.0.0.1');
   const url=await app.getUrl()+'/api/research';
   async function session(id){
