@@ -1,5 +1,7 @@
 # 变更日志
 
+- 2026-12-30 实时筛选修复。默认 Python 缺 requests，改为优先使用 PYTHON_BIN、再用 BREADTH_PYTHON_BIN。仅映射已知时段错误。回归先失败后 8 项通过，服务端类型检查通过，本机隔离 SQLite 实测返回午休提示。API 重启 ready，未验证盘中行情。
+
 ## 2026-12-30 AI 回测提交
 
 修复 POST /api/research/backtests 在读取策略版本前要求完整快照导致的 400。保留普通策略校验顺序。新增用例先复现 Invalid input，再用隔离数据库及模拟入队验证等额固定预算、默认比例、跨用户访问、超额预算及伪造快照。ai-strategies 与 backtest-execution 共 7 项通过，typecheck:server 通过。未提交真实队列任务，待登录后验证 HTTP 202 及执行结果。
