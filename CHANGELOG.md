@@ -18,6 +18,11 @@
 - 截图：`artifacts/register-hint-desktop.png`、`artifacts/register-hint-mobile.png`、`artifacts/register-submitted-desktop.png`、`artifacts/register-submitted-mobile.png`
 - 验收：`npm run build` 通过；`node --test server/password-flow.test.mjs server/auth-controller.test.mjs server/password-reset.test.mjs` 5/5、`node --test server/auth.test.mjs` 1/1（含重复注册返回 `{ok:true}` 且不改原密码的防枚举断言）；隔离 SQLite（3002、随机手机号）`npx playwright test e2e/auth.spec.ts` 1/1，桌面 1280 与移动 390 两宽度、注册前与提交后两状态均断言 `.signin-intro` 与手机号输入框无重叠。保留防枚举（后端 `register` 恒返回 `{ok:true}`、`ON CONFLICT DO NOTHING`），不公开号码是否存在、不改已有账户密码。未连现网 3001、未操作真实账号、未读凭据。不代表已部署。
 - Git 范围：`c949309..HEAD`；回滚参考：`c949309`。
+## DEV-090 AI 额度规则随部署生效
+
+- 需求：默认每人每日 AI 任务由 100 次改为 10 次；管理员（role=admin）自动免除个人每日次数与单任务模型调用次数上限，不再依赖 request_exempt 特例，仍受全站每日提交上限、全局成本安全限额、暂停与超时保护；全局成本安全限额与单用户暂停保留。本地 PostgreSQL 与阿里云 SQLite 生产同规则；幂等迁移与 SQLite 计费账本。
+- 涉及页面：用量与额度（管理后台）、AI 额度展示
+- 验收：隔离回归测试覆盖第 11 次阻止、管理员超 10 次可用、重启不重置。不代表已部署。
 
 ## DEV-087 统一手机号密码登录（2026-12-28）
 

@@ -7,7 +7,8 @@ import { z } from 'zod';
 import { ResearchStore } from './sqlite-research.repository.ts';
 import { marketDataForJob } from '../backtest/market.repository.ts';
 import { calculateAi } from '../backtest/execution.service.ts';
-import { answerWithModel, modelConfig, modelOptions } from './chat-models.ts';
+import { meteredAnswer } from '../../platform/billing.mjs';
+import { modelConfig, modelOptions } from './chat-models.ts';
 import { resolveStock, conversationHistory, ruleReply, chatSystemPrompt } from './chat-context.ts';
 import { mainBoardPattern, analysisPattern, analysisScope } from './stock-scope.ts';
 import { backtestSchema } from '../../platform/schemas.mjs';
@@ -84,7 +85,8 @@ export class ResearchService {
   private async interpret(job: Job, result: Result, signal: AbortSignal) {
     const history = conversationHistory(this.store.conversationJobs(String(job.input.conversationId)), job) as HistoryTurn[];
     const { chart: _chart, ...facts } = result;
-    const response = await answerWithModel(String(job.input.modelProvider), [
+    if (!job.ownerId) throw new Error('缺少任务所属账号，无法计费');
+    const response = await meteredAnswer(job.ownerId, 'analysis', chatSchema.shape.modelProvider.parse(job.input.modelProvider) ?? 'deepseek', [
       { role: 'system', content: chatSystemPrompt + ' 如提供了规则检查结果，不得改变检查结论；仓位只基于提供的资金与空仓假设。' },
       ...history.flatMap((turn: HistoryTurn) => [{ role: 'user', content: turn.question }, { role: 'assistant', content: `[此前分析对象 ${turn.symbol || '未指定'}，数据日期 ${turn.asOf || '未查询'}]\n${turn.answer}` }]),
       { role: 'user', content: JSON.stringify({ question: job.input.question, computedFacts: facts }) },

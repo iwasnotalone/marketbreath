@@ -30,7 +30,7 @@ test('credits reserve atomically, enforce budgets, settle usage and preserve unc
   try{
     await migrate(db);
     for(const [id,phone] of [[owner,'13811110001'],[other,'13811110002']])await db.query('INSERT INTO app_users(id,phone,nickname) VALUES($1,$2,$3)',[id,phone,'fixture']);
-    await db.query("UPDATE ai_settings SET config=config || '{\"mode\":\"cost\"}'::jsonb");const base=await b.settings();const config={...base,rates:{deepseek:{model:modelConfig('deepseek').model,input:2,output:8,cached:0.5}}};
+    await db.query("UPDATE ai_settings SET config=config || '{\"mode\":\"cost\"}'::jsonb");const base=await b.settings();const config={...base,dailyCredits:100,rates:{deepseek:{model:modelConfig('deepseek').model,input:2,output:8,cached:0.5}}};
     const reset=async()=>{await db.query('DELETE FROM ai_charges');await db.query('DELETE FROM ai_budgets');await db.query('DELETE FROM ai_accounts');await db.query('UPDATE ai_settings SET config=$1',[config]);};
     await t.test('only script generation gets the longer output budget, respecting reductions',async()=>{
       await reset();

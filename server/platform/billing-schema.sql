@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS ai_settings (
  id integer PRIMARY KEY CHECK(id=1), config jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
 );
-INSERT INTO ai_settings(id,config) VALUES(1,'{"dailyCredits":100,"taskCredits":20,"globalDailyCny":100,"creditsPerCny":100,"maxCalls":7,"maxOutputTokens":2000,"maxInputBytes":64000,"timeoutSeconds":180,"backtestsPerDay":20,"rates":{}}') ON CONFLICT DO NOTHING;
+INSERT INTO ai_settings(id,config) VALUES(1,'{"dailyCredits":10,"taskCredits":20,"globalDailyCny":100,"creditsPerCny":100,"maxCalls":7,"maxOutputTokens":2000,"maxInputBytes":64000,"timeoutSeconds":180,"backtestsPerDay":20,"rates":{}}') ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS ai_accounts (
  owner_id uuid PRIMARY KEY REFERENCES app_users(id), daily_credits integer, bonus_credits integer NOT NULL DEFAULT 0 CHECK(bonus_credits>=0), disabled boolean NOT NULL DEFAULT false
 );

@@ -94,7 +94,7 @@ export class Billing {
 }
 export const billing=new Billing();
 export async function meteredAnswer(owner:string,kind:string,provider:Provider,messages:unknown,signal:AbortSignal,onToken:(token:string)=>unknown){
-  if(!enabled)return answerWithModel(provider,messages,signal,onToken,fetch,kind==='lab_script'?{maxOutputTokens:8000}:{});
+  if(!enabled){const {sqliteMeteredAnswer}=await import('./sqlite-ledger.ts');return sqliteMeteredAnswer(owner,kind,provider,messages,signal,onToken);}
   assert(modelConfig(provider).key,'模型尚未配置 API Key',503);
   const id=await billing.begin(owner,kind,provider);
   let call;
