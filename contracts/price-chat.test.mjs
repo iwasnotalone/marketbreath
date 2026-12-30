@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pricePlan} from '../../../../src/pricePlan.ts';
-import {compileStrategy} from '../ai-strategy-compiler.ts';
+import {pricePlan} from '../src/pricePlan.ts';
+import {compileStrategy} from '../server/modules/strategy/ai-strategy-compiler.ts';
 test('absolute prices are not percentages or a placeholder security',()=>{
  const text='最近三个月走势   180买入   220卖出  170止损';
  const plan=pricePlan(text);assert.equal(plan.symbol,'');assert.equal(plan.months,3);

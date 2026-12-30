@@ -67,8 +67,6 @@ for (const width of [1440, 375]) {
     }
     await expect(page.getByText('2 策略共振')).toBeVisible();
     await expect(page.locator('main strong').first()).toHaveText('2025-06-06 14:30:00 · 尾盘');
-    await page.getByText(/数据提示/).click();
-    await expect(page.getByText(latest.warnings[0])).toBeVisible();
     const first = rows.first();
     await expect(first).toContainText('3.00 亿');
     await first.getByRole('button', {name:'展开样本乙详情'}).click();
@@ -99,7 +97,6 @@ for (const width of [1440, 375]) {
     const history = page.getByLabel('历史批次');
     await history.selectOption(previous.id);
     await expect(names).toHaveText(['历史样本']);
-    await expect(page.getByText(/胜率 75.00%/)).toBeVisible();
     await checkWidth(page);
     const scan = page.getByRole('button', { name: '手动扫描' });
     await scan.click();

@@ -37,6 +37,9 @@
 .dp-line span, .dp-board details, .dp-levels span, .dp-returns span { font-size: 13px; color: var(--secondary) }
 .dp-board summary { cursor: pointer; width: fit-content; padding-top: 8px }
 .dp-panel { margin-top: 12px; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
+.dp-meta { padding: 10px 14px; font-size: 13px }
+.dp-meta .dp-line { gap: 4px 14px }
+.dp-meta summary { padding-top: 4px }
 .dp-empty { padding: 48px 12px; text-align: center; color: var(--secondary) }
 .dp-stats, .dp-grid, .dp-returns, .dp-levels { display: grid; gap: 12px; margin-top: 12px }
 .dp-stats { grid-template-columns: repeat(4,minmax(0,1fr)); font-size: 13px }

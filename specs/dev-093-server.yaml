@@ -9,7 +9,7 @@ tasks:
     role: backend
     title: 领域服务与消费者原子迁移
     objective: 并行实现 PG、Lab、策略及广度研究，在同一可启动快照核对调用者和测试集合
-    writeScope: 
+    writeScope:
       - scripts/agent-boundaries.mjs
       - scripts/agent-boundaries.test.mjs
       - scripts/agent-git.mjs

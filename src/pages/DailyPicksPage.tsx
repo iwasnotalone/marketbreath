@@ -91,20 +91,6 @@ function Signals({row}:{row:PickRow}) {
   </div>;
 }
 
-function History({stats}:{stats:Stat[]}) {
-  return <Card className="dp-panel">
-    <h2>模拟历史统计</h2>
-    <p>仅统计同模式、同版本已闭合样本。历史表现不代表未来收益。</p>
-    {!stats.some(s=>s.n>0) ? <p>暂无已闭合样本</p> : <div className="dp-stats">
-      {stats.map(s=><div key={s.strategy}>
-        <strong>{strategies[s.strategy]} · {s.n} 笔</strong>
-        <div>胜率 {pct(s.winRate)} · 盈亏比 {num(s.payoff)}</div>
-        <div>单笔期望 {pct(s.expectancy)}</div>
-      </div>)}
-    </div>}
-  </Card>;
-}
-
 function Candidates({items}:{items:PickRow[]}) {
   const [tab,setTab] = useState<Tab>('all');
   const [sort,setSort] = useState<Sort>({key:'amount',dir:'desc'});
@@ -212,19 +198,10 @@ export default function DailyPicksPage() {
     {query.isPending && <div className="dp-panel dp-empty" role="status">正在读取批次…</div>}
     {data && !run && <div className="dp-panel dp-empty">暂无扫描记录，等待下一次扫描。</div>}
     {data && run && <>
-      <Card className="dp-panel">
-        <div className="dp-line"><strong>{batch(run)}</strong><span>有效 {run.valid} / {run.total}</span><span>入选信号 {run.count}</span></div>
-        {run.date!==today && <p className="dp-note">非今日数据 · 交易日 {run.date}，请留意时效。</p>}
-        {run.warnings.length>0 && <details><summary>数据提示 · {run.warnings.length} 条（点击展开）</summary>{run.warnings.map((warning,i)=><p key={i} className="dp-note">{warning}</p>)}</details>}
-        <details><summary>指标说明</summary>
-          评分衡量策略匹配度，不是胜率。综合按个股最高分排序，共振指同时入选多个策略。交易分用于评估交易条件。
-          风险与空间按参考价到止损、目标的距离计算，RR 为收益风险比。连续和近20日记录入选频次。
-          T+N 为后续第 N 个交易日相对参考价的涨跌幅。缺失或未到期显示 —。
-          模拟交易每次往返固定扣除0.20个百分点，持有期最长20个交易日。
-          盘中尚未收盘，日内成交量仅累计至采样时点。14:30窗口按逐股实际报价时间取价，并非所有股票都在同一秒采样。
-        </details>
+      <Card className="dp-panel dp-meta">
+        <div className="dp-line"><strong>{batch(run)}</strong><span>有效 {run.valid} / {run.total}</span><span>入选信号 {run.count}</span>
+        {run.date!==today && <span className="dp-note">非今日数据 · 交易日 {run.date}</span>}</div>
       </Card>
-      <History stats={data.stats}/>
       <Candidates items={data.items}/>
     </>}
   </main></div>;
