@@ -59,3 +59,18 @@ export function routePstack(title, route, stage = 'work') {
   if (route.kind === 'feature' || route.critical) return refs('tdd', behavior);
   return refs('how');
 }
+
+export function pstackWorkflow(title, route) {
+  if (route.level === 'S') return { work: [], delivery: [] }
+  const root = '.agents/pstack/skills'
+  const ref = name => root + '/' + name + '/SKILL.ref.md'
+  const perf = /性能|耗时|吞吐|延迟|加速|基准测试|benchmark|latency|performance/i.test(title)
+  const book = route.debug ? 'bug-fix' : perf ? 'perf-issue'
+    : route.kind === 'feature' ? 'feature' : route.kind === 'refactor' ? 'refactoring' : 'investigation'
+  const work = [root + '/poteto-mode/playbooks/' + book + '.md', '.agents/protocols/business-checks.md']
+  if (route.skills.includes('test-driven-development')) work.push(ref('tdd'))
+  if (/架构|选型|多方案|比较方案|方案对比|architecture|arena|trade-?offs?/i.test(title)) work.push(ref('arena'))
+  if (perf) work.push(ref('benchmark-checklist'))
+  if (/状态机|流转|队列|订单|计费|额度|重试|幂等|statechart|state machine|queue|order|billing|credit|retry/i.test(title)) work.push(ref('statechart'))
+  return { work, delivery: ['unslop', 'interrogate'].map(ref) }
+}

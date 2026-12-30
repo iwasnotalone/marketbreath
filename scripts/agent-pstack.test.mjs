@@ -28,3 +28,30 @@ for (const [title, expected] of [
     assert.equal(text.split(/\r?\n/)[1], `name: ${path.split('/').at(-2)}`)
   }
 })
+
+function workflow(title, files) {
+  return router.pstackWorkflow(title, router.routeSkills(title, files))
+}
+
+test('workflow combines specialist checks with debugging and delivery', () => {
+  const plan = workflow('修复计费队列性能回退，比较方案')
+  for (const name of ['arena', 'statechart', 'benchmark-checklist', 'tdd']) {
+    assert.ok(plan.work.includes(ref(name)), name)
+  }
+  assert.ok(plan.work.some(path => path.endsWith('/bug-fix.md')))
+  assert.ok(plan.work.includes('.agents/protocols/business-checks.md'))
+  assert.deepEqual(plan.delivery, ['unslop', 'interrogate'].map(ref))
+  for (const path of [...plan.work, ...plan.delivery]) {
+    assert.ok(readFileSync(new URL('../' + path, import.meta.url), 'utf8').trim())
+  }
+})
+
+test('workflow keeps quick light and selects playbooks from fixed paths', () => {
+  assert.deepEqual(workflow('文档'), { work: [], delivery: [] })
+  for (const [title, leaf] of [['新增入口','feature'],['重构','refactoring'],['benchmark','perf-issue'],['../../outside','investigation']]) {
+    const {work} = workflow(title)
+    assert.ok(work.includes('.agents/pstack/skills/poteto-mode/playbooks/' + leaf + '.md'))
+    assert.ok(work.every(path => !path.includes('..')))
+    for (const path of work) readFileSync(new URL('../' + path, import.meta.url))
+  }
+})
