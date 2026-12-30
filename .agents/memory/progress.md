@@ -1,5 +1,7 @@
 # 近期进度
 
+- AI 回测提交修复（2026-12-30）：先解析用户策略版本，再校验完整快照。专项测试 7 项和服务端类型检查通过，待登录平台实测。详见 CHANGELOG。
+
 - DEV-093（集成树 1c80e04，未推送）：后端领域归位与原生研究入口。49 个根目录测试归入 modules/<域>/tests 或 server/tests，跨域集成归 server/tests；PG 研究路由与 /api/ready 由 pg.controller/ready.controller 原生接管，删除 platform/routes.mjs；实验室改 LabModule 原生控制器，业务/存储/运行时/沙箱拆分；chat-models/chat-context/stock-scope/strategy-schema/strategy-guidance/draft-service/data/intraday 迁入严格 TS 模块；删除 9 个兼容转发壳（auth、ai-backtest、ai-strategies、backtest-market-data、knowledge-drafts、password、strategies、reverse-study、shape-pool），迁移 contracts/evals 的 lab.mjs 旧导入与 scripts/agent-impact 测试路径。验证：node 272（270 过、1 环境失败=Windows 真实沙箱隔离不可用、1 跳过）、test:agents 90、test:contracts 15、test:platform 13、python 211、typecheck:server/client 均 exit 0；lint 仅 contracts/login-layout.test.mjs 3 项 no-undef（基线既有）。**未做独立 reviewer/QA 子 Agent**：本次 delegate_task 委派额度 2 已用于 PG/Lab 实现者，协调者内联完成策略/广度/测试搬迁，未按 hermes chat --oneshot 后备补审。主仓 main 未快进，等待独立验收或用户确认。未合 42f6af0 额度分支。
 - DEV-087：双栈统一密码登录、注册、改密与本地重置。操作及独立验收边界见 docs/api/dev-087.md；不涉及部署。
 - DEV-084 已完成（集成树 5f113d7，未推送）。TASK-8401/8402/8403/8404 全部 DONE：compact/worker、调度器、反向/形态、记忆/召回四个域严格 TS + 原生 Nest 迁移，均经独立实现者+审查者+QA（各自独立 hermes chat --oneshot 真进程）三身份验收 pass。专项测试全绿、typecheck:server 与 client typecheck 均 exit 0。全量 server 262 通过、3 环境失败（auth 并跑时序、lab 快照根 safe-delete 预算、Windows 沙箱，均与迁移无关）、1 跳过。真实 RabbitMQ/PG/Python worker 联调按隔离夹具约束未执行。详见 CHANGELOG 与 specs/dev-084.yaml。

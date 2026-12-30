@@ -10,11 +10,10 @@ export class BacktestSubmissionService {
   private async repo() { return this.repository ??= await createSubmissionRepository(); }
   async submit(owner: string, body: unknown, key?: string, traceId?: string): Promise<BacktestTask> {
     try {
-      const parsed = backtestSchema.parse(body) as Record<string, unknown>;
-      // Resolve in this order: each snapshot is copied, so later resolution cannot
-      // mutate the strategy version that was loaded for the request.
-      const ai = await resolveAiSnapshot({ ...parsed }, owner);
-      const snapshot = await resolveTradingSnapshot({ ...(ai as Record<string, unknown>) }, owner);
+      // AI requests carry a version ID. Only the server can supply the compiled snapshot.
+      const resolved = await resolveAiSnapshot(body, owner);
+      const parsed = backtestSchema.parse(resolved);
+      const snapshot = await resolveTradingSnapshot(parsed, owner);
       return await (await this.repo()).submit(owner, snapshot as Record<string, unknown>, key, traceId);
     } catch (error) {
       if (error instanceof SubmissionError) throw error;
