@@ -1,5 +1,7 @@
 # 近期进度
 
+- AI 回测提交修复（2026-12-30）：先解析用户策略版本，再校验完整快照。专项测试 7 项和服务端类型检查通过，待登录平台实测。详见 CHANGELOG。
+
 - DEV-087：双栈统一密码登录、注册、改密与本地重置。操作及独立验收边界见 docs/api/dev-087.md；不涉及部署。
 - DEV-084 已完成（集成树 5f113d7，未推送）。TASK-8401/8402/8403/8404 全部 DONE：compact/worker、调度器、反向/形态、记忆/召回四个域严格 TS + 原生 Nest 迁移，均经独立实现者+审查者+QA（各自独立 hermes chat --oneshot 真进程）三身份验收 pass。专项测试全绿、typecheck:server 与 client typecheck 均 exit 0。全量 server 262 通过、3 环境失败（auth 并跑时序、lab 快照根 safe-delete 预算、Windows 沙箱，均与迁移无关）、1 跳过。真实 RabbitMQ/PG/Python worker 联调按隔离夹具约束未执行。详见 CHANGELOG 与 specs/dev-084.yaml。
 - 已核实 server/platform/compact.mjs 是 RabbitMQ 跨队列串行消费者（非研究上下文文本裁剪），平台研究上下文在 server/modules/research/context.service.ts，旧版裁剪在 chat-context.mjs。
