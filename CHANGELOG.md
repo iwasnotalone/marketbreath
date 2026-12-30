@@ -1,5 +1,7 @@
 # 变更日志
 
+- 2026-12-30 协作优化。/root/scope 实现初始改动隔离和失败检查点归档，/root/plan 实现角色与能力分级。/root/review 发现交易按钮降级风险，补充红绿用例并复审通过。/root/qa 在临时 Git 仓库真实运行 CLI，验证旧改动隔离、文档单人验收、计费及跨域升级。独立交付树用 Python 3.9 运行 harness finish 和 audit 通过，test:agents 97 过、1 项符号链接环境跳过。默认 Python 缺 requests。子任务继承模型，未测跨模型费用与 Token 节省率，未运行产品业务全流程。本次仅改开发工具。
+
 - 2026-12-30 实时筛选修复。默认 Python 缺 requests，改为优先使用 PYTHON_BIN、再用 BREADTH_PYTHON_BIN。仅映射已知时段错误。回归先失败后 8 项通过，服务端类型检查通过，本机隔离 SQLite 实测返回午休提示。API 重启 ready，未验证盘中行情。
 
 ## 2026-12-30 AI 回测提交
