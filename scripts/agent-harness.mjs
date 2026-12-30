@@ -1,4 +1,4 @@
-import { routePstack, routeSkills } from './agent-skill-router.mjs'
+import { pstackWorkflow, routePstack, routeSkills } from './agent-skill-router.mjs'
 import { captureRed, captureGreen, validatePair } from './agent-proof.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
@@ -153,9 +153,15 @@ async function verify(command, index) {
 function checkPstack(title, route) {
   const work = routePstack(title, route)
   const delivery = routePstack(title, route, 'delivery')
-  for (const path of [...work, ...delivery]) {
+  const plan = pstackWorkflow(title, route)
+  delivery.push(...plan.delivery)
+  for (const path of new Set([...work, ...plan.work, ...delivery])) {
     const file = new URL(`../${path}`, import.meta.url)
     if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw Error(`missing pstack reference: ${path}`)
+    if (!path.endsWith('/SKILL.ref.md')) {
+      if (!readFileSync(file, 'utf8').trim()) throw Error(`empty pstack reference: ${path}`)
+      continue
+    }
     const header = /^---\r?\n([\s\S]*?)\r?\n---\r?$/m.exec(readFileSync(file, 'utf8'))
     const names = header?.[1].split(/\r?\n/).filter(line => line.startsWith('name:'))
     if (header?.index !== 0 || names.length !== 1 || names[0] !== `name: ${path.split('/').at(-2)}`) {
@@ -335,7 +341,9 @@ async function main() {
   console.log(`${task.title} | ${task.branch} ${before.head.slice(0, 10)} | ${task.status}${stale ? ' (stale)' : ''} | ${before.files.length} files | ${before.impact.level}`.slice(0, 400))
   if (action === 'resume' || action === 'start') {
     console.log(`skills ${before.files.length ? route.level : 'pending'}/${route.kind}: ${route.skills.join(', ')} | ${route.debug?'diagnose ':''}${route.critical?'red required ':''}see .agents/protocols/superpowers.md`)
-    const refs = routePstack(task.title, route)
+    const plan = pstackWorkflow(task.title, route)
+    const refs = [...new Set([...routePstack(task.title, route), ...plan.work])]
+    if (plan.delivery.length) console.log('before finish: ' + plan.delivery.join(', '))
     if (refs.length) console.log(`pstack: ${refs.join(', ')}`)
     const { moduleContext } = await import('./agent-index.mjs')
     const { files, impact } = before

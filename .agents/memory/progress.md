@@ -1,5 +1,7 @@
 # 近期进度
 
+- 2026-12-30 pstack 十项能力接入 Harness。执行规则见 .agents/protocols/superpowers.md，业务操作与验收见 business-checks.md。/root/business 编写手册，/root/review 查出引用校验与交付顺序问题并复核修复，/root/qa 验证 11 项路由测试及五类任务。主 Agent 在 ce0ec5c 隔离基线执行 finish（92 通过）及 audit，退出码均为 0。本机 e8f8f7f 使用项目 Python 后 98 通过、1 失败（退出码 1），已有 price-chat.test.mjs:3 跨层引用待单独处理。仅验收开发工具，后续具体业务任务需按手册实测。
+
 - 2026-12-30 自适应开发分工已接入 Harness。新任务在修改前 start，范围明确后 resume，按 team 建议与实际风险分工。旧失败检查点可显式归档，详见 docs/api/harness.md。
 
 - 2026-12-30 实时筛选已复用行情 Python，午休提示已验证，待交易时段复测。

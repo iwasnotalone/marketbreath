@@ -196,13 +196,23 @@ test('pstack rechecks local references before reuse and during read-only audit',
     write(ref(name), readFileSync(new URL(`../${ref(name)}`, import.meta.url)))
   }
   const proof = 'principle-prove-it-works'
-  assert.ok(run(true, 'start', '新增入口').includes(ref('tdd')))
+  const output = run(true, 'start', '新增入口')
+  for (const item of [ref('tdd'), 'playbooks/feature.md', 'business-checks.md', ref('interrogate'), ref('unslop')]) {
+    assert.ok(output.includes(item), item)
+  }
   write('entry.js', 'export const entry = 1')
   assert.ok(run(true, 'resume').includes(ref('tdd')))
   copy('tdd')
   copy(proof)
   assert.match(run(false, 'check'), /principle-test-behavior-not-implementation/)
   copy('principle-test-behavior-not-implementation')
+  for (const path of ['.agents/protocols/business-checks.md', '.agents/pstack/skills/poteto-mode/playbooks/feature.md']) {
+    mkdirSync(join(cwd, path, '..'), { recursive: true })
+    write(path, readFileSync(new URL(`../${path}`, import.meta.url)))
+  }
+  copy('unslop')
+  assert.match(run(false, 'check'), /interrogate/)
+  copy('interrogate')
   run(true, 'check')
   rmSync(join(cwd, ref(proof)))
   assert.match(run(false, 'finish'), /principle-prove-it-works/)
