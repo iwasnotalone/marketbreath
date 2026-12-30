@@ -65,7 +65,10 @@ function AnalysisChat(){
   </main></div>;
 }
 function requestsStrategy(text:string){
-  if(/[?？]|怎么|如何|为什么|是否|能否|什么|可否|吗|呢|不|无需|别|禁止|为何|怎样|能不能|可不可以/.test(text))return false;
+  // 否定生成动作和描述策略约束是两回事；问句也可以是明确的请求。
+  if (/(?:不要|不必|不用|无需|别|禁止|不想|不需要|暂不|先不|不能)(?:再|直接|帮我|给我|为我|去|继续|自动|\s)*(?:生成|编写|写|制定|创建|设计|做)/.test(text.replace(/能不能/g, '能否'))) return false;
+  if (/怎么|如何|为什么|为何|怎样|教程|原理/.test(text)) return false;
+  text = text.replace(/^(?:请问)?(?:能不能|能否|可否|可不可以|可以|能)\s*/, '');
   return /(?:^|[，。；,;\s]|帮我|给我|为我|请|我要|我想)(?:帮我|给我|为我)?(?:生成|编写|写|制定|创建|设计|做)(?:一?[个套份条])?[^，。；,;]{0,36}策略/.test(text);
 }
 function sourceText(job:Job<Reply>){
