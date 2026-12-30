@@ -16,7 +16,7 @@ export async function runDaily(mode: Mode, id: string | undefined, {
   env=process.env, args=['scripts/daily_picks.py'], maxBuffer=8*1024*1024,
   timeout=mode==='list' ? 15_000 : mode==='warm' ? 3600_000 : 900_000,
 }: WorkerOptions={}): Promise<Output> {
-  const python = env.PYTHON_BIN || (process.platform==='win32' ? 'python' : 'python3');
+  const python = env.PYTHON_BIN || env.BREADTH_PYTHON_BIN || (process.platform==='win32' ? 'python' : 'python3');
   const db = env.DAILY_PICKS_DB || path.join(env.DATA_DIR || path.join(root,'data'),'daily-picks.sqlite');
   const childEnv: NodeJS.ProcessEnv = {...env,PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',OPENBLAS_NUM_THREADS:'1',
     OMP_NUM_THREADS:'1',MKL_NUM_THREADS:'1',NUMEXPR_NUM_THREADS:'1'};
@@ -28,6 +28,14 @@ export async function runDaily(mode: Mode, id: string | undefined, {
     const data: unknown = JSON.parse(stdout);
     return mode==='warm' ? z.looseObject({}).parse(data) : result.parse(data);
   } catch (err) {
+    if (mode==='now' && err instanceof Error && 'stderr' in err && typeof err.stderr==='string') {
+      // Keep raw worker diagnostics private. Only map known scheduling failures.
+      const reason = err.stderr.trim();
+      if (reason.startsWith('每日选股失败：非实时交易时段：')) {
+        throw new WorkerFailure('请在北京时间 9:30–11:30 或 13:00 后重试，收盘后使用当日快照');
+      }
+      if (reason==='每日选股失败：周末无实时行情') throw new WorkerFailure('周末无实时行情');
+    }
     if (err instanceof Error && 'code' in err && err.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new WorkerFailure('选股输出超限');
     if (err instanceof Error && 'killed' in err && err.killed) throw new WorkerFailure('选股执行超时');
     throw new WorkerFailure('选股执行失败，请检查行情与服务状态');

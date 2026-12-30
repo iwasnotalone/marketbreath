@@ -126,6 +126,16 @@ test('opt-in Shanghai weekday schedule fires once per slot, never backfills, sha
   await active;
 });
 
+test('live scan uses configured market Python and exposes only known time restrictions', async () => {
+  const probe = message => daily.runDaily('now',undefined,{
+    env:{BREADTH_PYTHON_BIN:process.execPath},
+    args:['-e',`console.error(${JSON.stringify(message)});process.exit(1)`,'--'],
+  });
+  await assert.rejects(probe('每日选股失败：非实时交易时段：仅允许9:30-11:30、13:00-15:00或收盘后当日快照'),/13:00/);
+  await assert.rejects(probe('每日选股失败：周末无实时行情'),/周末/);
+  await assert.rejects(probe('每日选股失败：private'),/选股执行失败，请检查行情与服务状态/);
+});
+
 test('worker passes literal arguments, bounds output/time and hides stderr on failure', async () => {
   const invoke = (source,options={}) => daily.runDaily('list','a-12',{
     env:{PYTHON_BIN:process.execPath,DAILY_PICKS_DB:'shared.sqlite',DAILY_PICKS_WECOM_WEBHOOK:'private'},
