@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { isDeepStrictEqual, stripVTControlCharacters } from 'node:util'
+import { planTask } from './agent-team.mjs'
 import { plan } from './agent-impact.mjs'
 
 const dir = '.runtime/harness'
@@ -25,7 +26,7 @@ function save(state) {
   } finally { rmSync(tmp, { force: true }) }
 }
 
-function snapshot(task) {
+function snapshot(task, capture = false) {
   if (task.branch !== branch()) throw Error(`branch changed; return to ${task.branch}`)
   const current = head()
   if (task.base !== current) git('merge-base', '--is-ancestor', task.base, current)
@@ -33,7 +34,33 @@ function snapshot(task) {
   const diff = (...args) => git('diff', '--name-only', '-z', '--no-renames', ...args, '--')
   const layers = [diff(task.base, current), diff('--cached', current), diff(),
     git('ls-files', '--others', '--exclude-standard', '-z', '--', '.', ':(exclude).runtime/harness/**')]
-  const files = [...new Set(layers.flatMap(layer => layer.split('\0')).filter(Boolean))].sort()
+  const sets = layers.map(layer => new Set(layer.split('\0').filter(Boolean)))
+  const dirty = [...new Set(sets.flatMap(set => [...set]))].sort()
+  const index = git('ls-files', '--stage', '-z')
+  const entries = new Map()
+  for (const entry of index.split('\0')) {
+    const tab = entry.indexOf('\t')
+    if (tab < 0) continue
+    const path = entry.slice(tab + 1)
+    entries.set(path, [...(entries.get(path) ?? []), entry.slice(0, tab)])
+  }
+  const states = new Map()
+  for (const path of dirty) {
+    const hash = createHash('sha256')
+    hash.update(JSON.stringify([sets.map(set => set.has(path)), entries.get(path)]))
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    hash.update(JSON.stringify([path, stat?.mode, stat?.size]))
+    if (stat?.isSymbolicLink()) hash.update(readlinkSync(path))
+    else if (stat?.isFile()) hash.update(readFileSync(path))
+    else if (stat && !stat.isDirectory()) throw Error(`unsupported file: ${path}`)
+    states.set(path, hash.digest('hex'))
+  }
+  // Only a new start captures the baseline. Legacy checkpoints keep full scope.
+  if (capture) task.baseline = Object.fromEntries(states)
+  const baseline = task.baseline ?? {}
+  const files = [...new Set([...dirty, ...Object.keys(baseline)])]
+    .filter(path => !Object.hasOwn(baseline, path) || baseline[path] !== states.get(path)).sort()
+  const untracked = files.filter(file => sets[3].has(file))
   const impact = plan(task.title, files)
   // Broad checks already run these tests through test:agents.
   if (!impact.commands.some(c => c[0] === 'npm' && ['test:agents','verify'].includes(c[2]))) {
@@ -45,18 +72,14 @@ function snapshot(task) {
   if (impact.commands.some(c => c.join(' ') === 'git diff --check HEAD')) {
     impact.commands = [['git','diff','--check',task.base,current],
       ['git','diff','--check','--cached',current], ['git','diff','--check']]
+    const scope = Object.keys(baseline).length && files.length
+      ? ['--', ...files.map(path => `:(literal)${path}`)] : []
+    for (const command of impact.commands) command.push(...scope)
   }
-  const hash = createHash('sha256').update(JSON.stringify([current, layers, impact.commands]))
-  hash.update(git('ls-files', '--stage', '-z'))
-  for (const path of files) {
-    const stat = lstatSync(path, { throwIfNoEntry: false })
-    hash.update(JSON.stringify([path, stat?.mode, stat?.size]))
-    if (!stat || stat.isDirectory()) continue
-    if (stat.isSymbolicLink()) hash.update(readlinkSync(path))
-    else if (stat.isFile()) hash.update(readFileSync(path))
-    else throw Error(`unsupported file: ${path}`)
-  }
-  return { head: current, files, untracked: layers[3].split('\0').filter(Boolean), impact, fingerprint: hash.digest('hex') }
+  if (!files.length) Object.assign(impact, { level: 'pending', commands: [] })
+  // Include all observed layers, even if only a subset requires checks.
+  const fingerprint = digest(JSON.stringify([current, layers, index, baseline, [...states], impact.commands]))
+  return { head: current, files, untracked, impact, fingerprint }
 }
 
 async function enforceArchitecture({ files, head }) {
@@ -279,17 +302,20 @@ async function main() {
     tokens = Number(value)
   }
   if (args.includes('--tokens')) throw Error('invalid --tokens')
+  const replace = action === 'start' && args.includes('--replace')
+  if (replace) args.splice(args.indexOf('--replace'), 1)
   const title = args.join(' ').trim()
   if (action === 'start' ? !title : action === 'diagnose' ? args.length !== 2 : action === 'red' ? args.length !== 1 : args.length || !['resume', 'check', 'finish'].includes(action)) {
-    throw Error('usage: start <title> | resume | check | finish [--fresh] [--tokens N] | audit | diagnose <repro> <cause> | red <test> | runtime [port]')
+    throw Error('usage: start [--replace] <title> | resume | check | finish [--fresh] [--tokens N] | audit | diagnose <repro> <cause> | red <test> | runtime [port]')
   }
   let task = existsSync(checkpoint) ? JSON.parse(readFileSync(checkpoint, 'utf8')) : null
-  if (action === 'start' && task?.title === title && task.status !== 'finished') action = 'resume'
+  if (replace && task?.status !== 'failed') throw Error('--replace requires a failed task')
+  if (action === 'start' && !replace && task?.title === title && task.status !== 'finished') action = 'resume'
   if (action === 'start') {
-    if (task && task.status !== 'finished') throw Error('active task; use resume')
+    if (!replace && task && task.status !== 'finished') throw Error('active task; use resume')
     task = { title, base: head(), branch: branch(), startedAt: Date.now(), status: 'active', tokens: null }
   } else if (!task || task.status === 'finished') throw Error('no active task; use start')
-  const before = snapshot(task)
+  const before = snapshot(task, action === 'start')
   const route = routeSkills(task.title, before.files, before.impact)
   task.route = route
   if (action === 'diagnose') {
@@ -308,15 +334,22 @@ async function main() {
   const stale = task.fingerprint && task.fingerprint !== before.fingerprint
   console.log(`${task.title} | ${task.branch} ${before.head.slice(0, 10)} | ${task.status}${stale ? ' (stale)' : ''} | ${before.files.length} files | ${before.impact.level}`.slice(0, 400))
   if (action === 'resume' || action === 'start') {
-    console.log(`skills ${route.level}/${route.kind}: ${route.skills.join(', ')} | ${route.debug?'diagnose ':''}${route.critical?'red required ':''}see .agents/protocols/superpowers.md`)
+    console.log(`skills ${before.files.length ? route.level : 'pending'}/${route.kind}: ${route.skills.join(', ')} | ${route.debug?'diagnose ':''}${route.critical?'red required ':''}see .agents/protocols/superpowers.md`)
     const refs = routePstack(task.title, route)
     if (refs.length) console.log(`pstack: ${refs.join(', ')}`)
     const { moduleContext } = await import('./agent-index.mjs')
-    console.log(JSON.stringify(before.impact).slice(0, 1200))
-    console.log(JSON.stringify(moduleContext(task.title, before.files)).slice(0, 600))
+    const { files, impact } = before
+    console.log('team ' + JSON.stringify(planTask({ title: task.title, files, impact, route })))
+    const context = [...new Set([...(impact.context ?? []), ...moduleContext(task.title, files)])]
+    console.log(JSON.stringify({ ...impact, context }).slice(0, 1800))
     if (task.status === 'failed') console.log(`error: ${String(task.error ?? 'verification failed').slice(0, 240)}`)
     const next = !before.files.length ? 'edit files' : task.status === 'failed' && !stale ? 'fix failure, then check' : 'finish'
     console.log(`next: ${next}`)
+    if (replace) {
+      const archive = `${dir}/failed-${randomUUID()}.json`
+      writeFileSync(archive, readFileSync(checkpoint), { flag: 'wx' })
+      console.log(`archived: ${archive}`)
+    }
     if (action === 'start') save({ ...task, ...before, tokens: tokens ?? null })
     return
   }

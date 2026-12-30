@@ -21,7 +21,7 @@ function fixture(t){
   for(const key of Object.keys(env))if(/^GIT_|^NODE_TEST_CONTEXT/.test(key))delete env[key]
   const git=(...args)=>execFileSync('git',args,{cwd,env})
   git('init','-q'); git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@localhost','commit','-qm','base')
-  for(const name of ['harness','proof','skill-router'])copyFileSync(new URL(`./agent-${name}.mjs`,import.meta.url),join(cwd,`.runtime/agent-${name}.mjs`))
+  for(const name of ['harness','proof','skill-router','team'])copyFileSync(new URL(`./agent-${name}.mjs`,import.meta.url),join(cwd,`.runtime/agent-${name}.mjs`))
   write('.runtime/agent-index.mjs','export const moduleContext=()=>[]')
   write('.runtime/agent-impact.mjs',`export const plan=()=>({modules:[],level:'M',commands:[['git','diff','--check']]})`)
   write('scripts/agent-boundaries.test.mjs',`import test from 'node:test';test('guard',()=>{})`)
@@ -33,7 +33,11 @@ function fixture(t){
 }
 test('V5: no bypass via check reuse, green is bound to red, audit fails on corruption',t=>{
   const {write,run,state}=fixture(t)
-  assert.match(run(true,'start','fix billing bug'),/systematic-debugging/)
+  const output=run(true,'start','fix billing bug')
+  assert.match(output,/systematic-debugging/)
+  const team=JSON.parse(output.split(/\r?\n/).find(line=>line.startsWith('team ')).slice(5))
+  assert.equal(team.mode,'parallel')
+  assert.equal(team.afterImplementation.length,2)
   const file='server/billing.test.mjs'
   write(file,`import test from 'node:test';import assert from 'node:assert/strict';import n from './billing.mjs';test('price',()=>assert.equal(n,1))`)
   assert.match(run(false,'finish'),/diagnose/)
