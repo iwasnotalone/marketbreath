@@ -44,7 +44,7 @@ export default function AiStrategyPage(){
   const [jobId,setJobId]=useState<string|null>(params.get('job'));const {job,result,messages,busy:running,error:jobError}=useJob<Result>(jobId);
   const [step,setStep]=useState<Step>(()=>params.get('job')?4:1);
   useEffect(()=>{if(jobId)setStep(4);},[jobId]);
-  const [config,setConfig]=useState({start:monthsAgo(6),end:today(),capital:100000,commissionBps:3,minCommission:5,stampTaxBps:5,slippageBps:5,volumeLimitPct:1,fundSettlement:'t1',fundLimitPct:10,sizingMode:'fixed_amount',fixedBuyAmount:100000});
+  const [config,setConfig]=useState({start:monthsAgo(selectedId&&params.get('months')==='3'?3:6),end:today(),capital:100000,commissionBps:3,minCommission:5,stampTaxBps:5,slippageBps:5,volumeLimitPct:1,fundSettlement:'t1',fundLimitPct:10,sizingMode:'fixed_amount',fixedBuyAmount:100000});
   const [target,setTarget]=useState<Target>({symbol:'000001',assetType:'stock',exchange:'sz'});
   const targetChanged=!!version&&JSON.stringify(target)!==JSON.stringify(targetOf(version.spec));
   const sourceId=params.get('sourceJobId');const restored=useRef('');const restoredJob=useRef('');

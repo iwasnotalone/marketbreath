@@ -64,7 +64,9 @@ function AnalysisChat(){
     <ConversationView key={id} id={id} onBusy={setStrategyBusy}/>
   </main></div>;
 }
+import {pricePlan} from '../pricePlan';
 function requestsStrategy(text:string){
+  if(pricePlan(text))return true;
   // 否定生成动作和描述策略约束是两回事；问句也可以是明确的请求。
   if (/(?:不要|不必|不用|无需|别|禁止|不想|不需要|暂不|先不|不能)(?:再|直接|帮我|给我|为我|去|继续|自动|\s)*(?:生成|编写|写|制定|创建|设计|做)/.test(text.replace(/能不能/g, '能否'))) return false;
   if (/怎么|如何|为什么|为何|怎样|教程|原理/.test(text)) return false;
@@ -97,7 +99,7 @@ function ConversationView({id,onBusy}:{id:string;onBusy:(value:boolean)=>void}){
     if(box?.value)box.style.height=`${Math.min(box.scrollHeight,120)}px`;
   },[]);
   useEffect(()=>{if(thread.data&&!hydrated.current){const c=thread.data.conversation?.context;setModelProvider(String(c?.modelProvider||'deepseek'));setSymbol(String(c?.symbol||''));setAsOf(String(c?.asOf||today()));setCapital(Number(c?.capital||100000));setRisk(Number(c?.riskPct||0.5));hydrated.current=true;}},[thread.data]);
-  const strategy=useChatStrategy({userId,conversationId:id,modelProvider,context:turns.map(j=>String(j.input.question)).join('\n')});
+  const strategy=useChatStrategy({userId,conversationId:id,modelProvider,symbol,context:turns.map(j=>String(j.input.question)).join('\n')});
   useEffect(()=>onBusy(strategy.busy),[strategy.busy,onBusy]);
   const {search}=useLocation();
   const params=new URLSearchParams(search);
