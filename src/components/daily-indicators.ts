@@ -10,3 +10,10 @@ export function dailyIndicators(closes:number[]) {
     return {ma10,ma20,ma60,upper:ma20+width,lower:ma20-width};
   });
 }
+
+export function dailyChangeLabel(close:number, previous?:number) {
+  if (!previous || previous<=0) return '—';
+  const delta = (close-previous)*100/previous;
+  const rounded = Math.round(Math.abs(delta)*100+1e-9)/100;
+  return (rounded===0?'':delta>0?'+':'-')+rounded.toFixed(2)+'%';
+}

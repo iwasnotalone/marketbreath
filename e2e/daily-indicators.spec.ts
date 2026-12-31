@@ -1,5 +1,12 @@
 ﻿import {expect,test} from '@playwright/test';
-import {dailyIndicators} from '../src/components/daily-indicators';
+import {dailyChangeLabel,dailyIndicators} from '../src/components/daily-indicators';
+
+test('日 K 涨跌幅对比昨收，缺少昨收不显示虚假零值',()=>{
+  expect(dailyChangeLabel(10)).toBe('—');
+  expect(dailyChangeLabel(10,10)).toBe('0.00%');
+  expect(dailyChangeLabel(10.35,10)).toBe('+3.50%');
+  expect(dailyChangeLabel(7.99,8)).toBe('-0.13%');
+});
 
 test('均线和布林带只取当日及之前的完整窗口',()=>{
   const rows=dailyIndicators(Array.from({length:61},(_,i)=>i+1));

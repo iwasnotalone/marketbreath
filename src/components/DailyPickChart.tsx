@@ -8,7 +8,7 @@ import {api} from '../research';
 import {useTheme} from '../theme';
 import type {MarketBar} from './BacktestPriceChart';
 
-import {dailyIndicators} from './daily-indicators';
+import {dailyChangeLabel,dailyIndicators} from './daily-indicators';
 
 const lines = [
   ['ma10','MA10','#ad5b00','#ffbe61'],
@@ -21,22 +21,10 @@ const format = (n:number|null)=>n===null?'—':n.toFixed(2);
 
 echarts.use([BarChart,LineChart,CandlestickChart,GridComponent,TooltipComponent,DataZoomComponent,CanvasRenderer]);
 
-type PickBar = MarketBar & {amount:number};
-function tooltip(bar:PickBar, point:ReturnType<typeof dailyIndicators>[number]) {
-  const price = (n:number)=>n.toFixed(2);
-  return [bar.date, `开 ${price(bar.open)}　收 ${price(bar.close)}`,
-    `高 ${price(bar.high)}　低 ${price(bar.low)}`,
-    `MA10 ${format(point.ma10)}　MA60 ${format(point.ma60)}`,
-    `MA20 / 中轨 ${format(point.ma20)}`,
-    `上轨 ${format(point.upper)}　下轨 ${format(point.lower)}`,
-    `成交量 ${bar.volume.toLocaleString('zh-CN')} 股`,
-    `成交额 ${bar.amount>=1e8 ? price(bar.amount/1e8)+' 亿' : price(bar.amount/1e4)+' 万'}元`].join('\n');
-}
-
 export default function DailyPickChart({id,code}:{id:string;code:string}) {
   const {data,error,isPending} = useQuery({
     queryKey:['daily-picks-bars',id,code],
-    queryFn:()=>api<{bars:PickBar[]}>('/api/daily-picks/bars?'+new URLSearchParams({id,code})),
+    queryFn:()=>api<{bars:MarketBar[]}>('/api/daily-picks/bars?'+new URLSearchParams({id,code})),
     staleTime:Infinity,
     retry:false,
   });
@@ -55,7 +43,11 @@ export default function DailyPickChart({id,code}:{id:string;code:string}) {
     chart.setOption({
       animation:false,
       tooltip:{trigger:'axis',confine:true,renderMode:'richText',axisPointer:{type:'cross'},
-        formatter:(params:{dataIndex:number}[])=>params.length ? tooltip(bars[params[0].dataIndex],indicators[params[0].dataIndex]) : ''},
+        formatter:(params:{dataIndex:number}[])=>{
+          if (!params.length) return '';
+          const i=params[0].dataIndex;
+          return `${bars[i].date}\n涨跌幅 ${dailyChangeLabel(bars[i].close,bars[i-1]?.close)}`;
+        }},
       axisPointer:{link:[{xAxisIndex:'all'}]},
       grid:[{left:56,right:24,top:12,height:'50%'},{left:56,right:24,top:'65%',bottom:64}],
       xAxis:[0,1].map(gridIndex=>({gridIndex,type:'category',data:dates,
