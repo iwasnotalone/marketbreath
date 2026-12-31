@@ -7,23 +7,24 @@ import {api} from '../research';
 import './daily-picks.css';
 
 const strategies = {trend:'主升浪', range:'震荡低吸', pullback:'突破回踩', engulf:'小阳反包'};
-const tabs = {all:'综合', ...strategies, joint:'共振'};
+const five = {pullback:'大阳线回踩到位', kline:'反包/母子线次数', engulf_flow:'反包+主力净流入', kdj:'KDJ横盘超卖金叉', trend:'强趋势股'};
+const direction = (strategy:Strategy) => strategy==='trend'?'追涨':'低吸';
 const modes = {manual:'手动', '1430':'尾盘', close:'收盘', now:'实时'};
 const horizons = [1,3,5,10,20];
-type Strategy = keyof typeof strategies;
-type Tab = keyof typeof tabs;
+type Strategy = keyof typeof strategies | keyof typeof five;
+type Tab = 'all' | Strategy | 'joint';
 type Summary = {
-  id:string; date:string; at:string; mode:keyof typeof modes;
+  version?:number; flowSource?:string; id:string; date:string; at:string; mode:keyof typeof modes;
   total:number; valid:number; count:number; warnings:string[];
 };
 type PickRow = {
   code:string; name:string; quoteAt?:string; strategy:Strategy; version:string; price:number; amount:number;
-  score:number; tradeScore:number|null; stop:number|null; target:number|null; rr:number|null;
+  sortKey?:number[]; compositeScore?:number; reason?:string; score:number; tradeScore:number|null; stop:number|null; target:number|null; rr:number|null;
   reasons:string[]; streak:number; times20:number; returns:Record<string,number|null>; exitPct:number|null;
 };
 type Stat = {strategy:Strategy; n:number; winRate:number|null; payoff:number|null; expectancy:number|null};
 type Board = {runs:Summary[]; run:Summary|null; items:PickRow[]; stats:Stat[]; busy:boolean; notice?:string};
-type SortKey = 'code'|'strategy'|'score'|'tradeScore'|'price'|'amount'|'stop'|'target'|'rr'|'streak'|'times20'|'t1'|'t3'|'t5'|'t10'|'t20'|'exitPct';
+type SortKey = 'compositeScore'|'reason'|'code'|'strategy'|'score'|'tradeScore'|'price'|'amount'|'stop'|'target'|'rr'|'streak'|'times20'|'t1'|'t3'|'t5'|'t10'|'t20'|'exitPct';
 type Sort = {key:SortKey; dir:'asc'|'desc'};
 type Column = {
   key:SortKey; label:string; value:(row:PickRow)=>number|string|null;
@@ -38,9 +39,10 @@ const num = (n:number|null|undefined) => n == null ? '—' : n.toFixed(2);
 const pct = (n:number|null|undefined) => n == null ? '—' : `${num(n)}%`;
 const amount = (n:number) => n >= 1e8 ? `${num(n/1e8)} 亿` : `${num(n/1e4)} 万`;
 const deltaTone = (n:number|null|undefined) => (n ?? 0)>0 ? 'dp-up' : (n ?? 0)<0 ? 'dp-down' : '';
-const strategyLabel = (row:PickRow) => row.version === 'engulf-yesterday-1.0' ? '反包昨日' : strategies[row.strategy];
+const strategyLabel = (row:PickRow) => row.compositeScore!=null
+  ? five[row.strategy as keyof typeof five] : row.version === 'engulf-yesterday-1.0' ? '反包昨日' : strategies[row.strategy as keyof typeof strategies];
 const returnValue = (day:number) => (row:PickRow) => row.returns[day] ?? null;
-const columns:Column[] = [
+const legacyColumns:Column[] = [
   {key:'code', label:'股票', value:row=>row.code, render:row=><span className="dp-stock"><strong>{row.name}</strong><small>{row.code}</small></span>},
   {key:'strategy', label:'策略', value:row=>strategyLabel(row), render:(row,rows)=>rows.length>1
     ? <span className="dp-badge">{rows.length} 策略共振</span> : strategyLabel(row), sortable:false},
@@ -57,15 +59,49 @@ const columns:Column[] = [
     render:row=>pct(row.returns[day]), tone:row=>deltaTone(row.returns[day])})),
   {key:'exitPct', label:'模拟退出', value:row=>row.exitPct, render:row=>pct(row.exitPct), tone:row=>deltaTone(row.exitPct)},
 ];
-const columnByKey = new Map(columns.map(column=>[column.key,column]));
+function metric({strategy,score}:PickRow) {
+  switch (strategy) {
+    case 'pullback': return `回踩 ${score}/100 分`;
+    case 'kline': return `宽松反包 ${score} 次`;
+    case 'engulf_flow': return `主力净流入 ${num(score)} 亿元`;
+    case 'kdj': return score===1 ? '横盘' : '下跌';
+    case 'trend': return `趋势 ${score}/13 分`;
+    default: return '—';
+  }
+}
+
+function compareStrategy(a:PickRow,b:PickRow) {
+  const left = a.sortKey ?? [a.score], right = b.sortKey ?? [b.score];
+  for (let i=0;i<Math.min(left.length,right.length);i++) {
+    if (left[i]!==right[i]) return left[i]-right[i];
+  }
+  return left.length-right.length;
+}
+
+const fiveColumns = (single:boolean):Column[] => [
+  legacyColumns[0],
+  {key:'compositeScore',label:'综合分',value:row=>row.compositeScore ?? null,render:row=>row.compositeScore ?? '—'},
+  {...legacyColumns[1], render:(_,rows)=><div className="dp-matches">
+    {rows.length>1 && <span className="dp-badge">{rows.length} 策略共振</span>}
+    {rows.map(row=><span key={row.strategy}>{direction(row.strategy)} · {strategyLabel(row)}</span>)}
+  </div>},
+  {key:'score', label:'策略指标', sortable:single, value:row=>row.score,
+    render:(_,rows)=><div className="dp-matches">{rows.map(row=><span key={row.strategy}>{metric(row)}</span>)}</div>},
+  {key:'reason', label:'入选理由', sortable:false, value:row=>row.reason ?? null,
+    render:(_,rows)=><div className="dp-reasons">{rows.map(row=><span key={row.strategy}>{row.reason || '暂无说明'}</span>)}</div>},
+  ...legacyColumns.slice(3),
+];
+const columnByKey = new Map(fiveColumns(true).map(column=>[column.key,column]));
 function compareRows(a:PickRow, b:PickRow, sort:Sort) {
   const get = (row:PickRow) => columnByKey.get(sort.key)!.value(row);
   const left = get(a), right = get(b);
   if (left == null && right == null) return a.code.localeCompare(b.code);
   if (left == null) return 1;
   if (right == null) return -1;
-  const result = typeof left === 'string' || typeof right === 'string'
+  const result = sort.key==='score' && a.compositeScore!=null ? compareStrategy(a,b)
+    : typeof left === 'string' || typeof right === 'string'
     ? String(left).localeCompare(String(right),'zh-CN') : left-right;
+  if (!result && sort.key==='compositeScore' && a.amount!==b.amount) return b.amount-a.amount;
   return (result || a.code.localeCompare(b.code) || a.strategy.localeCompare(b.strategy)) * (sort.dir==='asc'?1:-1);
 }
 
@@ -75,10 +111,12 @@ function Signals({row}:{row:PickRow}) {
   const room = target != null && price > 0 ? (target-price)/price*100 : null;
   return <div className="dp-signal">
     <div className="dp-line">
-      <strong>{strategyLabel(row)} · {row.score} 分</strong>
+      <strong>{strategyLabel(row)} · {row.compositeScore!=null ? metric(row) : `${row.score} 分`}</strong>
+      {row.compositeScore!=null && <span>{direction(row.strategy)}</span>}
       <span>交易分 {row.tradeScore ?? '—'}</span>
       <span>连续 {row.streak} 日 · 近20日 {row.times20} 次</span>
     </div>
+    {row.reason && <p>{row.reason}</p>}
     <div className="dp-levels">
       <span>结构止损 <b>{num(stop)}</b>风险 {pct(risk)}</span>
       <span>目标 <b>{num(target)}</b>空间 {pct(room)}</span>
@@ -87,13 +125,16 @@ function Signals({row}:{row:PickRow}) {
     <div className="dp-returns">{horizons.map(day=><span key={day}>T+{day}
       <b className={(returns[day] ?? 0)>0?'dp-up':(returns[day] ?? 0)<0?'dp-down':''}>{pct(returns[day])}</b>
     </span>)}</div>
-    <details><summary>入选理由 · {row.version}</summary>{row.reasons.join('；') || '暂无说明'}</details>
+    {!row.reason && <details><summary>入选理由 · {row.version}</summary>{row.reasons.join('；') || '暂无说明'}</details>}
   </div>;
 }
 
-function Candidates({items}:{items:PickRow[]}) {
+function Candidates({items,current}:{items:PickRow[];current:boolean}) {
+  const tabs = {all:'综合', ...(current ? five : strategies), joint:'共振'};
   const [tab,setTab] = useState<Tab>('all');
-  const [sort,setSort] = useState<Sort>({key:'amount',dir:'desc'});
+  const single = tab!=='all' && tab!=='joint';
+  const columns = current ? fiveColumns(single) : legacyColumns;
+  const [sort,setSort] = useState<Sort>({key:current?'compositeScore':'amount',dir:'desc'});
   const [expanded,setExpanded] = useState<Set<string>>(()=>new Set());
   const groups = useMemo(()=>{
     const grouped = new Map<string,PickRow[]>();
@@ -107,6 +148,10 @@ function Candidates({items}:{items:PickRow[]}) {
   const visible = groups.map(rows=>tab==='all' ? rows : tab==='joint'
     ? (rows.length>1 ? rows : []) : rows.filter(row=>row.strategy===tab))
     .filter(rows=>rows.length).sort(([a],[b])=>compareRows(a,b,sort));
+  const selectTab = (next:Tab) => {
+    setTab(next);
+    if (current) setSort({key:next==='all'||next==='joint'?'compositeScore':'score',dir:'desc'});
+  };
   const toggleSort = (key:SortKey) => setSort(prev=>prev.key===key
     ? {key,dir:prev.dir==='desc'?'asc':'desc'}
     : {key,dir:key==='code'||key==='strategy'?'asc':'desc'});
@@ -118,11 +163,11 @@ function Candidates({items}:{items:PickRow[]}) {
   return <Card>
     <div className="dp-toolbar">
       <div className="dp-tabs" role="group" aria-label="策略筛选">
-        {(Object.keys(tabs) as Tab[]).map(key=><Button key={key} aria-pressed={key===tab} onClick={()=>setTab(key)}>{tabs[key]}</Button>)}
+        {Object.entries(tabs).map(([key,label])=><Button key={key} aria-pressed={key===tab} onClick={()=>selectTab(key as Tab)}>{label}</Button>)}
       </div>
-      <div className="dp-line"><span>{visible.length} 只</span><span className="dp-hint">点击表头按指标排序 · 默认成交额从高到低</span></div>
+      <div className="dp-line"><span>{visible.length} 只</span><span className="dp-hint">{current && single?'默认按该策略的指标优先级排序':current?'每命中一项加 20 分，满分 100 分 · 默认按综合分降序，同分按成交额降序':'点击表头按指标排序 · 默认成交额从高到低'}</span></div>
     </div>
-    {!visible.length && <div className="dp-panel dp-empty">{items.length?'当前筛选暂无匹配股票':'本批次无股票入选'}</div>}
+    {!!items.length && !visible.length && <div className="dp-panel dp-empty">当前筛选暂无匹配股票</div>}
     {!!visible.length && <div className="dp-table-wrap"><Table className="dp-table">
       <thead><tr>{columns.map(column=><th key={column.key}
         aria-sort={column.sortable===false?'none':sort.key===column.key?(sort.dir==='asc'?'ascending':'descending'):'none'}>
@@ -184,25 +229,34 @@ export default function DailyPicksPage() {
           {data?.runs.map(r=><option key={r.id} value={r.id}>{batch(r)}</option>)}
           {id && !data?.runs.some(r=>r.id===id) && <option value={id}>历史批次</option>}
         </NativeSelect></label>
-        <Button className="dp-now" disabled={busy || !data} onClick={()=>fetchNow.mutate()}>立即获取</Button>
+        <Button className="dp-now" disabled={busy || !data} onClick={()=>fetchNow.mutate()}>立即选股</Button>
         {admin && <Button disabled={busy || !data} onClick={()=>scan.mutate()}>手动扫描</Button>}
       </div>
     </div>
+    <p>盘中立即选股一次运行五项策略，交易日 15:15 自动扫描。</p>
+    <p>新批次剔除科创板、北交所、ST 和退市股票，成交额超过 1 亿元，总市值至少 10 亿元。</p>
     {busy && <p role="status" className={runningMode==='now'?'dp-now-status':''}>{runningMode==='now'
-      ? '正在按当前价格筛选反包昨日的股票，完成后自动更新…'
+      ? '正在按当前价格运行五项策略，完成后自动更新…'
       : runningMode==='scan' ? '扫描中，完成后自动更新…' : '处理中，完成后自动更新…'}</p>}
     {data?.notice && <p className="dp-note" role="status">{data.notice}</p>}
     {scan.error && <p role="alert">扫描请求失败：{scan.error.message}</p>}
-    {fetchNow.error && <p role="alert">实时获取失败：{/运行中|已有任务/.test(fetchNow.error.message) ? '已有任务运行中，请稍后重试' : fetchNow.error.message} <Button className="dp-now" onClick={()=>fetchNow.mutate()}>重试</Button></p>}
+    {fetchNow.error && <p role="alert">实时选股失败：{/运行中|已有任务/.test(fetchNow.error.message) ? '已有任务运行中，请稍后重试' : fetchNow.error.message} <Button className="dp-now" onClick={()=>fetchNow.mutate()}>重试</Button></p>}
     {error && <p role="alert">更新失败，{data?'保留上次结果。':''}{error.message} <Button onClick={()=>void query.refetch()}>重试</Button></p>}
     {query.isPending && <div className="dp-panel dp-empty" role="status">正在读取批次…</div>}
     {data && !run && <div className="dp-panel dp-empty">暂无扫描记录，等待下一次扫描。</div>}
+    {data && !run && <Candidates current items={[]}/>}
     {data && run && <>
       <Card className="dp-panel dp-meta">
         <div className="dp-line"><strong>{batch(run)}</strong><span>有效 {run.valid} / {run.total}</span><span>入选信号 {run.count}</span>
+        {run.version===2 && <span>反包+主力净流入 · 资金来源 {run.flowSource || '未知'}</span>}
         {run.date!==today && <span className="dp-note">非今日数据 · 交易日 {run.date}</span>}</div>
+        {run.version===2 && run.warnings.length>0 && <details>
+          <summary>行情与数据源提示（{run.warnings.length}）</summary>
+          <ul className="dp-warnings">{run.warnings.map((warning,i)=><li key={i}>{warning}</li>)}</ul>
+        </details>}
       </Card>
-      <Candidates items={data.items}/>
+      {!data.items.length && <div className="dp-panel dp-empty">本批次无股票入选</div>}
+      <Candidates key={run.id} current={run.version===2} items={data.items}/>
     </>}
   </main></div>;
 }

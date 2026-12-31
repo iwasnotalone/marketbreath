@@ -117,8 +117,9 @@ test('普通用户可查看空记录，不显示扫描入口', async ({ page }) 
   await page.goto('/');
   await page.getByRole('link', { name: '每日选股' }).click();
   await expect(page.getByText(/暂无扫描记录/)).toBeVisible();
+  await expect(page.getByRole('button', {name:'强趋势股'})).toBeVisible();
   await expect(page.getByRole('button', { name: '手动扫描' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '立即获取' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '立即选股' })).toBeVisible();
 });
 
 async function mockNowFlow(page: Page, role: 'admin' | 'user') {
@@ -148,10 +149,10 @@ async function mockNowFlow(page: Page, role: 'admin' | 'user') {
   await page.getByRole('link', { name: '每日选股' }).click();
   await expect(page).toHaveURL(/\/daily-picks$/);
   await expect(page.getByRole('button', { name: '手动扫描' })).toHaveCount(role === 'admin' ? 1 : 0);
-  const nowBtn = page.getByRole('button', { name: '立即获取' });
+  const nowBtn = page.getByRole('button', { name: '立即选股' });
   await expect(nowBtn).toBeVisible();
   await nowBtn.click();
-  await expect(page.getByText(/正在按当前价格筛选反包昨日的股票/)).toBeVisible();
+  await expect(page.getByText(/正在按当前价格运行五项策略/)).toBeVisible();
   await expect(nowBtn).toBeDisabled();
   await expect.poll(() => nows).toEqual([['POST', 'stock-web', {}]]);
   busy = false;
@@ -169,10 +170,42 @@ async function mockNowFlow(page: Page, role: 'admin' | 'user') {
   expect(errors).toEqual([]);
 }
 
-test('管理员立即获取：请求、状态文案与实时批次', async ({ page }) => {
+test('管理员立即选股：请求、状态文案与实时批次', async ({ page }) => {
   await mockNowFlow(page, 'admin');
 });
 
-test('普通用户立即获取：入口可见可用，手动扫描仍隐藏', async ({ page }) => {
+test('普通用户立即选股：入口可见可用，手动扫描仍隐藏', async ({ page }) => {
   await mockNowFlow(page, 'user');
+});
+test('五策略批次按综合分和成交额排序，切换历史恢复旧口径', async ({ page }) => {
+  const run = { ...latest, version: 2, flowSource: '腾讯', mode: 'close', count: 6 };
+  const picks = ['trend','kdj','kline','engulf_flow','pullback','kdj'].map((strategy,i) => ({
+    ...signal, strategy, score:[12,1,3,1.236,81.2,1][i], sortKey:[1,i], reason: '命中' + strategy, compositeScore: i<2 ? 40 : 20,
+    code: i<2 ? signal.code : '60000'+i, name: i<2 ? '共振股' : '股票'+i, amount: Math.max(i,1)*2e8,
+  }));
+  await page.route('**/api/auth/me', route => route.fulfill({json:{user:{nickname:'测试',role:'user'}}}));
+  await page.route('**/api/daily-picks**', route => {
+    const old = route.request().url().includes('id=prior');
+    return route.fulfill({ json:{runs:[run,previous],run:old ? previous : run,items:old ? [signal] : picks,stats:[],busy:false}});
+  });
+  await page.setViewportSize({width:375,height:844});
+  await page.goto('/daily-picks');
+  await expect(page.getByText(/资金来源 腾讯/)).toBeVisible();
+  await page.getByText(/行情与数据源提示/).click();
+  await expect(page.getByText('报价过期，已剔除一只')).toBeVisible();
+  await expect(page.locator('.dp-tabs button')).toHaveText(['综合','大阳线回踩到位','反包/母子线次数','反包+主力净流入','KDJ横盘超卖金叉','强趋势股','共振']);
+  await checkWidth(page);
+  await expect(page.locator('.dp-stock strong')).toHaveText(['共振股','股票5','股票4','股票3','股票2']);
+  await expect(page.locator('th[aria-sort=descending]')).toContainText('综合分');
+  for (const text of ['回踩 81.2/100 分','宽松反包 3 次','主力净流入 1.24 亿元','趋势 12/13 分','横盘'])
+    await expect(page.locator('.dp-table tbody')).toContainText(text);
+  await page.getByRole('button',{name:'共振',exact:true}).click();
+  await expect(page.locator('.dp-stock strong')).toHaveText(['共振股']);
+  await page.getByRole('button',{name:'展开共振股详情'}).click();
+  for (const text of ['低吸','追涨','命中kdj','命中trend','趋势 12/13 分','横盘']) await expect(page.locator('.dp-detail')).toContainText(text);
+  await page.getByRole('button',{name:'KDJ横盘超卖金叉'}).click();
+  await expect(page.locator('.dp-stock strong')).toHaveText(['股票5','共振股']);
+  await page.getByLabel('历史批次').selectOption(previous.id);
+  await expect(page.locator('.dp-pick-row')).toContainText('主升浪');
+  await expect(page.locator('th[aria-sort=descending]')).toContainText('成交额');
 });

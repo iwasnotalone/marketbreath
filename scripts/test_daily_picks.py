@@ -15,6 +15,17 @@ import daily_picks as picks
 
 class DailyPicks(unittest.TestCase):
     def setUp(self):
+        def fixture(row):
+            if row['code'] != '300001':
+                return []
+            return [dict(code=row['code'], name=row['name'], price=row['bars'][-1]['close'],
+                         version='five-test', strategy=key, score=90) for key in ('trend', 'kline')]
+        rules = patch('daily_five.evaluate', side_effect=fixture)
+        rules.start()
+        self.addCleanup(rules.stop)
+        flow = patch('daily_flow.ranking', return_value=({'300001': (1, 1e9)}, '东财'))
+        flow.start()
+        self.addCleanup(flow.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / 'data' / '每日.sqlite'
@@ -39,9 +50,9 @@ class DailyPicks(unittest.TestCase):
                 for i in range(151)]
         def batch(session, symbols, warnings):
             return {s: dict(name='测试', at=at, bar=bars[-1], prev=169,
-                            cap=60 if s == 'sz300001' else 5) for s in symbols}
+                            cap=60 if s == 'sz300001' else 10) for s in symbols}
         for obj, key, value in [(feed, 'now', lambda: at),
-                                (feed.quotes, 'universe', lambda s: ['sz300001', 'sz000001']),
+                                (feed.quotes, 'universe', lambda s: (['sz300001', 'sz000001'], [])),
                                 (feed.quotes, 'history', lambda s, symbol: bars),
                                 (feed.quotes, 'batch', batch)]:
             mock = patch.object(obj, key, value)
@@ -49,11 +60,33 @@ class DailyPicks(unittest.TestCase):
             self.addCleanup(mock.stop)
         return bars
 
+    def test_no_qualifying_turnover_is_distinct_from_missing_quotes(self):
+        bars = self.market('09:31')
+        bars[-1]['amount'] = 100_000_000
+        result = picks.execute(self.path, 'now')
+        self.assertEqual(result['run']['valid'], 0)
+        self.assertEqual(result['items'], [])
+        with patch.object(feed.quotes, 'batch', return_value={}), self.assertRaises(ValueError):
+            picks.execute(self.path, 'now')
+
+    def test_partial_close_does_not_consume_retry(self):
+        self.market()
+        with patch.object(feed.quotes, 'universe', return_value=(
+                [f'sz{i:06}' for i in range(100)], [])):
+            original = feed.quotes.batch
+            with patch.object(feed.quotes, 'batch', lambda s, syms, w: original(s, syms[:1], w)):
+                with self.assertRaisesRegex(ValueError, '快照覆盖'):
+                    picks.execute(self.path, 'close')
+        self.assertFalse(picks.execute(self.path, 'list')['runs'])
+        self.assertEqual(picks.execute(self.path, 'close')['run']['valid'], 2)
+
     def test_archive_and_replay(self):
         bars = self.market()
         first = picks.execute(self.path, 'close')
         run = first['run']
-        self.assertEqual((run['total'], run['valid'], run['count']), (2, 2, 1))
+        self.assertEqual((run['total'], run['valid'], run['count']), (2, 2, 2))
+        self.assertEqual(run['version'], 2)
+        self.assertEqual([i['compositeScore'] for i in first['items']], [40, 40])
         self.assertEqual(picks.execute(self.path, 'close')['run'], run)
         for _ in range(2):
             picks.execute(self.path, 'manual')
@@ -64,7 +97,7 @@ class DailyPicks(unittest.TestCase):
                               (run['id'], '000001')).fetchone()
             self.assertEqual(json.loads(zlib.decompress(raw))['bars'], bars[-150:])
             db.execute('DELETE FROM bars')
-        with patch('daily_rules.evaluate', side_effect=AssertionError):
+        with patch('daily_five.evaluate', side_effect=AssertionError):
             replay = picks.execute(self.path, 'list', run['id'])
         self.assertEqual(len(replay['runs']), 3)
         self.assertEqual(replay['items'][0]['version'], first['items'][0]['version'])
@@ -96,7 +129,7 @@ class DailyPicks(unittest.TestCase):
             run = picks.execute(self.path, 'manual')['run']
             self.assertEqual((run['total'], run['valid']), (2, 1))
             self.assertIn('sz000001', str(run['warnings']))
-        with patch('daily_rules.evaluate', side_effect=[[], ValueError('评分失败')]), self.assertRaises(ValueError):
+        with patch('daily_five.evaluate', side_effect=[[], ValueError('评分失败')]), self.assertRaises(ValueError):
             picks.execute(self.path, 'manual')
         self.assertEqual(picks.execute(self.path, 'list')['runs'], [run])
         with sqlite3.connect(self.path) as db:
@@ -121,7 +154,7 @@ class DailyPicks(unittest.TestCase):
         self.assertEqual(json.loads(response.stdout)['run'], run)
         with sqlite3.connect(self.path) as db:
             self.addCleanup(db.close)
-            self.assertEqual(db.execute('SELECT count(*) FROM follow_marks').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT count(*) FROM follow_marks').fetchone()[0], 4)
 
     def test_cli_error_is_one_line(self):
         self.path.parent.mkdir()

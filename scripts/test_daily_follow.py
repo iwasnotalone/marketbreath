@@ -41,6 +41,13 @@ class FollowTest(unittest.TestCase):
         self.db.execute("UPDATE bars SET open=?,high=?,low=?,close=? WHERE code='000001' AND date=?",
                         (o, h, l, c, self.days[i]))
 
+    def test_legacy_strategy_stats_do_not_leak_into_five_strategy_batches(self):
+        self.pick(1, strategy='range')
+        run, items = self.pick(30, strategy='trend')
+        run['version'] = 2
+        _, stats = follow.enrich(self.db, run, items)
+        self.assertEqual([stat['strategy'] for stat in stats], ['trend'])
+
     def test_t_plus_one_dual_touch_and_asof(self):
         self.bar(20, 100, 120, 90, 100)
         self.bar(21, 100, 115, 94, 103)
@@ -65,6 +72,12 @@ class FollowTest(unittest.TestCase):
         self.bar(22, 100, 101, 99, 100)
         self.assertEqual(self.view(self.pick(19))[0]['exitPct'], -0.2)
         self.assertIsNone(self.view(self.pick(23))[0]['exitPct'])
+
+    def test_flow_exit_at_expiry_or_stop_without_fixed_target(self):
+        signal = self.pick(20, strategy='engulf_flow', target=None)
+        self.assertEqual(self.view(signal)[0]['exitPct'], -0.2)
+        self.bar(21, 100, 101, 94, 99)
+        self.assertEqual(self.view(signal)[0]['exitPct'], -5.2)
 
     def test_gap_missing_data_and_rebased_prices(self):
         signal = self.pick(20)

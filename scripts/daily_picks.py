@@ -115,9 +115,10 @@ def pack(data):
 
 def scan(db, mode):
     import daily_feed
-    import daily_rules
+    import daily_five
+    import daily_flow
     data = daily_feed.prepare(db, mode)
-    evaluate = daily_rules.evaluate_now if mode == 'now' else daily_rules.evaluate
+    flows, source = daily_flow.ranking(data['market'], data['warnings'])
     if mode in ('1430', 'close'):
         existing = db.execute('SELECT id FROM runs WHERE date=? AND mode=?', (data['date'], mode)).fetchone()
         if existing:
@@ -128,6 +129,7 @@ def scan(db, mode):
     # The feed shares one index window across all symbols. Archive it once,
     # not once per stock. Keep non-matches too, independent of rolling bars.
     for row in data['rows']:
+        row['flowRank'], row['flow'] = flows.get(row['code'], (None, None))
         benchmark = row['benchmark']
         if not valid:
             db.execute('INSERT INTO benchmarks VALUES (?,?)', (run_id, pack(benchmark)))
@@ -136,14 +138,16 @@ def scan(db, mode):
         raw = {key: value for key, value in row.items() if key != 'benchmark'}
         db.execute('INSERT INTO snapshots VALUES (?,?,?)', (run_id, row['code'], pack(raw)))
         valid += 1
-        for pick in evaluate(row['code'], row['name'], row['cap'], row['bars'], benchmark):
+        matches = daily_five.evaluate(row)
+        for pick in matches:
+            pick['compositeScore'] = 20 * len(matches)
             pick['quoteAt'] = row.get('quoteAt', data['at'])
             db.execute('INSERT INTO picks VALUES (?,?,?,?)',
                        (run_id, row['code'], pick['strategy'], encode(pick)))
             count += 1
-    if not valid or valid > data['total']:
+    if (not valid and not data.get('emptyPool')) or valid > data['total']:
         raise ValueError('无有效行情或覆盖异常')
-    summary = dict(id=run_id, date=data['date'], mode=mode, at=data['at'],
+    summary = dict(version=2, flowSource=source, id=run_id, date=data['date'], mode=mode, at=data['at'],
                    total=data['total'], valid=valid, count=count, warnings=data['warnings'])
     db.execute('INSERT INTO runs VALUES (?,?,?,?,?)',
                (run_id, data['date'], mode, data['at'], encode(summary)))

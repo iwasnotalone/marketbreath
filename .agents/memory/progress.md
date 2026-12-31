@@ -1,5 +1,7 @@
 # 近期进度
 
+- 2026-12-31 DP5 每日选股升级。五策略替换旧规则，保留旧批次。AKShare 实时榜单与腾讯快照、前复权日线，盘中立即选股，收盘 15:15 自动，未成功 15:30 重试。Python 58、Node 11、浏览器模拟 6 和构建通过。独立副本 14:41 实盘采样 1779 份，185 只 191 条，东财断连走腾讯。未部署，待 CI 全量与真实收盘调度验收。见 CHANGELOG 和 docs/api/daily-picks.md。
+
 - 2026-12-31 主线统一。纳入 DEV-093、DEV-090、pstack、自适应分工、策略、选股及项目规范。/root/business 核对历史工作树，/root/boundary 移动价格契约测试并修复 SQLite 重复预占及超时，/root/review 复现并发与遗留预占，/root/qa 隔离验收 30 项通过。构建、选股浏览器模拟 5 项、领域 45 项、Agent 99 项（符号链接跳过 1）、最终计费与边界等 39 项、服务端类型检查均退出 0。SQLite 两项回归先失败后通过，合并前无 Harness red 记录，finish 退出 1。未部署，未跑真实 PG、模型、迁移及全量 CI。部署前核对 004 对现值 100 的影响。以下为历史记录。
 
 - 2026-12-30 pstack 十项能力接入 Harness。执行规则见 .agents/protocols/superpowers.md，业务操作与验收见 business-checks.md。/root/business 编写手册，/root/review 查出引用校验与交付顺序问题并复核修复，/root/qa 验证 11 项路由测试及五类任务。主 Agent 在 ce0ec5c 隔离基线执行 finish（92 通过）及 audit，退出码均为 0。本机 e8f8f7f 使用项目 Python 后 98 通过、1 失败（退出码 1），已有 price-chat.test.mjs:3 跨层引用待单独处理。仅验收开发工具，后续具体业务任务需按手册实测。

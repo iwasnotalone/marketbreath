@@ -91,3 +91,10 @@
   .dp-stats > div { padding-left: 6px }
   .dp-returns span { font-size: 12px }
 }
+.dp-matches, .dp-reasons { display: grid; justify-items: start; gap: 6px; text-align: left }
+.dp-reasons { width: 21em; white-space: normal; overflow-wrap: anywhere }
+@media (max-width: 600px) {
+  .dp-board .dp-tabs { display: flex; flex-wrap: wrap; justify-content: flex-start }
+  .dp-board .dp-tabs button { flex: 1 0 auto }
+}
+.dp-warnings { max-height: 14rem; overflow: auto; overflow-wrap: anywhere; padding-inline-start: 1.5rem; }

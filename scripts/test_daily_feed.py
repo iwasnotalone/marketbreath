@@ -34,11 +34,13 @@ class QuoteTest(unittest.TestCase):
     def test_batch_missing_and_pool(self):
         from unittest.mock import Mock
         session = Mock()
-        session.get.return_value.json.side_effect = ['3', [
-            {'symbol': 'sz300750', 'name': '宁德时代'},
-            {'symbol': 'sh600000', 'name': '浦发银行'},
-            {'symbol': 'sh688001', 'name': '华兴源创'}]]
-        self.assertEqual(quotes.universe(session), ['sz300750', 'sh600000'])
+        records = [
+            {'code': 'sz300750', 'name': '宁德时代'},
+            {'code': 'sh600000', 'name': '浦发银行'},
+            {'code': 'sh688001', 'name': '华兴源创'}]
+        with patch('akshare.stock_zh_a_spot_tx') as spot:
+            spot.return_value.to_dict.return_value = records
+            self.assertEqual(quotes.universe(session)[0], ['sz300750', 'sh600000'])
         session.get.return_value.content = b'v_sz300750="invalid";'
         warnings = []
         self.assertFalse(quotes.batch(session, ['sz300750', 'sh600000'], warnings))
@@ -57,12 +59,12 @@ class FeedTest(unittest.TestCase):
         for n in reversed(range(240)):
             day = self.now - timedelta(days=n)
             if day.weekday() < 5:
-                self.history.append(quotes.candle(day.date().isoformat(), 10, 10, 11, 9, 123, 123000))
+                self.history.append(quotes.candle(day.date().isoformat(), 10, 10, 11, 9, 123, 123000000))
         self.symbol = 'sz000001'
         self.stock: dict = dict(name='平安银行', bar=self.history[-1].copy(), prev=10, cap=200, at=self.now)
         self.index: dict = dict(self.stock, name='上证指数')
         self.start(feed, 'now', side_effect=lambda: self.now)
-        self.pool = self.start(quotes, 'universe', return_value=[self.symbol])
+        self.pool = self.start(quotes, 'universe', return_value=([self.symbol], []))
         self.fetch = self.start(quotes, 'history', side_effect=lambda session, sym: self.history)
         self.batch = self.start(quotes, 'batch', side_effect=lambda session, syms, warnings: {
             sym: self.index if sym == quotes.INDEX else self.stock for sym in syms})
@@ -113,7 +115,7 @@ class FeedTest(unittest.TestCase):
 
     def test_large_warm_pool_skips_missing_history_only_at_1430(self):
         self.clock(8, 0)
-        self.pool.return_value = [f'sz{i:06d}' for i in range(1, 102)]
+        self.pool.return_value = ([f'sz{i:06d}' for i in range(1, 102)], [])
         self.feed.prepare(self.db, 'warm')
         self.db.execute("DELETE FROM bars WHERE code='000001'")
         self.fetch.reset_mock()

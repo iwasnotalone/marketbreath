@@ -104,26 +104,62 @@ test('now filter reports failures clearly without leaking worker details', async
   assert.doesNotMatch(data.notice,/private-check-mode-detail/);
 });
 
-test('opt-in Shanghai weekday schedule fires once per slot, never backfills, shares manual lock', async t => {
+const stamp = when => Date.parse(when+'Z');
+
+test('Shanghai weekday schedule defaults on, supports opt-out, skips old slots and retries only missed closes', async t => {
   const calls = [];
-  const run = mode => { calls.push(mode); return empty; };
-  const stamp = when => Date.parse(when+'Z');
-  const off = await fixture(t,{env:{},run});
+  const run = mode => {
+    if (mode!=='list') calls.push(mode);
+    return mode==='warm' ? {total:10} : empty;
+  };
+  const off = await fixture(t,{env:{DAILY_PICKS_SCHEDULE:'0'},run});
   assert.equal(off.start(),undefined);
-  await off.tick(stamp('2026-12-16T06:30'));
-  const {tick,post,get} = await fixture(t,{env:{DAILY_PICKS_SCHEDULE:'1'},run});
-  for (const when of ['2026-12-12T06:30','2026-12-16T06:29','2026-12-16T06:30','2026-12-16T06:30:35',
-    '2026-12-16T07:10','2026-12-16T11:00','2026-12-17T06:31']) await tick(stamp(when));
-  assert.deepEqual(calls,['1430','close','warm']);
-  assert.equal((await post()).status,202);
+  await off.tick(stamp('2026-12-16T07:15'));
+  const {tick,get} = await fixture(t,{run});
+  for (const when of ['2026-12-12T07:15','2026-12-12T07:30','2026-12-16T06:30','2026-12-16T07:10',
+    '2026-12-16T07:15','2026-12-16T07:15:35','2026-12-16T07:30','2026-12-16T11:00']) await tick(stamp(when));
+  assert.deepEqual(calls,['close','warm']);
+  assert.equal((await (await get()).json()).notice,undefined);
+  await tick(stamp('2026-12-17T07:30'));
+  assert.deepEqual(calls,['close','warm','close']);
+});
+
+test('failed close retries once at 15:30 and clears the failure', async t => {
+  const calls = [];
+  const {tick,get} = await fixture(t,{run:mode=>{
+    if (mode!=='list' && calls.push(mode)===1) throw new Error('private');
+    return empty;
+  }});
+  await tick(stamp('2026-12-16T07:15'));
+  assert.match((await (await get()).json()).notice,/close.*失败/);
+  await tick(stamp('2026-12-16T07:30'));
+  await tick(stamp('2026-12-16T07:30:30'));
+  assert.deepEqual(calls,['close','close']);
+  assert.equal((await (await get()).json()).notice,undefined);
+});
+
+test('manual scan shares scheduled lock and missed close retries', async t => {
   const pending = Promise.withResolvers();
-  const other = await fixture(t,{env:{DAILY_PICKS_SCHEDULE:'1'},run:mode => mode==='list'?empty:pending.promise});
-  const active = other.tick(stamp('2026-12-16T06:30'));
-  assert.equal((await other.post()).status,409);
-  await other.tick(stamp('2026-12-16T07:10'));
-  assert.match((await (await other.get()).json()).notice,/close.*跳过/);
+  const calls = [];
+  const {tick,get,post} = await fixture(t,{run:mode=>{
+    if (mode==='list') return empty;
+    calls.push(mode);
+    return pending.promise;
+  }});
+  assert.equal((await post()).status,202);
+  await tick(stamp('2026-12-16T07:15'));
+  assert.match((await (await get()).json()).notice,/close.*跳过/);
   pending.resolve(empty);
-  await active;
+  await new Promise(resolve=>setImmediate(resolve));
+  await tick(stamp('2026-12-16T07:30'));
+  assert.deepEqual(calls,['manual','close']);
+});
+
+test('one now worker response preserves all five picks, scores, flow source and legacy runs', async () => {
+  const data = {...empty,runs:[{id:'legacy'}],run:{version:2,flowSource:'AKShare',count:5},
+    items:['pullback','kline','engulf_flow','kdj','trend'].map(strategy=>({strategy,score:2,compositeScore:80,reason:'入选'}))};
+  assert.deepEqual(await daily.runDaily('now',undefined,{env:{PYTHON_BIN:process.execPath},
+    args:['-e',`console.log(JSON.stringify(${JSON.stringify(data)}))`,'--']}),data);
 });
 
 test('live scan uses configured market Python and exposes only known time restrictions', async () => {
@@ -164,11 +200,11 @@ test('WeCom uses only configured robot, reports scan and delivery failures witho
   };
   const env = {DAILY_PICKS_SCHEDULE:'1',DAILY_PICKS_WECOM_WEBHOOK:'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=fake'};
   const run = mode => {
-    if (mode==='close') throw new Error('private');
+    if (mode==='close' && sent.length) throw new Error('private');
     return {...empty,run:{date:'2026-12-16',count:17}};
   };
   const {tick,get} = await fixture(t,{env,fetchImpl,run});
-  await tick(Date.parse('2026-12-16T06:30Z'));
+  await tick(Date.parse('2026-12-16T07:15Z'));
   assert.equal(sent.length,1);
   const [url,opts] = sent[0];
   assert.equal(String(url),env.DAILY_PICKS_WECOM_WEBHOOK);
@@ -177,14 +213,14 @@ test('WeCom uses only configured robot, reports scan and delivery failures witho
   assert.ok(opts.signal instanceof AbortSignal);
   const msg = JSON.parse(opts.body);
   assert.equal(msg.msgtype,'text');
-  assert.match(msg.text.content,/1430.*17/);
-  await tick(Date.parse('2026-12-16T07:10Z'));
+  assert.match(msg.text.content,/close.*17/);
+  await tick(Date.parse('2026-12-17T07:15Z'));
   assert.match(JSON.parse(sent[1][1].body).text.content,/close.*失败/);
   const data = await (await get()).json();
   assert.match(data.notice,/执行失败.*通知失败/);
   assert.doesNotMatch(JSON.stringify([data,sent.map(([,o])=>o.body)]),/private|fake/);
   const bad = await fixture(t,{env:{...env,DAILY_PICKS_WECOM_WEBHOOK:'https://example.org/'},fetchImpl,run});
-  await bad.tick(Date.parse('2026-12-16T06:30Z'));
+  await bad.tick(Date.parse('2026-12-16T07:15Z'));
   assert.equal(sent.length,2);
   assert.match((await (await bad.get()).json()).notice,/通知失败/);
 });

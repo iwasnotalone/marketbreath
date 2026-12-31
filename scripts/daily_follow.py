@@ -15,7 +15,8 @@ def _positive(value):
 def _can_enter(item):
     price, stop, target = item['price'], item.get('stop'), item.get('target')
     return (_positive(price) and _positive(stop) and stop < price and
-            ((_positive(target) and target > price) or (item['strategy'] == 'trend' and target is None)))
+            ((_positive(target) and target > price) or
+             (item['strategy'] in ('trend', 'engulf_flow') and target is None)))
 
 
 def _observe(db, day, item, calendar, mode, previous=None):
@@ -154,9 +155,10 @@ def enrich(db, run, items):
     versions, blocked, results = {}, {}, {}
     history = db.execute("""
         SELECT r.id,r.date,p.payload FROM runs r JOIN picks p ON p.run_id=r.id
-        WHERE r.mode=? AND (r.date<? OR (r.date=? AND (r.at,r.id)<(?,?)))
+        WHERE r.mode=? AND COALESCE(json_extract(r.summary,'$.version'),1)=?
+          AND (r.date<? OR (r.date=? AND (r.at,r.id)<(?,?)))
         ORDER BY r.date,r.at,r.id
-    """, (mode, today, today, run['at'], run['id']))
+    """, (mode, run.get('version', 1), today, today, run['at'], run['id']))
     for run_id, day, payload in history:
         item = json.loads(payload)
         key = _key(item)

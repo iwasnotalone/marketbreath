@@ -10,6 +10,10 @@ DATA_ERRORS = (requests.RequestException, ValueError, KeyError, TypeError, Index
 FIELDS = ('date', 'open', 'high', 'low', 'close', 'volume', 'amount')
 
 
+def in_pool(quote):
+    return quote['bar']['amount'] > 100_000_000 and quote['cap'] >= 10
+
+
 def now():
     return datetime.now(quotes.TZ)
 
@@ -161,11 +165,12 @@ def universe(db, session, mode, history, at):
         previous = next((b['date'] for b in reversed(history) if b['date'] < today), today)
         rows = db.execute('SELECT symbol FROM feed_pool WHERE fetched BETWEEN ? AND ? ORDER BY rowid',
                           (previous + 'T15:00:00', at.isoformat()))
-        return [r[0] for r in rows] or quotes.universe(session)
-    symbols = quotes.universe(session)
+        cached = [r[0] for r in rows]
+        return (cached, []) if cached else quotes.universe(session)
+    symbols, records = quotes.universe(session)
     db.execute('DELETE FROM feed_pool')
     db.executemany('INSERT INTO feed_pool VALUES (?,?)', ((s, at.isoformat()) for s in symbols))
-    return symbols
+    return symbols, records
 
 
 def prepare(db, mode):
@@ -178,7 +183,7 @@ def prepare(db, mode):
     warnings = []
     with requests.Session() as session:
         history = quotes.history(session, quotes.INDEX)
-        symbols = universe(db, session, mode, history, now())
+        symbols, records = universe(db, session, mode, history, now())
         index = quotes.batch(session, [quotes.INDEX], warnings).get(quotes.INDEX)
         if not index or not valid(index, mode, now()):
             if mode == 'warm':
@@ -206,9 +211,26 @@ def prepare(db, mode):
     if mode == '1430' and len(symbols) >= 100:
         cached = {r[0] for r in db.execute('SELECT code FROM bars WHERE date=?', (prior[-1]['date'],))}
         cache_only = sum(s[2:] in cached for s in symbols) >= 100
+    quoted = len(snapshots)
+    # A partial formal close cannot be replaced by the scheduled retry.
+    if mode == 'close' and quoted < len(symbols) * 0.90:
+        raise ValueError(f'收盘快照覆盖不足90%（{quoted}/{len(symbols)}）')
+    if mode != 'warm':
+        for symbol, quote in list(snapshots.items()):
+            if not in_pool(quote):
+                # Continue tracking historical picks even after turnover falls.
+                if closed and db.execute(
+                        'SELECT 1 FROM bars WHERE code=? AND date=? AND close=?',
+                        (symbol[2:], prior[-1]['date'], quote['prev'])).fetchone():
+                    store(db, symbol[2:], [quote['bar']])
+                del snapshots[symbol]
     rows = stream(db, symbols, snapshots, benchmark, closed, warnings, cache_only, mode)
     if mode == 'warm':
         if not sum(1 for _ in rows):
             raise ValueError('预热未取得有效历史行情')
-    return dict(date=day, at=index['at'].isoformat(), total=len(symbols),
-                warnings=warnings, rows=rows)
+    result = dict(date=day, at=index['at'].isoformat(), total=len(symbols),
+                  warnings=warnings, rows=rows)
+    if mode != 'warm':
+        result['market'] = records
+        result['emptyPool'] = quoted > 0 and not snapshots
+    return result

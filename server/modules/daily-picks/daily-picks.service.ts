@@ -8,9 +8,10 @@ export interface DailyPicksOptions {
   fetchImpl?: typeof fetch;
 }
 const clock = new Intl.DateTimeFormat('en-GB', {
-  timeZone:'Asia/Shanghai',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
+  timeZone:'Asia/Shanghai',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit',
+  hour:'2-digit',minute:'2-digit',hourCycle:'h23',
 });
-const slots = new Map<string, '1430' | 'close' | 'warm'>([['14:30','1430'],['15:10','close'],['19:00','warm']]);
+const slots = new Map<string, 'close' | 'warm'>([['15:15','close'],['15:30','close'],['19:00','warm']]);
 
 export class DailyPicksService {
   private readonly run: Runner;
@@ -23,11 +24,12 @@ export class DailyPicksService {
   private notice?: string;
   private next = {manual:0, now:0};
   private lastMinute = -1;
+  private completedCloseDay?: string;
   private timer?: NodeJS.Timeout;
 
   constructor({env=process.env,run,now=Date.now,fetchImpl=fetch}: DailyPicksOptions={}) {
     this.env = env;
-    this.enabled = env.DAILY_PICKS_SCHEDULE === '1';
+    this.enabled = !['0','false','off'].includes(env.DAILY_PICKS_SCHEDULE?.trim().toLowerCase() ?? '');
     this.run = run ?? ((mode,id) => runDaily(mode,id,{env}));
     this.now = now;
     this.fetchImpl = fetchImpl;
@@ -56,13 +58,14 @@ export class DailyPicksService {
     return {status:202,body:{busy:true}};
   }
 
-  private async execute(mode: Exclude<Mode,'list'>) {
+  private async execute(mode: Exclude<Mode,'list'>, scheduledDay?: string) {
     this.busy = true;
     this.notice = undefined;
     let message: string;
     try {
       const data = await this.run(mode);
-      if (data.run?.count == null && data.items == null) throw new Error('选股结果缺少统计');
+      if (mode!=='warm' && data.run?.count == null && data.items == null) throw new Error('选股结果缺少统计');
+      if (mode==='close') this.completedCloseDay = scheduledDay;
       const count = data.run?.count ?? data.items?.length;
       message = mode==='now' ? `实时筛选 ${data.run?.date || ''} 完成，入选 ${count} 条`
         : mode==='warm' ? '每日选股行情预热完成'
@@ -84,16 +87,18 @@ export class DailyPicksService {
 
   tick(time=this.now()) {
     if (!this.enabled) return;
-    const {weekday,hour,minute} = Object.fromEntries(clock.formatToParts(time).map(p => [p.type,p.value]));
+    const {weekday,year,month,day,hour,minute} = Object.fromEntries(clock.formatToParts(time).map(p => [p.type,p.value]));
+    const scheduledDay = `${year}-${month}-${day}`;
     const mode = slots.get(`${hour}:${minute}`);
     const slot = Math.floor(time/60_000);
     if (!mode || weekday==='Sat' || weekday==='Sun' || slot <= this.lastMinute) return;
-    this.lastMinute = slot;
+    if (mode==='close' && this.completedCloseDay===scheduledDay) return;
     if (this.busy) {
       this.notice = `${mode} 定时选股已跳过：已有任务运行中`;
       return;
     }
-    return this.execute(mode);
+    this.lastMinute = slot;
+    return this.execute(mode,scheduledDay);
   }
 
   start() {

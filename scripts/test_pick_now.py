@@ -125,6 +125,9 @@ class NowClock(unittest.TestCase):
 
 class NowBatch(unittest.TestCase):
     def setUp(self):
+        flow = patch('daily_flow.ranking', return_value=({'300001': (1, 1e9)}, '东财'))
+        flow.start()
+        self.addCleanup(flow.stop)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / 'now.sqlite'
@@ -142,7 +145,7 @@ class NowBatch(unittest.TestCase):
         }
         for obj, key, value in (
             (feed, 'now', lambda: at),
-            (quotes, 'universe', lambda session: ['sz300001']),
+            (quotes, 'universe', lambda session: (['sz300001'], [])),
             (quotes, 'history', lambda session, symbol: history if symbol == quotes.INDEX else stock_history),
             (quotes, 'batch', lambda session, symbols, warnings:
              {s: live[s] for s in symbols if s in live}),
@@ -161,7 +164,7 @@ class NowBatch(unittest.TestCase):
         self.assertEqual(result['run']['date'], at.date().isoformat())
         self.assertEqual(result['run']['at'], at.isoformat())
         self.assertEqual(len(result['items']), 1)
-        self.assertEqual(result['items'][0]['version'], 'engulf-yesterday-1.0')
+        self.assertEqual(result['items'][0]['strategy'], 'engulf_flow')
         self.assertEqual(picks.execute(self.path, 'list')['run'], result['run'])
         db = sqlite3.connect(self.path)
         self.addCleanup(db.close)

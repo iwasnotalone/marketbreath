@@ -1,4 +1,4 @@
-"""Small HTTP adapters. No pandas/AKShare import in the scanner process."""
+"""AKShare market universe and Tencent timestamped quotes / adjusted candles."""
 import math
 import re
 import unicodedata
@@ -13,7 +13,7 @@ INDEX = 'sh000001'
 def eligible(symbol, name):
     normalized = ''.join(unicodedata.normalize('NFKC', name).upper().split())
     return bool(re.fullmatch(r'(sh60|sz00|sz30)[0-9]{4}', symbol)
-                and normalized and 'ST' not in normalized)
+                and normalized and 'ST' not in normalized and '退' not in normalized)
 
 
 def positive(value):
@@ -64,24 +64,12 @@ def get(session, url):
 
 
 def universe(session):
-    base = ('https://vip.stock.finance.sina.com.cn/quotes_service/api/'
-            'json_v2.php/Market_Center.getHQNode')
-    total = int(get(session, base + 'StockCount?node=hs_a').json())
-    seen = set()
-    stocks = []
-    for offset in range(0, total, 100):
-        url = base + f'Data?page={offset // 100 + 1}&num=100&sort=symbol&asc=1&node=hs_a'
-        page = get(session, url).json()
-        if not isinstance(page, list) or len(page) != min(100, total - offset):
-            raise ValueError('新浪股票池分页不完整')
-        for item in page:
-            symbol = item['symbol']
-            seen.add(symbol)
-            if eligible(symbol, item['name']):
-                stocks.append(symbol)
-    if not stocks or len(seen) != total:
-        raise ValueError('新浪股票池缺失或重复')
-    return stocks
+    import akshare as ak
+    records = ak.stock_zh_a_spot_tx().to_dict('records')
+    stocks = [r['code'] for r in records if eligible(r['code'], r['name'])]
+    if not stocks or len(set(stocks)) != len(stocks):
+        raise ValueError('腾讯股票池缺失或重复')
+    return stocks, records
 
 
 def batch(session, symbols, warnings):

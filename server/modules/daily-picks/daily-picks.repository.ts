@@ -8,7 +8,7 @@ const exec = promisify(execFile);
 const result = z.looseObject({runs:z.array(z.unknown()),run:z.looseObject({}).nullable(),
   items:z.array(z.unknown()),stats:z.array(z.unknown()),notice:z.string().optional()});
 export class WorkerFailure extends Error {}
-export type Mode = 'manual' | 'now' | '1430' | 'close' | 'warm' | 'list';
+export type Mode = 'manual' | 'now' | 'close' | 'warm' | 'list';
 export type Output = Partial<z.infer<typeof result>>;
 interface WorkerOptions { env?: NodeJS.ProcessEnv; args?: string[]; timeout?: number; maxBuffer?: number }
 

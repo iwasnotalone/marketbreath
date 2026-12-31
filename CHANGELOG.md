@@ -1,5 +1,9 @@
 # 变更日志
 
+- 2026-12-31 DP5 每日选股。登录 /daily-picks 后立即选股，综合、共振、单策略、历史批次可切换。/root/quant 实现五策略，/root/backend 实现调度与重试，/root/frontend 实现新旧展示与浏览器测试。主 Agent 集成 AKShare 取数、资金排名、筛选、持久化和评分。/root/review 发现并复核策略三无目标价无法退出、收盘缺数占用重试两项修复。/root/qa 独立复算真实快照和历史批次，复验新增回归。子任务独立上下文，继承模型。
+  - Python 3.9 在 scripts 运行 unittest test_daily_follow test_daily_feed test_daily_pool test_daily_flow test_daily_picks test_pick_now test_daily_five，58 项通过。node --test server/modules/daily-picks/tests/daily-picks.test.mjs 11 项通过。npm run build 成功（构建块大小提示），npx playwright test e2e/daily-picks.spec.ts 桌面及移动模拟 6 项通过。均退出 0。Harness 归档旧失败任务，test_daily_pool 红灯已记录，finish 计划包含全量 npm run verify，按仓库要求全量留给 CI。
+  - 真实 Node runDaily(now) → Python → AKShare → 独立 SQLite → list，12月31日 14:41:45 初筛4424只，有效1779只，五策略共191条，去重185只，回读一致。东财断连，腾讯备选。独立QA复算全部快照及排序键一致，旧批次读取322条。未跑真实登录浏览器全链路、东财成功路径、盘后定时触发、长期跟踪或部署。
+
 - 2026-12-30 协作优化。/root/scope 实现初始改动隔离和失败检查点归档，/root/plan 实现角色与能力分级。/root/review 发现交易按钮降级风险，补充红绿用例并复审通过。/root/qa 在临时 Git 仓库真实运行 CLI，验证旧改动隔离、文档单人验收、计费及跨域升级。独立交付树用 Python 3.9 运行 harness finish 和 audit 通过，test:agents 97 过、1 项符号链接环境跳过。默认 Python 缺 requests。子任务继承模型，未测跨模型费用与 Token 节省率，未运行产品业务全流程。本次仅改开发工具。
 
 - 2026-12-30 实时筛选修复。默认 Python 缺 requests，改为优先使用 PYTHON_BIN、再用 BREADTH_PYTHON_BIN。仅映射已知时段错误。回归先失败后 8 项通过，服务端类型检查通过，本机隔离 SQLite 实测返回午休提示。API 重启 ready，未验证盘中行情。
