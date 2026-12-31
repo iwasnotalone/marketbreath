@@ -80,6 +80,34 @@ class DailyPicks(unittest.TestCase):
         self.assertFalse(picks.execute(self.path, 'list')['runs'])
         self.assertEqual(picks.execute(self.path, 'close')['run']['valid'], 2)
 
+    def test_change_pct_archive_and_legacy_fallback(self):
+        bars = self.market()
+        with patch.object(picks, 'snapshot_bars', side_effect=AssertionError):
+            first = picks.execute(self.path, 'close')
+        self.assertEqual([i['changePct'] for i in first['items']], [0.59, 0.59])
+        with sqlite3.connect(self.path) as db:
+            self.addCleanup(db.close)
+            for key, payload in db.execute('SELECT rowid,payload FROM picks').fetchall():
+                item = json.loads(payload)
+                self.assertEqual(item.pop('changePct'), 0.59)
+                db.execute('UPDATE picks SET payload=? WHERE rowid=?', (picks.encode(item), key))
+            for close, expected in [(8.01, 0.13), (7.99, -0.13), (8, 0)]:
+                history = [dict(bars[-2], close=8), dict(bars[-1], close=close)]
+                db.execute('UPDATE snapshots SET payload=?', (picks.pack(dict(bars=history)),))
+                db.commit()
+                with patch.object(picks, 'snapshot_bars', wraps=picks.snapshot_bars) as read:
+                    items = picks.execute(self.path, 'list')['items']
+                    read.assert_called_once()
+                self.assertEqual([i['changePct'] for i in items], [expected, expected])
+            for payload in [picks.pack(dict(bars=bars[-1:])), b'broken', None]:
+                if payload is None:
+                    db.execute('DELETE FROM snapshots')
+                else:
+                    db.execute('UPDATE snapshots SET payload=?', (payload,))
+                db.commit()
+                items = picks.execute(self.path, 'list')['items']
+                self.assertEqual([i['changePct'] for i in items], [None, None])
+
     def test_archive_and_replay(self):
         bars = self.market()
         first = picks.execute(self.path, 'close')

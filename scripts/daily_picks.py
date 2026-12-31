@@ -2,6 +2,7 @@
 import argparse
 from contextlib import closing, contextmanager
 from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import json
 import math
 from pathlib import Path
@@ -104,6 +105,19 @@ def empty(run_id):
     return result
 
 
+def change_pct(bars):
+    if len(bars) < 2:
+        return None
+    previous, current = (Decimal(str(bar['close'])) for bar in bars[-2:])
+    if previous <= 0 or current <= 0:
+        return None
+    try:
+        pct = (current - previous) * 100 / previous
+        return float(pct.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
+    except InvalidOperation:
+        return None
+
+
 def listing(db, run_id):
     result = empty(run_id)
     runs = [json.loads(row[0]) for row in db.execute('SELECT summary FROM runs ORDER BY at DESC,rowid DESC')]
@@ -114,6 +128,17 @@ def listing(db, run_id):
     import daily_follow
     items = [json.loads(row[0]) for row in db.execute(
         'SELECT payload FROM picks WHERE run_id=? ORDER BY code,strategy', (selected['id'],))]
+    changes = {}
+    for item in items:
+        if 'changePct' in item:
+            continue
+        code = item['code']
+        if code not in changes:
+            try:
+                changes[code] = change_pct(snapshot_bars(db, selected['id'], code))
+            except ValueError:
+                changes[code] = None
+        item['changePct'] = changes[code]
     items, stats = daily_follow.enrich(db, selected, items)
     menu = [dict(r, warnings=[]) if r['id'] != selected['id'] and r['warnings'] else r for r in runs]
     return dict(runs=menu, run=selected, items=items, stats=stats, busy=False)
@@ -183,7 +208,9 @@ def scan(db, mode):
         db.execute('INSERT INTO snapshots VALUES (?,?,?)', (run_id, row['code'], pack(raw)))
         valid += 1
         matches = daily_five.evaluate(row)
+        change = change_pct(row['bars']) if matches else None
         for pick in matches:
+            pick['changePct'] = change
             pick['compositeScore'] = 20 * len(matches)
             pick['quoteAt'] = row.get('quoteAt', data['at'])
             db.execute('INSERT INTO picks VALUES (?,?,?,?)',

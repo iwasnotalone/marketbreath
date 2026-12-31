@@ -13,9 +13,9 @@ const signal = {
   reasons: ['突破平台'], version: 'v1', returns: { 1: 3, 3: -2 }, exitPct: null,
 };
 const items = [
-  { ...signal, code: '600002', name: '样本乙', strategy: 'pullback', score: 74, amount: 3e8 },
+  { ...signal, code: '600002', name: '样本乙', changePct: -1.2, strategy: 'pullback', score: 74, amount: 3e8 },
   { ...signal, strategy: 'range', score: 70 }, signal,
-  { ...signal, code: '600003', name: '样本丙', strategy: 'engulf', score: 80, amount: 2e8 },
+  { ...signal, code: '600003', name: '样本丙', changePct: 2.3456, strategy: 'engulf', score: 80, amount: 2e8 },
 ];
 const realtimeItem = { ...signal, code: '600004', name: '实时样本', strategy: 'engulf', score: 88, amount: 5e8, version: 'engulf-yesterday-1.0' };
 
@@ -63,7 +63,11 @@ for (const width of [1440, 375]) {
     const rows = page.locator('table.dp-table tbody tr.dp-pick-row');
     const names = rows.locator('.dp-stock strong');
     await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
-    await expect(page.locator('.dp-table th:nth-child(-n+3)')).toHaveText(['股票','参考价',/成交额/]);
+    await expect(page.locator('.dp-table th:nth-child(-n+4)')).toHaveText(['股票','参考价','今日涨跌幅',/成交额/]);
+    const changes = rows.locator('td:nth-child(3)');
+    await expect(changes).toHaveText(['-1.20%', '+2.35%', '—']);
+    await expect(changes.first()).toHaveClass('dp-down');
+    await expect(changes.nth(1)).toHaveClass('dp-up');
     await names.first().click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     const chart = page.getByRole('region',{name:/日 K 线/});
@@ -116,6 +120,11 @@ for (const width of [1440, 375]) {
     await page.getByRole('button', {name:'按成交额排序', exact:true}).click();
     await expect(names).toHaveText(['样本甲', '样本丙', '样本乙']);
     await page.getByRole('button', {name:'按成交额排序', exact:true}).click();
+    const sortChange = page.getByRole('button', { name:'按今日涨跌幅排序' });
+    await sortChange.click();
+    await expect(names).toHaveText(['样本丙', '样本乙', '样本甲']);
+    await sortChange.click();
+    await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
     for (const [tab, name] of [['主升浪', '样本甲'], ['震荡低吸', '样本甲'], ['突破回踩', '样本乙'], ['小阳反包', '样本丙'], ['共振', '样本甲']]) {
       await page.getByRole('button', { name: tab, exact: true }).click();
       await expect(names).toHaveText([name]);
@@ -209,7 +218,7 @@ test('普通用户立即选股：入口可见可用，手动扫描仍隐藏', as
 test('五策略批次按综合分和成交额排序，切换历史恢复旧口径', async ({ page }) => {
   const run = { ...latest, version: 2, flowSource: '腾讯', mode: 'close', count: 6 };
   const picks = ['trend','kdj','kline','engulf_flow','pullback','kdj'].map((strategy,i) => ({
-    ...signal, strategy, score:[12,1,3,1.236,81.2,1][i], sortKey:[1,i], reason: '命中' + strategy, compositeScore: i<2 ? 40 : 20,
+    ...signal, strategy, changePct: 0, score:[12,1,3,1.236,81.2,1][i], sortKey:[1,i], reason: '命中' + strategy, compositeScore: i<2 ? 40 : 20,
     code: i<2 ? signal.code : '60000'+i, name: i<2 ? '共振股' : '股票'+i, amount: Math.max(i,1)*2e8,
   }));
   await page.route('**/api/auth/me', route => route.fulfill({json:{user:{nickname:'测试',role:'user'}}}));
@@ -220,7 +229,10 @@ test('五策略批次按综合分和成交额排序，切换历史恢复旧口�
   await page.setViewportSize({width:375,height:844});
   await page.goto('/daily-picks');
   await expect(page.getByText(/资金来源 腾讯/)).toBeVisible();
-  await expect(page.locator('.dp-table th:nth-child(-n+4)')).toHaveText(['股票','参考价','成交额',/综合分/]);
+  await expect(page.locator('.dp-table th:nth-child(-n+5)')).toHaveText(['股票','参考价','今日涨跌幅','成交额',/综合分/]);
+  const neutral = page.locator('.dp-pick-row td:nth-child(3)').first();
+  await expect(neutral).toHaveText('0.00%');
+  await expect(neutral).not.toHaveClass(/dp-up|dp-down/);
   await page.getByText(/行情与数据源提示/).click();
   await expect(page.getByText('报价过期，已剔除一只')).toBeVisible();
   await expect(page.locator('.dp-tabs button')).toHaveText(['综合','大阳线回踩到位','反包/母子线次数','反包+主力净流入','KDJ横盘超卖金叉','强趋势股','共振']);

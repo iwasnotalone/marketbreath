@@ -19,13 +19,13 @@ type Summary = {
   total:number; valid:number; count:number; warnings:string[];
 };
 type PickRow = {
-  code:string; name:string; quoteAt?:string; strategy:Strategy; version:string; price:number; amount:number;
+  code:string; name:string; quoteAt?:string; strategy:Strategy; version:string; price:number; changePct?:number|null; amount:number;
   sortKey?:number[]; compositeScore?:number; reason?:string; score:number; tradeScore:number|null; stop:number|null; target:number|null; rr:number|null;
   reasons:string[]; streak:number; times20:number; returns:Record<string,number|null>; exitPct:number|null;
 };
 type Stat = {strategy:Strategy; n:number; winRate:number|null; payoff:number|null; expectancy:number|null};
 type Board = {runs:Summary[]; run:Summary|null; items:PickRow[]; stats:Stat[]; busy:boolean; notice?:string};
-type SortKey = 'compositeScore'|'reason'|'code'|'strategy'|'score'|'tradeScore'|'price'|'amount'|'stop'|'target'|'rr'|'streak'|'times20'|'t1'|'t3'|'t5'|'t10'|'t20'|'exitPct';
+type SortKey = 'compositeScore'|'reason'|'code'|'strategy'|'score'|'tradeScore'|'price'|'changePct'|'amount'|'stop'|'target'|'rr'|'streak'|'times20'|'t1'|'t3'|'t5'|'t10'|'t20'|'exitPct';
 type Sort = {key:SortKey; dir:'asc'|'desc'};
 type Column = {
   key:SortKey; label:string; value:(row:PickRow)=>number|string|null;
@@ -50,13 +50,13 @@ const stockColumns:Column[] = [
       <strong>{row.name}</strong><small>{row.code}</small>
     </button>},
   {key:'price', label:'参考价', value:row=>row.price, render:row=>num(row.price)},
+  {key:'changePct', label:'今日涨跌幅', value:row=>row.changePct ?? null,
+    render:row=>((row.changePct ?? 0)>0 ? '+' : '') + pct(row.changePct), tone:row=>deltaTone(row.changePct)},
   {key:'amount', label:'成交额', value:row=>row.amount, render:row=>`${amount(row.amount)}元`},
 ];
-const legacyColumns:Column[] = [
-  ...stockColumns,
-  {key:'strategy', label:'策略', value:row=>strategyLabel(row), render:(row,rows)=>rows.length>1
-    ? <span className="dp-badge">{rows.length} 策略共振</span> : strategyLabel(row), sortable:false},
-  {key:'score', label:'评分', value:row=>row.score, render:row=>String(row.score)},
+const strategyColumn:Column = {key:'strategy', label:'策略', value:row=>strategyLabel(row), render:(row,rows)=>rows.length>1
+    ? <span className="dp-badge">{rows.length} 策略共振</span> : strategyLabel(row), sortable:false};
+const tradeColumns:Column[] = [
   {key:'tradeScore', label:'交易分', value:row=>row.tradeScore, render:row=>row.tradeScore ?? '—'},
   {key:'stop', label:'止损', value:row=>row.stop, render:row=>num(row.stop)},
   {key:'target', label:'目标', value:row=>row.target, render:row=>num(row.target)},
@@ -66,6 +66,12 @@ const legacyColumns:Column[] = [
   ...horizons.map((day):Column=>({key:`t${day}` as SortKey, label:`T+${day}`, value:returnValue(day),
     render:row=>pct(row.returns[day]), tone:row=>deltaTone(row.returns[day])})),
   {key:'exitPct', label:'模拟退出', value:row=>row.exitPct, render:row=>pct(row.exitPct), tone:row=>deltaTone(row.exitPct)},
+];
+const legacyColumns:Column[] = [
+  ...stockColumns,
+  strategyColumn,
+  {key:'score', label:'评分', value:row=>row.score, render:row=>String(row.score)},
+  ...tradeColumns,
 ];
 function metric({strategy,score}:PickRow) {
   switch (strategy) {
@@ -89,7 +95,7 @@ function compareStrategy(a:PickRow,b:PickRow) {
 const fiveColumns = (single:boolean):Column[] => [
   ...stockColumns,
   {key:'compositeScore',label:'综合分',value:row=>row.compositeScore ?? null,render:row=>row.compositeScore ?? '—'},
-  {...legacyColumns[3], render:(_,rows)=><div className="dp-matches">
+  {...strategyColumn, render:(_,rows)=><div className="dp-matches">
     {rows.length>1 && <span className="dp-badge">{rows.length} 策略共振</span>}
     {rows.map(row=><span key={row.strategy}>{direction(row.strategy)} · {strategyLabel(row)}</span>)}
   </div>},
@@ -97,7 +103,7 @@ const fiveColumns = (single:boolean):Column[] => [
     render:(_,rows)=><div className="dp-matches">{rows.map(row=><span key={row.strategy}>{metric(row)}</span>)}</div>},
   {key:'reason', label:'入选理由', sortable:false, value:row=>row.reason ?? null,
     render:(_,rows)=><div className="dp-reasons">{rows.map(row=><span key={row.strategy}>{row.reason || '暂无说明'}</span>)}</div>},
-  ...legacyColumns.slice(5),
+  ...tradeColumns,
 ];
 const columnByKey = new Map(fiveColumns(true).map(column=>[column.key,column]));
 function compareRows(a:PickRow, b:PickRow, sort:Sort) {
