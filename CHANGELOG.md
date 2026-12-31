@@ -1,5 +1,7 @@
 # 变更日志
 
+- 2026-12-31 开发交付增加本地服务重启检查。原 API 已停止，npm run build 与 npm run native:up 退出 0。/api/health 和 /daily-picks 返回 200，选股脚本与构建文件一致，未登录访问 /api/daily-picks 返回 401。未改动线上服务。
+
 - 2026-12-31 DP5 每日选股。登录 /daily-picks 后立即选股，综合、共振、单策略、历史批次可切换。/root/quant 实现五策略，/root/backend 实现调度与重试，/root/frontend 实现新旧展示与浏览器测试。主 Agent 集成 AKShare 取数、资金排名、筛选、持久化和评分。/root/review 发现并复核策略三无目标价无法退出、收盘缺数占用重试两项修复。/root/qa 独立复算真实快照和历史批次，复验新增回归。子任务独立上下文，继承模型。
   - Python 3.9 在 scripts 运行 unittest test_daily_follow test_daily_feed test_daily_pool test_daily_flow test_daily_picks test_pick_now test_daily_five，58 项通过。node --test server/modules/daily-picks/tests/daily-picks.test.mjs 11 项通过。npm run build 成功（构建块大小提示），npx playwright test e2e/daily-picks.spec.ts 桌面及移动模拟 6 项通过。均退出 0。Harness 归档旧失败任务，test_daily_pool 红灯已记录，finish 计划包含全量 npm run verify，按仓库要求全量留给 CI。
   - 真实 Node runDaily(now) → Python → AKShare → 独立 SQLite → list，12月31日 14:41:45 初筛4424只，有效1779只，五策略共191条，去重185只，回读一致。东财断连，腾讯备选。独立QA复算全部快照及排序键一致，旧批次读取322条。未跑真实登录浏览器全链路、东财成功路径、盘后定时触发、长期跟踪或部署。
