@@ -1,6 +1,5 @@
-import {Dialog} from 'radix-ui';
 import { Button, Card, NativeSelect, Table } from '../components/ui/controls';
-import {Fragment, lazy, Suspense, useMemo, useState, type ReactNode} from 'react';
+import {Fragment, lazy, Suspense, useLayoutEffect, useRef, useMemo, useState, type ReactNode} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Header} from '../components/Header';
 import {useAuth} from '../auth';
@@ -30,7 +29,7 @@ type SortKey = 'compositeScore'|'reason'|'code'|'strategy'|'score'|'tradeScore'|
 type Sort = {key:SortKey; dir:'asc'|'desc'};
 type Column = {
   key:SortKey; label:string; value:(row:PickRow)=>number|string|null;
-  render:(row:PickRow, rows:PickRow[], run:Summary)=>ReactNode; sortable?:boolean;
+  render:(row:PickRow, rows:PickRow[], selected:boolean, select:(code:string)=>void)=>ReactNode; sortable?:boolean;
   tone?:(row:PickRow)=>string;
 };
 const endpoint = '/api/daily-picks';
@@ -45,26 +44,11 @@ const strategyLabel = (row:PickRow) => row.compositeScore!=null
   ? five[row.strategy as keyof typeof five] : row.version === 'engulf-yesterday-1.0' ? '反包昨日' : strategies[row.strategy as keyof typeof strategies];
 const returnValue = (day:number) => (row:PickRow) => row.returns[day] ?? null;
 const stockColumns:Column[] = [
-  {key:'code', label:'股票', value:row=>row.code, render:(row,_,run)=><Dialog.Root>
-    <Dialog.Trigger className="dp-stock" aria-label={`查看${row.name} ${row.code} 日 K 线`}>
+  {key:'code', label:'股票', value:row=>row.code, render:(row,_,selected,select)=>
+    <button type="button" className="dp-stock" aria-label={`查看${row.name} ${row.code} 日 K 线`}
+      aria-pressed={selected} onClick={()=>select(row.code)}>
       <strong>{row.name}</strong><small>{row.code}</small>
-    </Dialog.Trigger>
-    <Dialog.Portal>
-      <Dialog.Overlay className="dp-chart-overlay"/>
-      <Dialog.Content className="dp-chart-dialog">
-        <div className="dp-chart-header">
-          <Dialog.Title>{row.name} {row.code} · 日 K 线</Dialog.Title>
-          <Dialog.Close asChild><Button type="button">关闭</Button></Dialog.Close>
-        </div>
-        <Dialog.Description>选股批次 {batch(run)}
-          {run.mode!=='close' && ' · 盘中快照的最后一根 K 线可能未收盘'}
-        </Dialog.Description>
-        <Suspense fallback={<p>正在加载日 K 线…</p>}>
-          <DailyPickChart id={run.id} code={row.code}/>
-        </Suspense>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>},
+    </button>},
   {key:'price', label:'参考价', value:row=>row.price, render:row=>num(row.price)},
   {key:'amount', label:'成交额', value:row=>row.amount, render:row=>`${amount(row.amount)}元`},
 ];
@@ -173,7 +157,16 @@ function Candidates({items,run}:{items:PickRow[];run?:Summary}) {
   const visible = groups.map(rows=>tab==='all' ? rows : tab==='joint'
     ? (rows.length>1 ? rows : []) : rows.filter(row=>row.strategy===tab))
     .filter(rows=>rows.length).sort(([a],[b])=>compareRows(a,b,sort));
+  const [code,setCode] = useState<string|null>(null);
+  const selected = visible.find(rows=>rows[0].code===code)?.[0];
+  const results = useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if (!code || !results.current) return;
+    results.current.querySelector('.dp-stock[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    results.current.scrollIntoView({block:'start'});
+  },[code]);
   const selectTab = (next:Tab) => {
+    setCode(null);
     setTab(next);
     if (current) setSort({key:next==='all'||next==='joint'?'compositeScore':'score',dir:'desc'});
   };
@@ -193,7 +186,20 @@ function Candidates({items,run}:{items:PickRow[];run?:Summary}) {
       <div className="dp-line"><span>{visible.length} 只</span><span className="dp-hint">{current && single?'默认按该策略的指标优先级排序':current?'每命中一项加 20 分，满分 100 分 · 默认按综合分降序，同分按成交额降序':'点击表头按指标排序 · 默认成交额从高到低'}</span></div>
     </div>
     {!!items.length && !visible.length && <div className="dp-panel dp-empty">当前筛选暂无匹配股票</div>}
-    {run && !!visible.length && <div className="dp-table-wrap"><Table className="dp-table">
+    {run && !!visible.length && <div ref={results} className={selected?'dp-results has-chart':'dp-results'}>
+      {selected && <section className="dp-chart-panel" aria-labelledby="dp-chart-title">
+        <div className="dp-chart-header">
+          <h2 id="dp-chart-title">{selected.name} {selected.code} · 日 K 线</h2>
+          <Button type="button" onClick={()=>setCode(null)}>关闭</Button>
+        </div>
+        <p>选股批次 {batch(run)}
+          {clock.format(new Date(run.at))<'15:00:00' && ' · 盘中快照的最后一根 K 线可能未收盘'}
+        </p>
+        <Suspense fallback={<p>正在加载日 K 线…</p>}>
+          <DailyPickChart id={run.id} code={selected.code}/>
+        </Suspense>
+      </section>}
+      <div className="dp-table-wrap"><Table className="dp-table">
       <thead><tr>{columns.map(column=><th key={column.key}
         aria-sort={column.sortable===false?'none':sort.key===column.key?(sort.dir==='asc'?'ascending':'descending'):'none'}>
         {column.sortable===false ? <span>{column.label}</span> : <Button type="button"
@@ -207,7 +213,7 @@ function Candidates({items,run}:{items:PickRow[];run?:Summary}) {
         const open = expanded.has(first.code);
         return <Fragment key={first.code}>
           <tr className="dp-pick-row">{columns.map(column=><td key={column.key} className={column.tone?.(first) ?? ''}>
-            {column.render(first,rows,run)}
+            {column.render(first,rows,code===first.code,setCode)}
           </td>)}<td><Button type="button" aria-expanded={open} aria-label={`${open?'收起':'展开'}${first.name}详情`}
             onClick={()=>toggleDetail(first.code)}>{open?'收起':'详情'}</Button></td></tr>
           {open && <tr className="dp-detail-row"><td colSpan={columns.length+1}><div className="dp-detail">
@@ -216,7 +222,7 @@ function Candidates({items,run}:{items:PickRow[];run?:Summary}) {
           </div></td></tr>}
         </Fragment>;
       })}</tbody>
-    </Table></div>}
+    </Table></div></div>}
   </Card>;
 }
 
@@ -259,7 +265,7 @@ export default function DailyPicksPage() {
       </div>
     </div>
     <p>盘中立即选股一次运行五项策略，交易日 15:15 自动扫描。</p>
-    <p>新批次剔除科创板、北交所、ST 和退市股票，成交额超过 1 亿元，总市值至少 10 亿元。</p>
+    <p>新批次剔除科创板、北交所、ST 和退市股票，成交额至少 3 亿元，总市值至少 10 亿元。历史批次保留原筛选结果。</p>
     {busy && <p role="status" className={runningMode==='now'?'dp-now-status':''}>{runningMode==='now'
       ? '正在按当前价格运行五项策略，完成后自动更新…'
       : runningMode==='scan' ? '扫描中，完成后自动更新…' : '处理中，完成后自动更新…'}</p>}

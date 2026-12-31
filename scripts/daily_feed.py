@@ -11,7 +11,7 @@ FIELDS = ('date', 'open', 'high', 'low', 'close', 'volume', 'amount')
 
 
 def in_pool(quote):
-    return quote['bar']['amount'] > 100_000_000 and quote['cap'] >= 10
+    return quote['bar']['amount'] >= 300_000_000 and quote['cap'] >= 10
 
 
 def now():

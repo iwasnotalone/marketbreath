@@ -134,6 +134,7 @@ class NowBatch(unittest.TestCase):
 
     def market(self, at):
         bars = candles(end=at.date())
+        bars[-1]['amount'] = 300_000_000
         history = [dict(date=d, open=10.0, close=10.0, high=10.2, low=9.8,
                         volume=1e7, amount=3e8) for d in sessions(160, date(2026, 12, 15))]
         stock_history = history[:-1] + [bars[-2]]

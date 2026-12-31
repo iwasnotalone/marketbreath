@@ -62,7 +62,7 @@ class DailyPicks(unittest.TestCase):
 
     def test_no_qualifying_turnover_is_distinct_from_missing_quotes(self):
         bars = self.market('09:31')
-        bars[-1]['amount'] = 100_000_000
+        bars[-1]['amount'] = 299_999_999
         result = picks.execute(self.path, 'now')
         self.assertEqual(result['run']['valid'], 0)
         self.assertEqual(result['items'], [])

@@ -1,5 +1,7 @@
 # 变更日志
 
+- 2026-12-31 DP7。/root/sidechart 实现桌面常驻看图和手机上下布局，/root/pool3 实现含等号的 3 亿元门槛，主 Agent 集成均线与布林带、图例、提示及重启。/root/dp7review 独立审查无阻塞，/root/dp7qa 复核九组门槛及 127030 根日线指标一致。Python 36 项，Playwright 6 项模拟页面及 1 项指标，生产构建通过。独立 SQLite 库实网 now 使用腾讯资金榜回退，861 份快照最低 300279958 元，94 条信号共 88 只。测试身份与真实快照在 1440、390 宽度核对切股、MA 值、图表及列表，原生 API 健康检查 200。未覆盖真实登录、物理触屏、自动收盘或部署。沿用上一轮 Harness resume，全量 verify 留 CI。
+
 - 2026-12-31 DP6 每日选股。/root/chart_ui 调整新旧列序和日 K 弹窗，/root/chart_api 增加已登录只读接口，/root/chart_data 读取指定入选股票的压缩快照。/root/chart_review 提示交易分可能重复，主 Agent 对照基线确认原 slice(3) 从交易分开始，新 slice(5) 保留原列。/root/chart_qa 独立验收 Node 14 项、Python 日线 5 项与真实库 4426 组批次股票。Python 相关共 13 项、构建及 Playwright 模拟 6 项通过，退出 0。主 Agent 核对最近三批 938 条信号，参考价均与末根收盘价相同。重启本机 PostgreSQL 模式 API 后健康和页面 200，未登录 bars 401。1440 和 390 宽度使用测试身份、隔离 Nest 模块及本地真实只读快照，确认前三列、弹窗、150 根行情、缩放和提示。旧 Harness 检查点仍 active，沿用 resume，计划含全量 verify 留 CI。未实测真实账号、物理触屏及线上环境。
 
 - 2026-12-31 开发交付增加本地服务重启检查。原 API 已停止，npm run build 与 npm run native:up 退出 0。/api/health 和 /daily-picks 返回 200，选股脚本与构建文件一致，未登录访问 /api/daily-picks 返回 401。未改动线上服务。

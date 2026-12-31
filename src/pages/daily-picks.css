@@ -44,7 +44,7 @@
 .dp-stats, .dp-grid, .dp-returns, .dp-levels { display: grid; gap: 12px; margin-top: 12px }
 .dp-stats { grid-template-columns: repeat(4,minmax(0,1fr)); font-size: 13px }
 .dp-stats > div { border-left: 3px solid var(--line); padding-left: 10px }
-.dp-table-wrap { margin-top: 12px; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
+.dp-table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
 .dp-table { width: 100%; min-width: 1180px; border-collapse: collapse; font-size: 13px }
 .dp-table th, .dp-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; vertical-align: middle }
 .dp-table th:first-child, .dp-table td:first-child, .dp-table th:nth-child(2), .dp-table td:nth-child(2) { text-align: left }
@@ -100,9 +100,30 @@
 .dp-warnings { max-height: 14rem; overflow: auto; overflow-wrap: anywhere; padding-inline-start: 1.5rem; }
 .dp-table .dp-stock { font: inherit; color: var(--ink); padding: 0; background: transparent; border: 0; cursor: pointer; min-height: 40px; justify-content: center }
 .dp-stock strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--secondary) }
-.dp-chart-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 1000 }
-.dp-chart-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(880px, 95vw); box-sizing: border-box; max-height: 94dvh; overflow: auto; background: var(--surface); color: var(--ink); border-radius: 18px; padding: clamp(12px, 2vw, 24px); z-index: 1001 }
+.dp-results { margin-top: 12px; scroll-margin-top: 12px }
+.dp-results.has-chart { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr); gap: 12px; align-items: start }
+.has-chart .dp-table-wrap { max-height: 78dvh; grid-area: 1 / 1 }
+.has-chart .dp-pick-row td { padding: 5px 9px }
+.has-chart .dp-matches { display: flex; align-items: center; gap: 10px }
+.has-chart .dp-reasons { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.has-chart .dp-reasons span + span::before { content: ' · ' }
+.dp-table tr > th:first-child, .dp-pick-row td:first-child { position: sticky; left: 0; background: var(--surface); box-shadow: 1px 0 var(--line) }
+.dp-table tr > th:first-child { z-index: 2; background: var(--dp-soft) }
+.dp-pick-row:hover td:first-child { background: var(--dp-soft) }
+.dp-pick-row:has(.dp-stock[aria-pressed=true]) td { background: color-mix(in srgb, #4089ff 16%, var(--surface)) }
+.dp-chart-panel { grid-area: 1 / 2; min-width: 0; border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--surface) }
 .dp-chart-header { display: flex; align-items: center; justify-content: space-between; gap: 8px }
 .dp-chart-header h2 { margin: 0; font-size: 17px }
-.dp-chart-dialog p { font-size: 13px; color: var(--secondary); line-height: 1.6 }
-.dp-chart { height: clamp(360px, 60dvh, 540px) }
+.dp-chart-header button { flex: none }
+.dp-chart-panel p { margin: 6px 0; font-size: 13px; color: var(--secondary); line-height: 1.5 }
+.dp-indicators { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 1.5; font-variant-numeric: tabular-nums }
+.dp-indicators span { white-space: nowrap }
+.dp-chart { height: clamp(340px, 55dvh, 540px) }
+@media (max-width: 900px) {
+  .dp-results.has-chart { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  .dp-chart-panel { grid-area: 1 / 1; padding: 8px; min-height: clamp(460px, 57dvh, 540px) }
+  .dp-chart-header h2 { font-size: 15px }
+  .dp-chart-panel p { font-size: 12px }
+  .dp-chart { height: clamp(270px, 34dvh, 350px) }
+  .has-chart .dp-table-wrap { grid-area: 2 / 1; max-height: max(180px, 28dvh) }
+}

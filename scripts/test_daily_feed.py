@@ -59,7 +59,7 @@ class FeedTest(unittest.TestCase):
         for n in reversed(range(240)):
             day = self.now - timedelta(days=n)
             if day.weekday() < 5:
-                self.history.append(quotes.candle(day.date().isoformat(), 10, 10, 11, 9, 123, 123000000))
+                self.history.append(quotes.candle(day.date().isoformat(), 10, 10, 11, 9, 123, 300_000_000))
         self.symbol = 'sz000001'
         self.stock: dict = dict(name='平安银行', bar=self.history[-1].copy(), prev=10, cap=200, at=self.now)
         self.index: dict = dict(self.stock, name='上证指数')
