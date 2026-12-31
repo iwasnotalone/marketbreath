@@ -110,7 +110,11 @@
 .dp-table tr > th:first-child, .dp-pick-row td:first-child { position: sticky; left: 0; background: var(--surface); box-shadow: 1px 0 var(--line) }
 .dp-table tr > th:first-child { z-index: 2; background: var(--dp-soft) }
 .dp-pick-row:hover td:first-child { background: var(--dp-soft) }
-.dp-pick-row:has(.dp-stock[aria-pressed=true]) td { background: color-mix(in srgb, #4089ff 16%, var(--surface)) }
+.dp-pick-row:has(.dp-stock[aria-pressed=true]) td { background: color-mix(in srgb, var(--brand-red) 10%, var(--surface)) }
+.dp-table .dp-stock[aria-pressed=true] { color: #b41c2c }
+[data-theme=dark] .dp-table .dp-stock[aria-pressed=true] { color: #ff9299 }
+.dp-stock[aria-pressed=true] small { color: inherit }
+.dp-stock[aria-pressed=true] strong { text-decoration-color: currentColor }
 .dp-chart-panel { grid-area: 1 / 2; min-width: 0; border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--surface) }
 .dp-chart-header { display: flex; align-items: center; justify-content: space-between; gap: 8px }
 .dp-chart-header h2 { margin: 0; font-size: 17px }
