@@ -6,6 +6,7 @@ import { DailyPicksService, type DailyPicksOptions } from './daily-picks.service
 
 const base = 'api/daily-picks';
 const query = z.strictObject({id:z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/).optional()});
+const barsQuery = query.required().extend({code:z.string().regex(/^\d{6}$/)});
 const empty = z.strictObject({});
 export class DailyPicksController {
   private readonly service: DailyPicksService;
@@ -17,6 +18,13 @@ export class DailyPicksController {
     const {ok,body} = await this.service.list(input.data.id);
     if (!ok) return res.status(503).json(body);
     return res.set('Cache-Control','no-store').json(body);
+  }
+
+  async bars(req: Request, res: Response) {
+    const input = barsQuery.safeParse(req.query);
+    if (!input.success) return res.status(400).json({error:'选股批次或股票代码无效'});
+    const {ok,body} = await this.service.bars(input.data.id,input.data.code);
+    return res.status(ok ? 200 : 503).set('Cache-Control','no-store').json(body);
   }
 
   scan(req: Request, res: Response) { return this.submit('manual',req,res); }
@@ -34,8 +42,8 @@ export class DailyPicksController {
 Inject(DailyPicksService)(DailyPicksController,undefined,0);
 Controller(base)(DailyPicksController);
 const proto = DailyPicksController.prototype;
-for (const method of ['list','scan','now'] as const) {
-  const route = method==='list' ? Get() : Post(method);
+for (const method of ['list','bars','scan','now'] as const) {
+  const route = method==='list' ? Get() : method==='bars' ? Get(method) : Post(method);
   route(proto,method,Object.getOwnPropertyDescriptor(proto,method)!);
   Req()(proto,method,0);
   Res()(proto,method,1);
@@ -64,7 +72,8 @@ export class DailyPicksModule implements NestModule {
       try { await requireAuth(req, res, next); }
       catch (error) { next(error); }
     }
-    consumer.apply(authenticate).forRoutes({path:base,method:RequestMethod.GET});
+    consumer.apply(authenticate).forRoutes({path:base,method:RequestMethod.GET},
+      {path:`${base}/bars`,method:RequestMethod.GET});
     consumer.apply(protectWrite,authenticate,requireAdmin).forRoutes({path:`${base}/scan`,method:RequestMethod.POST});
     consumer.apply(protectWrite,authenticate).forRoutes({path:`${base}/now`,method:RequestMethod.POST});
   }

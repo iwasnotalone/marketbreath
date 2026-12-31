@@ -1,6 +1,6 @@
 import { notify, runDaily, WorkerFailure, type Mode, type Output } from './daily-picks.repository.ts';
 
-type Runner = (mode: Mode, id?: string) => Output | Promise<Output>;
+type Runner = (mode: Mode, id?: string, code?: string) => Output | Promise<Output>;
 export interface DailyPicksOptions {
   env?: NodeJS.ProcessEnv;
   run?: Runner;
@@ -20,6 +20,7 @@ export class DailyPicksService {
   private readonly fetchImpl: typeof fetch;
   private readonly enabled: boolean;
   private reading = false;
+  private barReaders = 0;
   private busy = false;
   private notice?: string;
   private next = {manual:0, now:0};
@@ -30,7 +31,7 @@ export class DailyPicksService {
   constructor({env=process.env,run,now=Date.now,fetchImpl=fetch}: DailyPicksOptions={}) {
     this.env = env;
     this.enabled = !['0','false','off'].includes(env.DAILY_PICKS_SCHEDULE?.trim().toLowerCase() ?? '');
-    this.run = run ?? ((mode,id) => runDaily(mode,id,{env}));
+    this.run = run ?? ((mode,id,code) => runDaily(mode,id,{env,code}));
     this.now = now;
     this.fetchImpl = fetchImpl;
   }
@@ -46,6 +47,18 @@ export class DailyPicksService {
     } finally { this.reading = false; }
   }
 
+  async bars(id: string, code: string) {
+    // Each read starts a Python process. Leave capacity for list polling.
+    if (this.barReaders >= 4) return {ok:false,body:{error:'K 线读取繁忙，请稍后重试'}};
+    this.barReaders++;
+    try {
+      const {bars} = await this.run('bars',id,code);
+      return {ok:true,body:{bars}};
+    } catch {
+      return {ok:false,body:{error:'选股 K 线读取失败'}};
+    } finally { this.barReaders--; }
+  }
+
   request(mode: 'manual' | 'now') {
     if (this.busy) return {status:409,body:{error:'已有选股任务运行中'}};
     const time = this.now();
@@ -58,7 +71,7 @@ export class DailyPicksService {
     return {status:202,body:{busy:true}};
   }
 
-  private async execute(mode: Exclude<Mode,'list'>, scheduledDay?: string) {
+  private async execute(mode: Exclude<Mode,'list'|'bars'>, scheduledDay?: string) {
     this.busy = true;
     this.notice = undefined;
     let message: string;

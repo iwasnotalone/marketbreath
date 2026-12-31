@@ -35,6 +35,11 @@ for (const width of [1440, 375]) {
     await page.route('**/api/daily-picks**', async route => {
       const req = route.request();
       const url = new URL(req.url());
+      if (url.pathname.endsWith('/bars')) {
+        const bars = url.searchParams.get('id') === latest.id && url.searchParams.get('code') === '600002'
+          ? [9,11].map((open,i)=>({date:'2025-06-0'+(5+i),open,close:10,high:12,low:8,volume:10000,amount:100000})) : [];
+        return route.fulfill({json:{bars}});
+      }
       if (url.pathname.endsWith('/scan')) {
         scans.push([req.method(), req.headers()['x-app-request'], req.postDataJSON()]);
         busy = true;
@@ -58,6 +63,17 @@ for (const width of [1440, 375]) {
     const rows = page.locator('table.dp-table tbody tr.dp-pick-row');
     const names = rows.locator('.dp-stock strong');
     await expect(names).toHaveText(['样本乙', '样本丙', '样本甲']);
+    await expect(page.locator('.dp-table th:nth-child(-n+3)')).toHaveText(['股票','参考价',/成交额/]);
+    await names.first().click();
+    const chart = page.getByRole('dialog');
+    await expect(chart).toContainText('盘中');
+    await expect(chart.locator('canvas').first()).toBeVisible();
+    expect(await chart.evaluate(el=>el.scrollWidth<=el.clientWidth && el.clientWidth<=window.innerWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await rows.nth(1).locator('small').click();
+    await expect(chart).toContainText('暂无日 K 快照');
+    await chart.getByRole('button',{name:'关闭'}).click();
+    await expect(chart).toHaveCount(0);
     await expect(page.locator('th[aria-sort="descending"] button')).toContainText('成交额');
     await expect(page.getByRole('button', {name:'震荡低吸'})).toBeVisible();
     if (width === 375) {
@@ -191,6 +207,7 @@ test('五策略批次按综合分和成交额排序，切换历史恢复旧口�
   await page.setViewportSize({width:375,height:844});
   await page.goto('/daily-picks');
   await expect(page.getByText(/资金来源 腾讯/)).toBeVisible();
+  await expect(page.locator('.dp-table th:nth-child(-n+4)')).toHaveText(['股票','参考价','成交额',/综合分/]);
   await page.getByText(/行情与数据源提示/).click();
   await expect(page.getByText('报价过期，已剔除一只')).toBeVisible();
   await expect(page.locator('.dp-tabs button')).toHaveText(['综合','大阳线回踩到位','反包/母子线次数','反包+主力净流入','KDJ横盘超卖金叉','强趋势股','共振']);

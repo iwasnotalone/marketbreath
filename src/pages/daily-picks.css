@@ -98,3 +98,11 @@
   .dp-board .dp-tabs button { flex: 1 0 auto }
 }
 .dp-warnings { max-height: 14rem; overflow: auto; overflow-wrap: anywhere; padding-inline-start: 1.5rem; }
+.dp-table .dp-stock { font: inherit; color: var(--ink); padding: 0; background: transparent; border: 0; cursor: pointer; min-height: 40px; justify-content: center }
+.dp-stock strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--secondary) }
+.dp-chart-overlay { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); z-index: 1000 }
+.dp-chart-dialog { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(880px, 95vw); box-sizing: border-box; max-height: 94dvh; overflow: auto; background: var(--surface); color: var(--ink); border-radius: 18px; padding: clamp(12px, 2vw, 24px); z-index: 1001 }
+.dp-chart-header { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.dp-chart-header h2 { margin: 0; font-size: 17px }
+.dp-chart-dialog p { font-size: 13px; color: var(--secondary); line-height: 1.6 }
+.dp-chart { height: clamp(360px, 60dvh, 540px) }

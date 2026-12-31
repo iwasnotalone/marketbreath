@@ -6,6 +6,49 @@ import { DailyPicksService } from '../daily-picks.service.ts';
 import * as daily from '../daily-picks.repository.ts';
 
 const empty = {runs:[],run:null,items:[],stats:[]};
+const bar = {date:'2026-12-18',open:10,close:11,low:9,high:12,volume:100,amount:1050};
+
+test('bars requires authentication, a batch and one six-digit code', async t => {
+  const calls = [];
+  const {get} = await fixture(t,{run:(...args)=>{
+    calls.push(args);
+    if (args[1]==='error') throw new Error('private');
+    return {bars:args[1]==='missing' ? [] : [bar]};
+  }});
+  const path = 'bars?id=a-12&code=000001';
+  assert.equal((await get(path,'')).status,401);
+  for (const query of ['bars?id=a','bars?code=000001','bars?id=--mode&code=000001',
+    'bars?id=a&code=12345','bars?id=a&code=abc123',path+'7',path+'&code=000002',path+'&x=1']) {
+    assert.equal((await get(query)).status,400);
+  }
+  const response = await get(path);
+  assert.deepEqual(calls,[['bars','a-12','000001']]);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await response.json(),{bars:[bar]});
+  const failed = await get('bars?id=error&code=000001');
+  assert.equal(failed.status,503);
+  assert.doesNotMatch(await failed.text(),/private/);
+  assert.deepEqual(await (await get('bars?id=missing&code=000001')).json(),{bars:[]});
+});
+
+test('bars readers are bounded independently of list polling', async () => {
+  const pending = Promise.withResolvers();
+  const service = new DailyPicksService({run:mode=>mode==='bars' ? pending.promise : empty});
+  const reads = Array.from({length:4},()=>service.bars('a','000001'));
+  assert.equal((await service.bars('a','000002')).ok,false);
+  assert.equal((await service.list()).ok,true);
+  pending.resolve({bars:[]});
+  await Promise.all(reads);
+  assert.equal((await service.bars('a','000002')).ok,true);
+});
+
+test('bars worker receives both keys and validates OHLCV output', async () => {
+  const probe = data => daily.runDaily('bars','a-12',{env:{PYTHON_BIN:process.execPath},code:'000001',
+    args:['-e',`require('node:assert/strict').deepEqual(process.argv.slice(-6),
+      ['--mode','bars','--id','a-12','--code','000001']);console.log(JSON.stringify(${JSON.stringify(data)}))`,'--']});
+  assert.deepEqual(await probe({bars:[bar]}),{bars:[bar]});
+  await assert.rejects(probe({bars:[{...bar,close:null}]}),daily.WorkerFailure);
+});
 const auth = {
   requireAuth(req,res,next){ return req.get('role') ? next() : res.sendStatus(401); },
   requireAdmin(req,res,next){ return req.get('role') === 'admin' ? next() : res.sendStatus(403); },

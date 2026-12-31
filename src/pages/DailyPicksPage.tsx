@@ -1,11 +1,13 @@
+import {Dialog} from 'radix-ui';
 import { Button, Card, NativeSelect, Table } from '../components/ui/controls';
-import {Fragment, useMemo, useState, type ReactNode} from 'react';
+import {Fragment, lazy, Suspense, useMemo, useState, type ReactNode} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {Header} from '../components/Header';
 import {useAuth} from '../auth';
 import {api} from '../research';
 import './daily-picks.css';
 
+const DailyPickChart = lazy(()=>import('../components/DailyPickChart'));
 const strategies = {trend:'主升浪', range:'震荡低吸', pullback:'突破回踩', engulf:'小阳反包'};
 const five = {pullback:'大阳线回踩到位', kline:'反包/母子线次数', engulf_flow:'反包+主力净流入', kdj:'KDJ横盘超卖金叉', trend:'强趋势股'};
 const direction = (strategy:Strategy) => strategy==='trend'?'追涨':'低吸';
@@ -28,7 +30,7 @@ type SortKey = 'compositeScore'|'reason'|'code'|'strategy'|'score'|'tradeScore'|
 type Sort = {key:SortKey; dir:'asc'|'desc'};
 type Column = {
   key:SortKey; label:string; value:(row:PickRow)=>number|string|null;
-  render:(row:PickRow, rows:PickRow[])=>ReactNode; sortable?:boolean;
+  render:(row:PickRow, rows:PickRow[], run:Summary)=>ReactNode; sortable?:boolean;
   tone?:(row:PickRow)=>string;
 };
 const endpoint = '/api/daily-picks';
@@ -42,14 +44,36 @@ const deltaTone = (n:number|null|undefined) => (n ?? 0)>0 ? 'dp-up' : (n ?? 0)<0
 const strategyLabel = (row:PickRow) => row.compositeScore!=null
   ? five[row.strategy as keyof typeof five] : row.version === 'engulf-yesterday-1.0' ? '反包昨日' : strategies[row.strategy as keyof typeof strategies];
 const returnValue = (day:number) => (row:PickRow) => row.returns[day] ?? null;
+const stockColumns:Column[] = [
+  {key:'code', label:'股票', value:row=>row.code, render:(row,_,run)=><Dialog.Root>
+    <Dialog.Trigger className="dp-stock" aria-label={`查看${row.name} ${row.code} 日 K 线`}>
+      <strong>{row.name}</strong><small>{row.code}</small>
+    </Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className="dp-chart-overlay"/>
+      <Dialog.Content className="dp-chart-dialog">
+        <div className="dp-chart-header">
+          <Dialog.Title>{row.name} {row.code} · 日 K 线</Dialog.Title>
+          <Dialog.Close asChild><Button type="button">关闭</Button></Dialog.Close>
+        </div>
+        <Dialog.Description>选股批次 {batch(run)}
+          {run.mode!=='close' && ' · 盘中快照的最后一根 K 线可能未收盘'}
+        </Dialog.Description>
+        <Suspense fallback={<p>正在加载日 K 线…</p>}>
+          <DailyPickChart id={run.id} code={row.code}/>
+        </Suspense>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>},
+  {key:'price', label:'参考价', value:row=>row.price, render:row=>num(row.price)},
+  {key:'amount', label:'成交额', value:row=>row.amount, render:row=>`${amount(row.amount)}元`},
+];
 const legacyColumns:Column[] = [
-  {key:'code', label:'股票', value:row=>row.code, render:row=><span className="dp-stock"><strong>{row.name}</strong><small>{row.code}</small></span>},
+  ...stockColumns,
   {key:'strategy', label:'策略', value:row=>strategyLabel(row), render:(row,rows)=>rows.length>1
     ? <span className="dp-badge">{rows.length} 策略共振</span> : strategyLabel(row), sortable:false},
   {key:'score', label:'评分', value:row=>row.score, render:row=>String(row.score)},
   {key:'tradeScore', label:'交易分', value:row=>row.tradeScore, render:row=>row.tradeScore ?? '—'},
-  {key:'price', label:'参考价', value:row=>row.price, render:row=>num(row.price)},
-  {key:'amount', label:'成交额', value:row=>row.amount, render:row=>`${amount(row.amount)}元`},
   {key:'stop', label:'止损', value:row=>row.stop, render:row=>num(row.stop)},
   {key:'target', label:'目标', value:row=>row.target, render:row=>num(row.target)},
   {key:'rr', label:'RR', value:row=>row.rr, render:row=>num(row.rr)},
@@ -79,9 +103,9 @@ function compareStrategy(a:PickRow,b:PickRow) {
 }
 
 const fiveColumns = (single:boolean):Column[] => [
-  legacyColumns[0],
+  ...stockColumns,
   {key:'compositeScore',label:'综合分',value:row=>row.compositeScore ?? null,render:row=>row.compositeScore ?? '—'},
-  {...legacyColumns[1], render:(_,rows)=><div className="dp-matches">
+  {...legacyColumns[3], render:(_,rows)=><div className="dp-matches">
     {rows.length>1 && <span className="dp-badge">{rows.length} 策略共振</span>}
     {rows.map(row=><span key={row.strategy}>{direction(row.strategy)} · {strategyLabel(row)}</span>)}
   </div>},
@@ -89,7 +113,7 @@ const fiveColumns = (single:boolean):Column[] => [
     render:(_,rows)=><div className="dp-matches">{rows.map(row=><span key={row.strategy}>{metric(row)}</span>)}</div>},
   {key:'reason', label:'入选理由', sortable:false, value:row=>row.reason ?? null,
     render:(_,rows)=><div className="dp-reasons">{rows.map(row=><span key={row.strategy}>{row.reason || '暂无说明'}</span>)}</div>},
-  ...legacyColumns.slice(3),
+  ...legacyColumns.slice(5),
 ];
 const columnByKey = new Map(fiveColumns(true).map(column=>[column.key,column]));
 function compareRows(a:PickRow, b:PickRow, sort:Sort) {
@@ -129,7 +153,8 @@ function Signals({row}:{row:PickRow}) {
   </div>;
 }
 
-function Candidates({items,current}:{items:PickRow[];current:boolean}) {
+function Candidates({items,run}:{items:PickRow[];run?:Summary}) {
+  const current = !run || run.version===2;
   const tabs = {all:'综合', ...(current ? five : strategies), joint:'共振'};
   const [tab,setTab] = useState<Tab>('all');
   const single = tab!=='all' && tab!=='joint';
@@ -168,7 +193,7 @@ function Candidates({items,current}:{items:PickRow[];current:boolean}) {
       <div className="dp-line"><span>{visible.length} 只</span><span className="dp-hint">{current && single?'默认按该策略的指标优先级排序':current?'每命中一项加 20 分，满分 100 分 · 默认按综合分降序，同分按成交额降序':'点击表头按指标排序 · 默认成交额从高到低'}</span></div>
     </div>
     {!!items.length && !visible.length && <div className="dp-panel dp-empty">当前筛选暂无匹配股票</div>}
-    {!!visible.length && <div className="dp-table-wrap"><Table className="dp-table">
+    {run && !!visible.length && <div className="dp-table-wrap"><Table className="dp-table">
       <thead><tr>{columns.map(column=><th key={column.key}
         aria-sort={column.sortable===false?'none':sort.key===column.key?(sort.dir==='asc'?'ascending':'descending'):'none'}>
         {column.sortable===false ? <span>{column.label}</span> : <Button type="button"
@@ -182,7 +207,7 @@ function Candidates({items,current}:{items:PickRow[];current:boolean}) {
         const open = expanded.has(first.code);
         return <Fragment key={first.code}>
           <tr className="dp-pick-row">{columns.map(column=><td key={column.key} className={column.tone?.(first) ?? ''}>
-            {column.render(first,rows)}
+            {column.render(first,rows,run)}
           </td>)}<td><Button type="button" aria-expanded={open} aria-label={`${open?'收起':'展开'}${first.name}详情`}
             onClick={()=>toggleDetail(first.code)}>{open?'收起':'详情'}</Button></td></tr>
           {open && <tr className="dp-detail-row"><td colSpan={columns.length+1}><div className="dp-detail">
@@ -244,7 +269,7 @@ export default function DailyPicksPage() {
     {error && <p role="alert">更新失败，{data?'保留上次结果。':''}{error.message} <Button onClick={()=>void query.refetch()}>重试</Button></p>}
     {query.isPending && <div className="dp-panel dp-empty" role="status">正在读取批次…</div>}
     {data && !run && <div className="dp-panel dp-empty">暂无扫描记录，等待下一次扫描。</div>}
-    {data && !run && <Candidates current items={[]}/>}
+    {data && !run && <Candidates items={[]}/>}
     {data && run && <>
       <Card className="dp-panel dp-meta">
         <div className="dp-line"><strong>{batch(run)}</strong><span>有效 {run.valid} / {run.total}</span><span>入选信号 {run.count}</span>
@@ -256,7 +281,7 @@ export default function DailyPicksPage() {
         </details>}
       </Card>
       {!data.items.length && <div className="dp-panel dp-empty">本批次无股票入选</div>}
-      <Candidates key={run.id} current={run.version===2} items={data.items}/>
+      <Candidates key={run.id} run={run} items={data.items}/>
     </>}
   </main></div>;
 }

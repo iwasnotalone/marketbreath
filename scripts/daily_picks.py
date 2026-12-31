@@ -1,8 +1,11 @@
 """Daily picks CLI. No feed or strategy imports on the read path."""
 import argparse
 from contextlib import closing, contextmanager
+from datetime import date
 import json
+import math
 from pathlib import Path
+import re
 import sqlite3
 import sys
 from uuid import uuid4
@@ -13,13 +16,20 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
-def execute(path, mode, run_id=None):
+def execute(path, mode, run_id=None, code=None):
     path = Path(path).resolve()
-    if mode == 'list':
+    if mode == 'bars':
+        if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}', run_id or ''):
+            raise ValueError('选股批次无效')
+        if not re.fullmatch(r'[0-9]{6}', code or ''):
+            raise ValueError('股票代码须为六位数字')
+    if mode in ('list', 'bars'):
         if not path.exists():
-            return empty(run_id)
+            return {'bars': []} if mode == 'bars' else empty(run_id)
         with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
             db.execute('BEGIN')
+            if mode == 'bars':
+                return {'bars': snapshot_bars(db, run_id, code)}
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'").fetchone():
                 return empty(run_id)
             return listing(db, run_id)
@@ -109,6 +119,40 @@ def listing(db, run_id):
     return dict(runs=menu, run=selected, items=items, stats=stats, busy=False)
 
 
+def snapshot_bars(db, run_id, code):
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {'runs', 'picks', 'snapshots'} <= tables:
+        return []
+    row = db.execute("""
+        SELECT s.payload, r.date FROM snapshots s JOIN runs r ON r.id=s.run_id
+        WHERE s.run_id=? AND s.code=?
+          AND EXISTS (SELECT 1 FROM picks p WHERE p.run_id=s.run_id AND p.code=s.code)
+    """, (run_id, code)).fetchone()
+    if row is None:
+        return []
+    try:
+        raw = json.loads(zlib.decompress(row[0]))
+        if not isinstance(raw, dict) or raw.get('code', code) != code:
+            raise ValueError
+        bars = raw.get('bars', [])
+        if not isinstance(bars, list):
+            raise ValueError
+        result = []
+        for bar in bars:
+            day = date.fromisoformat(bar['date']).isoformat()
+            if result and day <= result[-1]['date']:
+                raise ValueError
+            values = {key: bar[key] for key in ('open', 'close', 'low', 'high', 'volume', 'amount')}
+            if any(type(v) not in (int, float) or not math.isfinite(v) for v in values.values()):
+                raise ValueError
+            result.append(dict(date=day, **values))
+        if result and result[-1]['date'] != row[1]:
+            raise ValueError
+        return result
+    except (zlib.error, ValueError, TypeError, KeyError, OverflowError) as exc:
+        raise ValueError('选股行情快照损坏') from exc
+
+
 def pack(data):
     return zlib.compress(encode(data).encode('utf8'), 1)
 
@@ -157,11 +201,12 @@ def scan(db, mode):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--db', required=True)
-    parser.add_argument('--mode', required=True, choices=('list', 'manual', '1430', 'close', 'warm', 'now'))
+    parser.add_argument('--mode', required=True, choices=('list', 'bars', 'manual', '1430', 'close', 'warm', 'now'))
     parser.add_argument('--id')
+    parser.add_argument('--code')
     args = parser.parse_args()
     try:
-        print(encode(execute(args.db, args.mode, args.id)))
+        print(encode(execute(args.db, args.mode, args.id, args.code)))
     except Exception as exc:
         message = ' '.join(str(exc).split())[:180] or type(exc).__name__
         print(f'每日选股失败：{message}', file=sys.stderr)

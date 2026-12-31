@@ -1,5 +1,7 @@
 # 变更日志
 
+- 2026-12-31 DP6 每日选股。/root/chart_ui 调整新旧列序和日 K 弹窗，/root/chart_api 增加已登录只读接口，/root/chart_data 读取指定入选股票的压缩快照。/root/chart_review 提示交易分可能重复，主 Agent 对照基线确认原 slice(3) 从交易分开始，新 slice(5) 保留原列。/root/chart_qa 独立验收 Node 14 项、Python 日线 5 项与真实库 4426 组批次股票。Python 相关共 13 项、构建及 Playwright 模拟 6 项通过，退出 0。主 Agent 核对最近三批 938 条信号，参考价均与末根收盘价相同。重启本机 PostgreSQL 模式 API 后健康和页面 200，未登录 bars 401。1440 和 390 宽度使用测试身份、隔离 Nest 模块及本地真实只读快照，确认前三列、弹窗、150 根行情、缩放和提示。旧 Harness 检查点仍 active，沿用 resume，计划含全量 verify 留 CI。未实测真实账号、物理触屏及线上环境。
+
 - 2026-12-31 开发交付增加本地服务重启检查。原 API 已停止，npm run build 与 npm run native:up 退出 0。/api/health 和 /daily-picks 返回 200，选股脚本与构建文件一致，未登录访问 /api/daily-picks 返回 401。未改动线上服务。
 
 - 2026-12-31 DP5 每日选股。登录 /daily-picks 后立即选股，综合、共振、单策略、历史批次可切换。/root/quant 实现五策略，/root/backend 实现调度与重试，/root/frontend 实现新旧展示与浏览器测试。主 Agent 集成 AKShare 取数、资金排名、筛选、持久化和评分。/root/review 发现并复核策略三无目标价无法退出、收盘缺数占用重试两项修复。/root/qa 独立复算真实快照和历史批次，复验新增回归。子任务独立上下文，继承模型。

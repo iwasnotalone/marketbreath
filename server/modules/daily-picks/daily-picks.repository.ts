@@ -8,13 +8,17 @@ const exec = promisify(execFile);
 const result = z.looseObject({runs:z.array(z.unknown()),run:z.looseObject({}).nullable(),
   items:z.array(z.unknown()),stats:z.array(z.unknown()),notice:z.string().optional()});
 export class WorkerFailure extends Error {}
-export type Mode = 'manual' | 'now' | 'close' | 'warm' | 'list';
-export type Output = Partial<z.infer<typeof result>>;
-interface WorkerOptions { env?: NodeJS.ProcessEnv; args?: string[]; timeout?: number; maxBuffer?: number }
+const barsResult = z.object({bars:z.array(z.object({
+  date:z.string(),open:z.number(),close:z.number(),low:z.number(),high:z.number(),
+  volume:z.number(),amount:z.number(),
+}))});
+export type Mode = 'manual' | 'now' | 'close' | 'warm' | 'list' | 'bars';
+export type Output = Partial<z.infer<typeof result> & z.infer<typeof barsResult>>;
+interface WorkerOptions { env?: NodeJS.ProcessEnv; args?: string[]; timeout?: number; maxBuffer?: number; code?: string }
 
 export async function runDaily(mode: Mode, id: string | undefined, {
   env=process.env, args=['scripts/daily_picks.py'], maxBuffer=8*1024*1024,
-  timeout=mode==='list' ? 15_000 : mode==='warm' ? 3600_000 : 900_000,
+  code, timeout=mode==='list' || mode==='bars' ? 15_000 : mode==='warm' ? 3600_000 : 900_000,
 }: WorkerOptions={}): Promise<Output> {
   const python = env.PYTHON_BIN || env.BREADTH_PYTHON_BIN || (process.platform==='win32' ? 'python' : 'python3');
   const db = env.DAILY_PICKS_DB || path.join(env.DATA_DIR || path.join(root,'data'),'daily-picks.sqlite');
@@ -22,10 +26,14 @@ export async function runDaily(mode: Mode, id: string | undefined, {
     OMP_NUM_THREADS:'1',MKL_NUM_THREADS:'1',NUMEXPR_NUM_THREADS:'1'};
   delete childEnv.DAILY_PICKS_WECOM_WEBHOOK;
   try {
-    const {stdout} = await exec(python,[...args,'--db',db,'--mode',mode,...(id ? ['--id',id] : [])],{
+    const command = [...args,'--db',db,'--mode',mode];
+    if (id) command.push('--id',id);
+    if (mode==='bars' && code) command.push('--code',code);
+    const {stdout} = await exec(python,command,{
       cwd:root,env:childEnv,windowsHide:true,timeout,maxBuffer,killSignal:'SIGKILL',encoding:'utf8',
     });
     const data: unknown = JSON.parse(stdout);
+    if (mode==='bars') return barsResult.parse(data);
     return mode==='warm' ? z.looseObject({}).parse(data) : result.parse(data);
   } catch (err) {
     if (mode==='now' && err instanceof Error && 'stderr' in err && typeof err.stderr==='string') {
